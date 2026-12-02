@@ -5134,10 +5134,9 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
    trusted the flag drew a horizontal slider's track vertically the first
    time. The first render of a never-drawn slider has to match the second,
    drawn once the flag is set: a difference, not a colour, so it holds in
-   every theme variant. The renders are on a clear bitmap, and the light
-   theme's track is black at partial alpha, premultiplied to RGB 0 like the
-   clear pixels around it, so the comparison takes in alpha too
-   (QuirkProbeRenderDiff compares RGB only). */
+   every theme variant. The comparison takes in every sample, alpha too
+   (QuirkProbeRenderDiff compares RGB only), in case a backing store reads
+   back with transparent pixels. */
 static NSInteger
 QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
 {
@@ -5181,16 +5180,23 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
   [slider setMinValue: 0.0];
   [slider setMaxValue: 100.0];
   [slider setDoubleValue: 25.0];
+  /* -cacheDisplayInRect:... only reads the window's backing store, so the
+     window is shown and drawn empty first; the slider's own -display is then
+     its first paint, read back before it's drawn again. */
+  [window orderFront: nil];
+  [window display];
   [[window contentView] addSubview: slider];
   if ([[slider cell] isVertical] != -1)
     {
       [self skip: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
         @"the new cell's isVertical is already %ld, not -1", (long)[[slider cell] isVertical]]];
       [slider removeFromSuperview];
+      [window orderOut: nil];
       return;
     }
-  /* No -display first: this render is the slider's first paint. */
+  [slider display];
   first = QuirkProbeRender(slider);
+  [slider display];
   second = QuirkProbeRender(slider);
   [self saveView: slider named: @"slider-first-paint"];
   changed = QuirkProbeSampleDiff(first, second, &box);
@@ -5206,6 +5212,7 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
         (long)changed, NSStringFromRect(box), (long)[[slider cell] isVertical]]];
     }
   [slider removeFromSuperview];
+  [window orderOut: nil];
 }
 
 /* WinUI's ProgressBar and ProgressRing (issue #42): a 3px accent bar on a
