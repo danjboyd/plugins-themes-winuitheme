@@ -888,6 +888,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTypography;
 - (void) checkSlider;
 - (void) checkSliderTicks;
+- (void) checkSliderFirstPaint;
 - (void) checkProgress;
 - (void) checkProgressStates;
 - (void) checkLevelIndicator;
@@ -5124,6 +5125,53 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
       }
   }
   [window orderOut: nil];
+}
+
+/* A new slider's first paint (Trellis Windows parity, gnustep-cssbox run
+   46492108179): NSSliderCell draws the border and background with
+   isHorizontal: ![self isVertical] before -drawInteriorWithFrame:inView:
+   sets _isVertical from the frame, and until then it's -1, so a theme that
+   trusted the flag drew a horizontal slider's track vertically the first
+   time. The first render of a never-drawn slider has to match the second,
+   drawn once the flag is set: a difference, not a colour, so it holds in
+   every theme variant. */
+- (void) checkSliderFirstPaint
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 280, 80)
+                                     title: @"QuirkProbe Slider First Paint"];
+  NSSlider *slider = AUTORELEASE([[NSSlider alloc] initWithFrame: NSMakeRect(20, 24, 240, 32)]);
+  NSBitmapImageRep *first, *second;
+  NSRect box;
+  NSInteger changed;
+
+  [slider setMinValue: 0.0];
+  [slider setMaxValue: 100.0];
+  [slider setDoubleValue: 25.0];
+  [[window contentView] addSubview: slider];
+  if ([[slider cell] isVertical] != -1)
+    {
+      [self skip: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
+        @"the new cell's isVertical is already %ld, not -1", (long)[[slider cell] isVertical]]];
+      [slider removeFromSuperview];
+      return;
+    }
+  /* No -display first: this render is the slider's first paint. */
+  first = QuirkProbeRender(slider);
+  second = QuirkProbeRender(slider);
+  [self saveView: slider named: @"slider-first-paint"];
+  changed = QuirkProbeRenderDiff(first, second, &box);
+  if (changed == 0)
+    {
+      [self pass: @"slider-first-paint-horizontal" detail:
+        @"the first paint matches the settled one (a horizontal track both times)"];
+    }
+  else
+    {
+      [self fail: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
+        @"%ld px differ between the first paint and the second, in %@ (isVertical is now %ld)",
+        (long)changed, NSStringFromRect(box), (long)[[slider cell] isVertical]]];
+    }
+  [slider removeFromSuperview];
 }
 
 /* WinUI's ProgressBar and ProgressRing (issue #42): a 3px accent bar on a
@@ -16414,6 +16462,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTypography)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
+  [self runCheck: @selector(checkSliderFirstPaint)];
   [self runCheck: @selector(checkProgress)];
   [self runCheck: @selector(checkProgressStates)];
   [self runCheck: @selector(checkLevelIndicator)];
