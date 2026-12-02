@@ -5134,7 +5134,41 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
    trusted the flag drew a horizontal slider's track vertically the first
    time. The first render of a never-drawn slider has to match the second,
    drawn once the flag is set: a difference, not a colour, so it holds in
-   every theme variant. */
+   every theme variant. The renders are on a clear bitmap, and the light
+   theme's track is black at partial alpha, premultiplied to RGB 0 like the
+   clear pixels around it, so the comparison takes in alpha too
+   (QuirkProbeRenderDiff compares RGB only). */
+static NSInteger
+QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
+{
+  NSInteger x, y, s, count = 0, minX = NSIntegerMax, minY = NSIntegerMax, maxX = -1, maxY = -1;
+  NSInteger samples = MIN([one samplesPerPixel], [two samplesPerPixel]);
+  NSInteger bits = [one bitsPerSample];
+  NSUInteger a[5], b[5];
+  NSUInteger threshold = (bits >= 16) ? 6 * 257 : 6;
+
+  for (y = 0; y < MIN([one pixelsHigh], [two pixelsHigh]); y++)
+    for (x = 0; x < MIN([one pixelsWide], [two pixelsWide]); x++)
+      {
+        [one getPixel: a atX: x y: y];
+        [two getPixel: b atX: x y: y];
+        for (s = 0; s < samples && s < 5; s++)
+          {
+            if ((a[s] > b[s] ? a[s] - b[s] : b[s] - a[s]) > threshold)
+              {
+                count++;
+                minX = MIN(minX, x);
+                minY = MIN(minY, y);
+                maxX = MAX(maxX, x);
+                maxY = MAX(maxY, y);
+                break;
+              }
+          }
+      }
+  *box = (count > 0) ? NSMakeRect(minX, minY, maxX - minX + 1, maxY - minY + 1) : NSZeroRect;
+  return count;
+}
+
 - (void) checkSliderFirstPaint
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 280, 80)
@@ -5159,7 +5193,7 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
   first = QuirkProbeRender(slider);
   second = QuirkProbeRender(slider);
   [self saveView: slider named: @"slider-first-paint"];
-  changed = QuirkProbeRenderDiff(first, second, &box);
+  changed = QuirkProbeSampleDiff(first, second, &box);
   if (changed == 0)
     {
       [self pass: @"slider-first-paint-horizontal" detail:
