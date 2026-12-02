@@ -1645,7 +1645,7 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
                           isHorizontal: (BOOL)horizontal
 {
   NSSliderCell *sliderCell = (NSSliderCell *)cell;
-  NSRect trackRect = NSIntegralRect(WinUIThemeSliderTrackRect(self, cellFrame, horizontal));
+  NSRect trackRect;
   NSColor *track = nil;
 
   if ([sliderCell sliderType] != NSLinearSlider)
@@ -1656,6 +1656,14 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
                               isHorizontal: horizontal];
       return;
     }
+
+  /* Orientation from the frame, as -drawBarInside:... and NSSliderCell's
+     -drawInteriorWithFrame:inView: work it out. The cell passes
+     ![self isVertical], but _isVertical is -1 until the first interior
+     draw, which comes after this one, so a new horizontal slider's first
+     paint would get a vertical track. */
+  horizontal = (NSWidth(cellFrame) >= NSHeight(cellFrame));
+  trackRect = NSIntegralRect(WinUIThemeSliderTrackRect(self, cellFrame, horizontal));
 
   WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, [cell controlView]),
                             WinUIThemeControlEnabled(cell), &track, NULL, NULL, NULL, NULL);

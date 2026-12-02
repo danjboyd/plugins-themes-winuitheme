@@ -888,6 +888,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTypography;
 - (void) checkSlider;
 - (void) checkSliderTicks;
+- (void) checkSliderFirstPaint;
 - (void) checkProgress;
 - (void) checkProgressStates;
 - (void) checkLevelIndicator;
@@ -5123,6 +5124,94 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
           (long)(thumbBottom - thumbTop + 1), expected, offset]];
       }
   }
+  [window orderOut: nil];
+}
+
+/* A new slider's first paint (Trellis Windows parity, gnustep-cssbox run
+   46492108179): NSSliderCell draws the border and background with
+   isHorizontal: ![self isVertical] before -drawInteriorWithFrame:inView:
+   sets _isVertical from the frame, and until then it's -1, so a theme that
+   trusted the flag drew a horizontal slider's track vertically the first
+   time. The first render of a never-drawn slider has to match the second,
+   drawn once the flag is set: a difference, not a colour, so it holds in
+   every theme variant. The comparison takes in every sample, alpha too
+   (QuirkProbeRenderDiff compares RGB only), in case a backing store reads
+   back with transparent pixels. */
+static NSInteger
+QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
+{
+  NSInteger x, y, s, count = 0, minX = NSIntegerMax, minY = NSIntegerMax, maxX = -1, maxY = -1;
+  NSInteger samples = MIN([one samplesPerPixel], [two samplesPerPixel]);
+  NSInteger bits = [one bitsPerSample];
+  NSUInteger a[5], b[5];
+  NSUInteger threshold = (bits >= 16) ? 6 * 257 : 6;
+
+  for (y = 0; y < MIN([one pixelsHigh], [two pixelsHigh]); y++)
+    for (x = 0; x < MIN([one pixelsWide], [two pixelsWide]); x++)
+      {
+        [one getPixel: a atX: x y: y];
+        [two getPixel: b atX: x y: y];
+        for (s = 0; s < samples && s < 5; s++)
+          {
+            if ((a[s] > b[s] ? a[s] - b[s] : b[s] - a[s]) > threshold)
+              {
+                count++;
+                minX = MIN(minX, x);
+                minY = MIN(minY, y);
+                maxX = MAX(maxX, x);
+                maxY = MAX(maxY, y);
+                break;
+              }
+          }
+      }
+  *box = (count > 0) ? NSMakeRect(minX, minY, maxX - minX + 1, maxY - minY + 1) : NSZeroRect;
+  return count;
+}
+
+- (void) checkSliderFirstPaint
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 280, 80)
+                                     title: @"QuirkProbe Slider First Paint"];
+  NSSlider *slider = AUTORELEASE([[NSSlider alloc] initWithFrame: NSMakeRect(20, 24, 240, 32)]);
+  NSBitmapImageRep *first, *second;
+  NSRect box;
+  NSInteger changed;
+
+  [slider setMinValue: 0.0];
+  [slider setMaxValue: 100.0];
+  [slider setDoubleValue: 25.0];
+  /* -cacheDisplayInRect:... only reads the window's backing store, so the
+     window is shown and drawn empty first; the slider's own -display is then
+     its first paint, read back before it's drawn again. */
+  [window orderFront: nil];
+  [window display];
+  [[window contentView] addSubview: slider];
+  if ([[slider cell] isVertical] != -1)
+    {
+      [self skip: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
+        @"the new cell's isVertical is already %ld, not -1", (long)[[slider cell] isVertical]]];
+      [slider removeFromSuperview];
+      [window orderOut: nil];
+      return;
+    }
+  [slider display];
+  first = QuirkProbeRender(slider);
+  [slider display];
+  second = QuirkProbeRender(slider);
+  [self saveView: slider named: @"slider-first-paint"];
+  changed = QuirkProbeSampleDiff(first, second, &box);
+  if (changed == 0)
+    {
+      [self pass: @"slider-first-paint-horizontal" detail:
+        @"the first paint matches the settled one (a horizontal track both times)"];
+    }
+  else
+    {
+      [self fail: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
+        @"%ld px differ between the first paint and the second, in %@ (isVertical is now %ld)",
+        (long)changed, NSStringFromRect(box), (long)[[slider cell] isVertical]]];
+    }
+  [slider removeFromSuperview];
   [window orderOut: nil];
 }
 
@@ -16414,6 +16503,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTypography)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
+  [self runCheck: @selector(checkSliderFirstPaint)];
   [self runCheck: @selector(checkProgress)];
   [self runCheck: @selector(checkProgressStates)];
   [self runCheck: @selector(checkLevelIndicator)];
