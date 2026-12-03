@@ -23,7 +23,8 @@ WinUITheme_INSTALL_DIR = $(GNUSTEP_LIBRARY)/Themes
 WinUITheme_RESOURCE_FILES = \
 	Resources/ThemeImages \
 	Resources/ThemeTiles \
-	Resources/ThemeSettings.plist
+	Resources/ThemeSettings.plist \
+	Resources/Trellis
 
 WinUITheme_OBJC_FILES = \
 	Source/WinUITheme.m \

@@ -1,0 +1,60 @@
+# Trellis role pack
+
+`Resources/Trellis/roles.trellis` is WinUITheme's role pack for
+[Trellis](https://github.com/danjboyd/gnustep-trellis): one `<component>` per
+role, so standard Trellis markup (`<card>`, `<banner kind="warning">`,
+`<row-list>`, `<dialog>` and the rest) draws as WinUI 3 / Fluent under this
+theme. Trellis finds it in the theme bundle (`Resources/Trellis/roles.trellis`,
+step 2 of its lookup) when WinUITheme is the active theme. The role names and
+props belong to Trellis (`docs/design-roles.md`, `Source/View/TRRoles.m`); the
+pack only decides the look. A role the pack leaves out falls through to
+Trellis's fallback.
+
+## What each role draws as
+
+| Role | WinUI | Notes |
+|---|---|---|
+| tag | small rounded label, 4 px radius, 12 px | colour from kind |
+| badge | InfoBadge: accent pill, 11 px count | |
+| card | Card: layer fill, 1 px stroke, 8 px radius, no shadow | |
+| group | header over a SettingsCard | |
+| empty-state | centred 48 px icon, 18 px title, caption text, actions | |
+| banner | InfoBar, severity from kind, 4 px radius | every button shown |
+| row-list, list-row | ListView items on cards, 4 px apart; an accent bar on the selected row | |
+| entry-row | TextBox header above the field | `end` slot beside the field |
+| nav-sidebar, nav-item | NavigationView pane: 38 px items, an accent bar on the selection, InfoBadge counts | |
+| toast | light-dismiss InfoBar, 8 px radius | placed by Trellis |
+| dialog | ContentDialog: body, then the buttons in a footer band, equal widths | |
+
+Colours come only from Trellis's `--tr-*` tokens, which follow the system
+colours this theme sets, so light, dark and high contrast all work. Sizes are
+the WinUI boards' (gnustep-mail-ai `docs/plans/roles-boards`, a054a54).
+
+## Kinds, placement and tokens
+
+Needs Trellis draft/0.13-integration ac86918 or later.
+
+- **Button and field kinds** use the theme's own controls, not CSS fills:
+  - `primary`: AccentButton (`-tr-theme-style: accent`, which calls
+    `-setGSThemeStyle:@"accent"`);
+  - `secondary`, `destructive`, `pill`: a plain Button, with nothing declared
+    (an empty `<kind>` stops Trellis's fallback fill); `confirm=` adds the
+    flyout for a destructive one;
+  - `flat`, `close`: the subtle borderless button (`-tr-bordered: no`);
+  - `undo`: a hyperlink-style borderless button;
+  - `field search`: the theme's search field (AutoSuggestBox look), 300 px;
+  - `field title`: no border, transparent, 20 px bold.
+- **Placement.** Command bar: primary first, then secondary, flat, undo,
+  destructive, the search field in the middle, the app's `slot="end"` items,
+  close. ContentDialog: primary first, close last. Toasts: `bottom-end`.
+- **Tokens** (`<theme-tokens>`): 2/4/8 px radii, WinUI's 2-24 px spacing,
+  Caption 12 and Subtitle 20, so an app's own `var(--tr-space-m)` and
+  `var(--tr-radius)` match WinUI too.
+- **view-switcher** stays the native segmented control as the theme draws it;
+  WinUI's SelectorBar comes later.
+
+## Checking
+
+`trellis-render --theme WinUITheme` on Trellis's
+`Tests/Markup/good/roles.trellis`, run on CI (GNUstep apps aren't launched on
+the shared Windows VM).
