@@ -896,6 +896,39 @@ static char WinUIThemeProgressStateKey;
 
 @end
 
+/* A text field marked invalid: -setGSThemeStyle: @"invalid" (Trellis's
+   entry-row invalid=, a theme-neutral name like the buttons' "accent"),
+   drawn with SystemFillColorCritical along its bottom edge
+   (WinUIThemeDrawTextBoxChromeInState). Any other value, nil included,
+   is a plain field. */
+static char WinUIThemeTextFieldStyleKey;
+
+@implementation NSTextField (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
+BOOL
+WinUIThemeTextFieldIsInvalid(NSView *view)
+{
+  return [view isKindOfClass: [NSTextField class]]
+    && [objc_getAssociatedObject(view, &WinUIThemeTextFieldStyleKey) isEqualToString: @"invalid"];
+}
+
 /* An accent button without a default button's Return (ScreenshotTool's
    Copy, ScreenshotTool#221): -setGSThemeStyle: @"accent" on a button or
    its cell, a theme-neutral name the Adwaita theme also implements (its

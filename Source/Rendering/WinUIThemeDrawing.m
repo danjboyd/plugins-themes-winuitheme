@@ -1453,6 +1453,14 @@ WinUIThemeDrawTextBoxChromeInState(WinUITheme *theme, NSRect frame, NSView *view
     {
       bottomWidth = 2.0;
     }
+  /* A field marked invalid (-setGSThemeStyle: @"invalid", as Trellis's
+     entry-row invalid= asks): the bottom edge in SystemFillColorCritical,
+     2px when focused, as WinUI's input validation draws it. High contrast
+     keeps its own colours. */
+  if (highContrast == NO && WinUIThemeTextFieldIsInvalid(view))
+    {
+      bottom = WinUIThemeStatusColor(theme, YES, enabled, bottom);
+    }
 
   [fill set];
   [path fill];
