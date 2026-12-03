@@ -187,6 +187,13 @@ WinUIThemeRightTextAlignment(void)
         {
           WinUIThemeWindowIntegrationReloadTheme(self);
         }
+      /* AppKit's signal that system colours changed (a light/dark flip, the
+         accent, contrast): views that cached a colour, such as Trellis's
+         labels (beb8866), re-apply theirs. */
+      [[NSNotificationCenter defaultCenter]
+        postNotificationName: NSSystemColorsDidChangeNotification
+                      object: nil
+                    userInfo: nil];
       /* Open windows take a new text size too, not only controls made
          afterwards (#105). */
       WinUIThemeTextScaleApply(self, textSizes);

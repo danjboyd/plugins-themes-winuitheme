@@ -2,6 +2,7 @@
      chat #7786), written with the Trellis roles that exist today, so CI can
      render it under WinUITheme next to the reference. Only the header row
      (app icon, title, caption) is plain layout. -->
+<column>
 <page>
   <row style="gap: 16px; align-items: center">
     <label icon="list-add" style="width: 48px; height: 48px"/>
@@ -47,3 +48,4 @@
     <button kind="primary" action="create:">Create app</button>
   </form-actions>
 </page>
+</column>
