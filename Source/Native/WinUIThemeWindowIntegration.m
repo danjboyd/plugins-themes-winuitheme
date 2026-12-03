@@ -792,6 +792,23 @@ WinUIThemeApplyWindowIdentity(NSWindow *window,
                             &textColor,
                             sizeof(textColor));
 }
+#else
+/* Off Windows there's no DWM: no Mica, and no window transitions to
+   suspend. Defined so the bundle loads (the toolbar and window tabs call
+   them). */
+BOOL
+WinUIThemeWindowShowsMica(NSWindow *window)
+{
+  (void)window;
+  return NO;
+}
+
+void
+WinUIThemeWindowIntegrationSuspendTransitions(NSWindow *window, NSWindow *other)
+{
+  (void)window;
+  (void)other;
+}
 #endif
 
 @implementation WinUIThemeWindowIntegrationController
