@@ -24,7 +24,8 @@ WinUITheme_RESOURCE_FILES = \
 	Resources/ThemeImages \
 	Resources/ThemeTiles \
 	Resources/ThemeSettings.plist \
-	Resources/Trellis
+	Resources/Trellis \
+	Resources/FluentIcons.plist
 
 WinUITheme_OBJC_FILES = \
 	Source/WinUITheme.m \
@@ -45,6 +46,7 @@ WinUITheme_OBJC_FILES = \
 	Source/Rendering/WinUIThemeApplicationMenu.m \
 	Source/Rendering/WinUIThemeAlerts.m \
 	Source/Rendering/WinUIThemeTemplateImages.m \
+	Source/Rendering/WinUIThemeFluentIcons.m \
 	Source/Rendering/WinUIThemeToolbar.m \
 	Source/Rendering/WinUIThemeHover.m \
 	Source/Rendering/WinUIThemeMotion.m \
