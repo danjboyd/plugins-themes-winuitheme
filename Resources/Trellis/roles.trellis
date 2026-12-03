@@ -155,7 +155,7 @@
 <component name="tag" description="A short status label on a row">
   <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
   <prop name="text" type="string" default=""/>
-  <row class="tr-tag tr-tag-{kind}"><label class="tr-tag-label">{text}</label></row>
+  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
 </component>
 <component name="badge" description="A count">
   <prop name="count" type="string" default=""/>
@@ -179,7 +179,7 @@
   <column class="tr-empty-state">
     <label class="tr-empty-state-icon tr-empty-state-icon-{icon}" icon="{icon}"/>
     <label class="tr-empty-state-title">{title}</label>
-    <label class="tr-empty-state-text" wraps="yes">{text}</label>
+    <label id="tr-empty-state-text" class="tr-empty-state-text" wraps="yes">{text}</label>
     <row class="tr-empty-state-actions"><slot/></row>
   </column>
 </component>
@@ -187,7 +187,7 @@
   <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
   <prop name="text" type="string" default=""/>
   <row class="tr-banner tr-banner-{kind}">
-    <label class="tr-banner-text" wraps="yes">{text}</label>
+    <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
   </row>
 </component>
@@ -226,8 +226,8 @@
   <prop name="text" type="string" default=""/>
   <column class="tr-dialog">
     <column class="tr-dialog-body">
-      <label class="tr-dialog-title" wraps="yes">{title}</label>
-      <label class="tr-dialog-text" wraps="yes">{text}</label>
+      <label id="tr-dialog-title" class="tr-dialog-title" wraps="yes">{title}</label>
+      <label id="tr-dialog-text" class="tr-dialog-text" wraps="yes">{text}</label>
       <column class="tr-dialog-content"><slot/></column>
     </column>
     <row id="tr-dialog-actions" class="tr-dialog-actions"/>
