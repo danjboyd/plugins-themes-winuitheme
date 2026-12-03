@@ -579,8 +579,12 @@ WinUIThemeUsesInputBorder(NSBorderType aType, NSView *view)
       return NO;
     }
 
+  /* A text view drawing a field's bezel around itself (Trellis's
+     <textarea>, TRTextArea) is a multi-line TextBox too; libs-gui's
+     default bezel drew a bright 3D border in dark. */
   if ([view isKindOfClass: [NSTextField class]]
-      || [view isKindOfClass: [NSComboBox class]])
+      || [view isKindOfClass: [NSComboBox class]]
+      || [view isKindOfClass: [NSTextView class]])
     {
       return YES;
     }

@@ -922,10 +922,35 @@ static char WinUIThemeTextFieldStyleKey;
 
 @end
 
+/* The same for a multi-line TextBox: a text view (Trellis's <textarea>). */
+@implementation NSTextView (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+  [[self enclosingScrollView] setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
 BOOL
 WinUIThemeTextFieldIsInvalid(NSView *view)
 {
-  return [view isKindOfClass: [NSTextField class]]
+  if ([view isKindOfClass: [NSScrollView class]])
+    {
+      view = [(NSScrollView *)view documentView];
+    }
+  return ([view isKindOfClass: [NSTextField class]] || [view isKindOfClass: [NSTextView class]])
     && [objc_getAssociatedObject(view, &WinUIThemeTextFieldStyleKey) isEqualToString: @"invalid"];
 }
 
