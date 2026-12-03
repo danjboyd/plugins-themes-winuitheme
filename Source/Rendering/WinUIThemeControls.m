@@ -1933,17 +1933,25 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
      the full rect; centring them on one line showed only their first line,
      e.g. an NSAlert's informative text. Only when the frame has room for a
      second line: a one-line label that's too long stays centred. Cells drawn
-     by table and header views stay single-line. */
+     by table and header views stay single-line. A line is measured in the
+     label's own font: the editor font's was taller than a smaller label's
+     (a 12pt description wrapped to 2 x 17 = 34pt failed a 2 x 19 test),
+     so the label was centred and drew only its first line. */
   if ([cell isBezeled] == NO && [cell isBordered] == NO
       && [[cell controlView] isKindOfClass: [NSTextField class]])
     {
       NSString *string = [cell stringValue];
+      NSFont *labelFont = [cell font];
+      CGFloat lineHeight = (labelFont != nil)
+        ? [@"Ag" sizeWithAttributes: [NSDictionary dictionaryWithObject: labelFont
+                                                                  forKey: NSFontAttributeName]].height
+        : titleSize.height;
       BOOL hasBreaks = ([string rangeOfCharacterFromSet:
                           [NSCharacterSet newlineCharacterSet]].location != NSNotFound);
       BOOL overflows = ([cell wraps]
                         && [[cell attributedStringValue] size].width > NSWidth(titleRect));
 
-      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * titleSize.height)
+      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * lineHeight - 1.0)
         {
           return titleRect;
         }
