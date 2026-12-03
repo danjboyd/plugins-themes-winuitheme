@@ -69,12 +69,23 @@
   .tr-card { gap: 6px; padding: 14px 16px; border-radius: 8px;
              background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
 
-  /* group: a header over SettingsCards. */
+  /* group: a BodyStrong header over one SettingsCard, its rows divided by
+     1 px lines, as WinUI's settings pages draw a group (the App Starter
+     reference). A list-row or entry-row in it is a row of the card, not a
+     card of its own; anything else gets the card's 16 px inset. */
   .tr-group { gap: 6px; }
   .tr-group-heading { font-weight: bold; }
   .tr-group-description { color: var(--tr-muted); font-size: 12px; }
-  .tr-group-body { gap: 4px; padding: 8px 14px; border-radius: 8px;
+  .tr-group-body { border-radius: 8px;
                    background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-group-body > * { margin: 8px 16px; }
+  .tr-group-body > .tr-list-row,
+  .tr-group-body > .tr-entry-row { margin: 0; border-radius: 0; border: none;
+                                   border-top: 1px solid var(--tr-border); background-color: transparent; }
+  .tr-group-body > .tr-list-row:first-child,
+  .tr-group-body > .tr-entry-row:first-child { border-top: none; }
+  .tr-group-body > .tr-list-row { min-height: 64px; padding: 8px 16px 8px 6px; }
+  .tr-group-body > .tr-entry-row { padding: 12px 16px; }
 
   /* empty-state: a centred 48 px icon, a Subtitle title, body text, actions. */
   .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
@@ -88,6 +99,18 @@
   .tr-banner { align-items: center; gap: 10px; padding: 10px 12px; border-radius: 4px;
                background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   .tr-banner-text { flex-grow: 1; flex-shrink: 1; }
+  /* The severity mark: a 16 px filled circle in the severity's colour with
+     its glyph in the text-on-colour, as InfoBar's icon. One mark per kind,
+     shown by the banner's kind class. */
+  .tr-banner-mark { align-items: center; justify-content: center; width: 16px; height: 16px;
+                    border-radius: 999px; display: none; }
+  .tr-banner-mark-label { font-size: 11px; font-weight: bold; color: var(--tr-accent-text); }
+  .tr-banner-info .tr-banner-mark-info,
+  .tr-banner-success .tr-banner-mark-success { display: flex; background-color: var(--tr-accent); }
+  .tr-banner-warning .tr-banner-mark-warning { display: flex; background-color: var(--tr-warning-text); }
+  .tr-banner-warning .tr-banner-mark-warning .tr-banner-mark-label { color: var(--tr-warning); }
+  .tr-banner-error .tr-banner-mark-error { display: flex; background-color: var(--tr-danger); }
+  .tr-banner-error .tr-banner-mark-error .tr-banner-mark-label { color: var(--tr-surface); }
   .tr-banner-actions { gap: 8px; }
   .tr-banner-info { border-color: var(--tr-accent); }
   .tr-banner-success { border-color: var(--tr-accent); }
@@ -109,6 +132,9 @@
   .tr-list-row-pill { width: 3px; height: 16px; border-radius: 2px; margin-right: 7px; }
   .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
   .tr-list-row-start { align-items: center; gap: 4px; }
+  /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title;
+     an empty start slot takes no room. */
+  .tr-list-row-start > * { margin-right: 12px; }
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
@@ -151,6 +177,10 @@
   .tr-entry-row-line { align-items: center; gap: 4px; }
   .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
   .tr-entry-row-end { align-items: center; gap: 4px; }
+  /* TextBox Description: Caption, secondary text under the field. Trellis
+     shows the invalid= message here instead, in --tr-error, and asks the
+     field for its invalid style. */
+  .tr-entry-row-help { color: var(--tr-muted); font-size: 12px; margin-top: 2px; }
 </style>
 <component name="tag" description="A short status label on a row">
   <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
@@ -187,6 +217,10 @@
   <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
   <prop name="text" type="string" default=""/>
   <row class="tr-banner tr-banner-{kind}">
+    <row class="tr-banner-mark tr-banner-mark-info"><label class="tr-banner-mark-label">i</label></row>
+    <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label">&#x2713;</label></row>
+    <row class="tr-banner-mark tr-banner-mark-warning"><label class="tr-banner-mark-label">!</label></row>
+    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label">&#x2715;</label></row>
     <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
   </row>
@@ -253,12 +287,15 @@
 </component>
 <component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
   <prop name="label" type="string" default=""/>
+  <prop name="help" type="string" default=""/>
+  <prop name="invalid" type="string" default=""/>
   <column class="tr-entry-row">
-    <label class="tr-entry-row-label">{label}</label>
+    <label id="tr-entry-row-label" class="tr-entry-row-label">{label}</label>
     <row class="tr-entry-row-line">
       <column class="tr-entry-row-field"><slot/></column>
       <row class="tr-entry-row-end"><slot name="end"/></row>
     </row>
+    <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
   </column>
 </component>
 </components>

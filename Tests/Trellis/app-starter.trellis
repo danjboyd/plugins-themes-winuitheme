@@ -1,0 +1,45 @@
+<!-- App Starter's "Start a new app" window (Dan's WinUI 3 reference, gnustep-tools
+     chat #7786), written with the Trellis roles that exist today, so CI can
+     render it under WinUITheme next to the reference. Where a role is still
+     missing (label kinds, entry-row description/status/count, a form footer,
+     a switch role) it's a plain element with layout-only style, to be
+     replaced as Trellis grows them. -->
+<column style="gap: 16px; padding: 24px 40px; width: 620px">
+  <row style="gap: 16px; align-items: center">
+    <label icon="list-add" style="width: 48px; height: 48px"/>
+    <column style="gap: 2px; flex-shrink: 1">
+      <label style="font-size: 28px; font-weight: bold">Start a new app</label>
+      <label wraps="yes">Describe it in a few words. Your app's agent asks you for the rest.</label>
+    </column>
+  </row>
+
+  <group heading="About the app">
+    <entry-row label="Name" help="Letters and numbers, starting with a letter"><field id="name" placeholder="InvoiceTracker"/></entry-row>
+    <entry-row label="What it does" help="At least 20 characters">
+      <textarea id="what" rows="3" placeholder="A few sentences: what it does and who uses it."/>
+    </entry-row>
+  </group>
+
+  <group heading="Setup">
+    <list-row title="Who it's for" subtitle="Their questions come to you">
+      <label slot="start" icon="system-users" style="width: 16px; height: 16px"/>
+      <tokens slot="end" id="owner" placeholder="Add a person" style="width: 200px"/>
+    </list-row>
+    <list-row title="Platforms" subtitle="Builds an installer for each">
+      <label slot="start" icon="video-display" style="width: 16px; height: 16px"/>
+      <popup slot="end" id="platforms" items="Windows and Linux, Windows, Linux" selected="Windows and Linux"/>
+    </list-row>
+    <list-row title="Needs a web server" subtitle="An API, a browser front end or webhooks">
+      <label slot="start" icon="web-browser" style="width: 16px; height: 16px"/>
+      <checkbox slot="end" id="web" title="Off"/>
+    </list-row>
+  </group>
+
+  <banner kind="info" text="What happens next: a new agent starts on the fleet and opens a chat with you. It asks about the app, then shows you a mockup before writing any code."/>
+
+  <row style="gap: 8px; align-items: center">
+    <label style="flex-grow: 1">Ctrl + Enter to create</label>
+    <button kind="secondary" action="cancel:" style="width: 120px">Cancel</button>
+    <button kind="primary" action="create:" style="width: 120px">Create app</button>
+  </row>
+</column>
