@@ -1,5 +1,4 @@
 {
-  NSExecutable = "WinUITheme.dll";
   NSPrincipalClass = "WinUITheme";
   GSThemeAuthors = (
     "Daniel Boyd"
