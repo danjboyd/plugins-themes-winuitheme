@@ -1,0 +1,126 @@
+name: trellis-pack
+
+# Renders the Trellis role pack (Resources/Trellis/roles.trellis) under
+# WinUITheme, light and dark, next to Trellis's fallback pack (the plain
+# GNUstep theme), on Windows with MSYS2's CLANG64 GNUstep. The PNGs are
+# uploaded for review against the WinUI boards (Docs/TRELLIS_ROLE_PACK.md).
+# A render that fails to load the pack or the markup fails the job.
+
+on:
+  push:
+    paths:
+      - Resources/Trellis/**
+      - .github/workflows/trellis-pack.yml
+  pull_request:
+    paths:
+      - Resources/Trellis/**
+      - .github/workflows/trellis-pack.yml
+  workflow_dispatch:
+    inputs:
+      trellis_ref:
+        description: danjboyd/gnustep-trellis commit or branch
+        default: 04e6f07f
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  render:
+    name: Render roles (Windows, MSYS2 CLANG64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      TRELLIS_REF: ${{ inputs.trellis_ref || '04e6f07f' }}
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: danjboyd/gnustep-trellis
+          ref: ${{ env.TRELLIS_REF }}
+          path: trellis
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          release: false
+          update: true
+          install: >-
+            make
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-gnustep-make
+            mingw-w64-clang-x86_64-gnustep-base
+            mingw-w64-clang-x86_64-gnustep-gui
+            mingw-w64-clang-x86_64-gnustep-back
+            mingw-w64-clang-x86_64-libdispatch
+
+      # As build.yml: libs-base's fix for clang 23 (gnustep/libs-base#809).
+      - name: Patch gnustep-base header
+        run: |
+          sed -i 's/BLOCK_SCOPE GSScheduledBlock _block;/GSScheduledBlock _block;/' \
+            /clang64/include/Foundation/NSBackgroundActivityScheduler.h
+
+      - name: Build and install the theme
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          make -j4 messages=yes
+          make install
+          ls "$(gnustep-config --variable=GNUSTEP_SYSTEM_LIBRARY)/Themes/WinUITheme.theme/Resources/Trellis"
+
+      - name: Build Trellis (libraries and trellis-render only)
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          git -C trellis log -1 --format='trellis %h %s'
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME=
+
+      - name: Render
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          out="$RUNNER_TEMP/trellis-pack"
+          mkdir -p "$out" "$RUNNER_TEMP/gshome"
+          # trellis-render refuses to run unless home, Library and defaults are
+          # all inside a private GNUSTEP_HOME. On MSYS2's gnustep-base the home
+          # comes from HOMEDRIVE/HOMEPATH, not GNUSTEP_HOME.
+          gh=$(cygpath -w "$RUNNER_TEMP/gshome")
+          export GNUSTEP_HOME="$gh" HOMEDRIVE="${gh:0:2}" HOMEPATH="${gh:2}"
+          echo "GNUSTEP_HOME=$GNUSTEP_HOME HOMEDRIVE=$HOMEDRIVE HOMEPATH=$HOMEPATH"
+          export PATH="$PWD/trellis/obj:$PATH"
+          files="trellis/Tests/Markup/good/roles.trellis"
+          for f in trellis/Tests/Markup/good/*.trellis; do
+            case "$(basename "$f")" in roles*|*dialog*|*toast*|*nav*|*header*) [ "$f" = trellis/Tests/Markup/good/roles.trellis ] || files="$files $f";; esac
+          done
+          status=0
+          for f in $files; do
+            name=$(basename "$f" .trellis)
+            for look in "WinUITheme light" "WinUITheme dark" "GNUstep light"; do
+              set -- $look
+              png="$out/$name-$1-$2.png"
+              echo "== $name under $1 ($2)"
+              if ! trellis-render "$f" --theme "$1" --appearance "$2" --width 480 --width 900 \
+                     --png "$png" --json "${png%.png}.json" --lint 2>&1 | tee "${png%.png}.log"; then
+                status=1
+              fi
+              if grep -q "role pack doesn't load" "${png%.png}.log"; then
+                echo "::error::the WinUITheme role pack doesn't load ($name)"
+                status=1
+              fi
+            done
+          done
+          ls -l "$out"
+          exit $status
+
+      - name: Upload renders
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trellis-pack-renders
+          path: ${{ runner.temp }}/trellis-pack
+          if-no-files-found: warn
