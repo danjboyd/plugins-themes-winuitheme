@@ -22,6 +22,7 @@
 <components roles-version="1"
             header-order="primary, secondary, flat, undo, destructive, flexible-space, search, flexible-space, end, close"
             dialog-order="primary, secondary, destructive, flat, undo, close"
+            form-actions-order="close, secondary, flat, undo, destructive, primary"
             toast-placement="bottom-end">
 <!-- WinUI's spacing ramp (4, 8, 12, 24), 4 px controls and 8 px cards and
      overlays, Caption 12 and Subtitle 20, for the app's own layout too. -->
@@ -145,7 +146,7 @@
   .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
   /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title.
      Trellis hides an empty start slot's box, margin and all. */
-  .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; }
+  .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; flex-shrink: 0; }
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
@@ -191,8 +192,26 @@
   .tr-switch-row-end { align-items: center; flex-shrink: 0; }
   /* HeaderIcon, and ToggleSwitch's On/Off text left of the switch
      (Trellis keeps tr-switch-row-state in step with the switch). */
-  .tr-switch-row-start { align-items: center; margin-right: 12px; }
+  .tr-switch-row-start { align-items: center; margin-right: 12px; flex-shrink: 0; }
   .tr-switch-row-state { flex-shrink: 0; margin: 0 12px; }
+
+  /* page: a page of content centred at a readable width, with Windows 11's
+     page margins (24 px top and bottom, 40 px at the sides), as the App
+     Starter reference lays its form out. */
+  .tr-page { flex-grow: 1; align-items: center; padding: 24px 40px; }
+  .tr-page-body { width: 100%; max-width: 560px; gap: 16px; }
+
+  /* person: a PersonPicture token, as the App Starter reference's "Who
+     it's for": a 24 px initials circle (or picture), the name, and a
+     remove button when removable, in a 4 px-rounded chip on the layer. */
+  .tr-person { align-items: center; gap: 8px; align-self: flex-start; padding: 3px 6px 3px 4px; border-radius: 4px;
+               background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-person-picture { width: 24px; height: 24px; border-radius: 999px; align-items: center; justify-content: center;
+                       flex-shrink: 0; background-color: var(--tr-border); }
+  .tr-person-initials { color: var(--tr-text); font-size: 11px; font-weight: bold; }
+  .tr-person-image { width: 24px; height: 24px; }
+  .tr-person-name { font-size: 14px; }
+  .tr-person-remove-no { display: none; }
 
   /* form-actions: a form's commit buttons in a footer band at the bottom,
      as Windows 11's forms close: a divider above, a hint (keycaps) at the
@@ -356,6 +375,23 @@
     </column>
     <label id="tr-switch-row-state" class="tr-switch-row-state"></label>
     <row class="tr-switch-row-end"><slot/></row>
+  </row>
+</component>
+<component name="page" description="A page of content, centred at a readable width (AdwClamp)">
+  <column class="tr-page"><column class="tr-page-body"><slot/></column></column>
+</component>
+<component name="person" description="A person: their picture (or initials) and name, optionally removable">
+  <prop name="name" type="string" default=""/>
+  <prop name="initials" type="string" default=""/>
+  <prop name="image" type="string" default=""/>
+  <prop name="removable" type="enum" values="no, yes" default="no"/>
+  <row class="tr-person">
+    <row class="tr-person-picture">
+      <label id="tr-person-initials" class="tr-person-initials">{initials}</label>
+      <image id="tr-person-image" class="tr-person-image" name="{image}"/>
+    </row>
+    <label id="tr-person-name" class="tr-person-name">{name}</label>
+    <row class="tr-person-remove-{removable}"><slot name="remove"/></row>
   </row>
 </component>
 <component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">

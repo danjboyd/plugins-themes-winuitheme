@@ -1,10 +1,8 @@
 <!-- App Starter's "Start a new app" window (Dan's WinUI 3 reference, gnustep-tools
      chat #7786), written with the Trellis roles that exist today, so CI can
-     render it under WinUITheme next to the reference. Where a role is still
-     missing (person) it's a
-     plain element with layout-only style, to be replaced as Trellis grows
-     them. -->
-<column style="gap: 16px; padding: 24px 40px; max-width: 620px">
+     render it under WinUITheme next to the reference. Only the header row
+     (app icon, title, caption) is plain layout. -->
+<page>
   <row style="gap: 16px; align-items: center">
     <label icon="list-add" style="width: 48px; height: 48px"/>
     <column style="gap: 2px; flex-shrink: 1">
@@ -24,7 +22,9 @@
   <group heading="Setup">
     <list-row title="Who it's for" subtitle="Their questions come to you">
       <label slot="start" icon="system-users" style="width: 16px; height: 16px"/>
-      <tokens slot="end" id="owner" placeholder="Add a person" style="width: 200px"/>
+      <person slot="end" name="Daniel Boyd" initials="DB" removable="yes">
+        <button slot="remove" kind="flat" icon="window-close" a11y-label="Remove"/>
+      </person>
     </list-row>
     <list-row title="Platforms" subtitle="Builds an installer for each">
       <label slot="start" icon="video-display" style="width: 16px; height: 16px"/>
@@ -46,4 +46,4 @@
     <button kind="secondary" action="cancel:">Cancel</button>
     <button kind="primary" action="create:">Create app</button>
   </form-actions>
-</column>
+</page>
