@@ -8,14 +8,38 @@
      control radius, 8 px for cards and overlays, Caption 12 / Body / Subtitle 18.
 
      Colours come only from the --tr-* tokens, which follow the system colours
-     WinUITheme sets, so light, dark and high contrast all work. Kind
-     declarations (AccentButton, subtle, ...) and placement (primary first in
-     the command bar and in ContentDialog, toasts in the bottom-end corner) wait
-     for a markup form in Trellis; see Docs/TRELLIS_ROLE_PACK.md.
+     WinUITheme sets, so light, dark and high contrast all work.
+
+     Placement: the command bar puts the primary command first, the search
+     field in the middle and the app's trailing (slot="end") items at the end;
+     ContentDialog puts primary first and Close last; toasts go in the
+     bottom-end corner. Button kinds use the theme's own controls (the
+     AccentButton, the subtle borderless button) rather than CSS fills.
+     See Docs/TRELLIS_ROLE_PACK.md.
 
      Copyright (C) 2026 Daniel Boyd
      Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB. -->
-<components roles-version="1">
+<components roles-version="1"
+            header-order="primary, secondary, flat, undo, destructive, flexible-space, search, flexible-space, end, close"
+            dialog-order="primary, secondary, destructive, flat, undo, close"
+            toast-placement="bottom-end">
+<!-- WinUI's spacing ramp (4, 8, 12, 24), 4 px controls and 8 px cards and
+     overlays, Caption 12 and Subtitle 20, for the app's own layout too. -->
+<theme-tokens>--tr-radius-s: 2px; --tr-radius: 4px; --tr-radius-l: 8px;
+  --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
+  --tr-small-font-size: 12px; --tr-title-font-size: 20px</theme-tokens>
+<!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
+     the subtle borderless button; a hyperlink-style Undo. -->
+<kind element="button" name="primary">-tr-theme-style: accent</kind>
+<kind element="button" name="secondary"/>
+<kind element="button" name="destructive"/>
+<kind element="button" name="pill"/>
+<kind element="button" name="flat">-tr-bordered: no</kind>
+<kind element="button" name="close">-tr-bordered: no</kind>
+<kind element="button" name="undo">-tr-bordered: no; color: var(--tr-link)</kind>
+<!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
+<kind element="field" name="search">width: 300px</kind>
+<kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
 <style>
   /* tag: a small rounded label in a status colour. */
   .tr-tag { align-self: flex-start; align-items: center; padding: 1px 8px; border-radius: 4px;

@@ -30,23 +30,28 @@ Colours come only from Trellis's `--tr-*` tokens, which follow the system
 colours this theme sets, so light, dark and high contrast all work. Sizes are
 the WinUI boards' (gnustep-mail-ai `docs/plans/roles-boards`, a054a54).
 
-## Waiting on Trellis
+## Kinds, placement and tokens
 
-- **Button and field kinds.** A theme-bundle pack has no markup form for them
-  yet. What this pack will declare:
-  - `primary`: the theme's AccentButton (`-setGSThemeStyle:@"accent"`), not a
-    CSS fill;
-  - `flat`: a borderless (subtle) button;
-  - `destructive`, `pill`: a plain button, with nothing declared;
-  - `field search`: the theme's search field (AutoSuggestBox look), 300 px wide;
+Needs Trellis draft/0.13-integration ac86918 or later.
+
+- **Button and field kinds** use the theme's own controls, not CSS fills:
+  - `primary`: AccentButton (`-tr-theme-style: accent`, which calls
+    `-setGSThemeStyle:@"accent"`);
+  - `secondary`, `destructive`, `pill`: a plain Button, with nothing declared
+    (an empty `<kind>` stops Trellis's fallback fill); `confirm=` adds the
+    flyout for a destructive one;
+  - `flat`, `close`: the subtle borderless button (`-tr-bordered: no`);
+  - `undo`: a hyperlink-style borderless button;
+  - `field search`: the theme's search field (AutoSuggestBox look), 300 px;
   - `field title`: no border, transparent, 20 px bold.
-- **Placement.** Header order: primary first, then secondary, flat, undo,
-  destructive, the search field, close. Dialog order: primary first, close
-  last. Toasts: `bottom-end`.
-- **view-switcher.** It has no component in the fallback (it's a segmented
-  control); WinUI's SelectorBar needs a factory or a theme-drawn style.
-- **Tokens.** Trellis's `--tr-radius` and `--tr-space-*` are generic. A pack
-  setting them would let an app's own layout match WinUI spacing too.
+- **Placement.** Command bar: primary first, then secondary, flat, undo,
+  destructive, the search field in the middle, the app's `slot="end"` items,
+  close. ContentDialog: primary first, close last. Toasts: `bottom-end`.
+- **Tokens** (`<theme-tokens>`): 2/4/8 px radii, WinUI's 2-24 px spacing,
+  Caption 12 and Subtitle 20, so an app's own `var(--tr-space-m)` and
+  `var(--tr-radius)` match WinUI too.
+- **view-switcher** stays the native segmented control as the theme draws it;
+  WinUI's SelectorBar comes later.
 
 ## Checking
 
