@@ -86,9 +86,11 @@
      1 px lines, as WinUI's settings pages draw a group (the App Starter
      reference). A list-row or entry-row in it is a row of the card, not a
      card of its own; anything else gets the card's 16 px inset. */
-  .tr-group { gap: 6px; }
+  /* The group takes its container's width, so its description wraps there
+     rather than laying the group out at the text's one-line width. */
+  .tr-group { gap: 6px; align-self: stretch; min-width: 0; }
   .tr-group-heading { font-weight: bold; }
-  .tr-group-description { color: var(--tr-muted); font-size: 12px; }
+  .tr-group-description { color: var(--tr-muted); font-size: 12px; align-self: stretch; min-width: 0; }
   .tr-group-body { border-radius: 8px;
                    background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   /* (The rows' rules are at the end: see there.) */
