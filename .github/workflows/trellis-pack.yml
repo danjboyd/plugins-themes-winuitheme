@@ -83,7 +83,9 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
+          # libTrellis's TRBoxView calls clock_gettime, which mingw has in winpthreads;
+          # Trellis's makefile adds -lpthread only for trellis-bench (reported upstream).
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1 ADDITIONAL_LDFLAGS=-lpthread
 
       - name: Render
         run: |
