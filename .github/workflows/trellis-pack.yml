@@ -18,8 +18,8 @@ on:
   workflow_dispatch:
     inputs:
       trellis_ref:
-        description: danjboyd/gnustep-trellis commit or branch
-        default: 04e6f07f
+        description: danjboyd/gnustep-trellis full commit SHA or branch
+        default: 04e6f07fb41433f2d6bca91aa0cbea4720e2a847
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '04e6f07f' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '04e6f07fb41433f2d6bca91aa0cbea4720e2a847' }}
     defaults:
       run:
         shell: msys2 {0}
