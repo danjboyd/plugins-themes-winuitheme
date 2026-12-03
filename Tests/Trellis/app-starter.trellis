@@ -15,7 +15,7 @@
 
   <group heading="About the app">
     <entry-row label="Name" help="Letters and numbers, starting with a letter"
-               status="&#x2713; Available" status-kind="success"><field id="name" placeholder="InvoiceTracker"/></entry-row>
+               status="✓ Available" status-kind="success"><field id="name" placeholder="InvoiceTracker"/></entry-row>
     <entry-row label="What it does" help="At least 20 characters" count="0 / 500">
       <textarea id="what" rows="3" placeholder="A few sentences: what it does and who uses it."/>
     </entry-row>
