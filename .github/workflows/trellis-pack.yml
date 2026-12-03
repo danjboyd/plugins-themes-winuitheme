@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: ac869187b28f0a47bf42d8035036c0502d5047d8
+        default: 544d8307a585fa46407436870ae66436341b8930
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'ac869187b28f0a47bf42d8035036c0502d5047d8' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '544d8307a585fa46407436870ae66436341b8930' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -69,13 +69,13 @@ jobs:
             /clang64/include/Foundation/NSBackgroundActivityScheduler.h
 
       # libdispatch (which Trellis links) typedefs mode_t against gnustep-base's
-      # in os/generic_win_base.h; HAVE_MODE_T=1 skips that, as gnustep-packager
+      # in os/generic_win_base.h; HAVE_MODE_T=1 (as a CPP flag, so the makefiles' own ADDITIONAL_OBJCFLAGS, ARC included, stand) skips that, as gnustep-packager
       # builds themes and Trellis for app MSIs. (Installing libdispatch only
       # after the theme instead conflicts with libobjc2's Block.h.)
       - name: Build and install the theme
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
-          make -j4 messages=yes ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T=1
+          make -j4 messages=yes ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
           make install
           ls "$(gnustep-config --variable=GNUSTEP_SYSTEM_LIBRARY)/Themes/WinUITheme.theme/Resources/Trellis"
 
@@ -83,7 +83,7 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T=1
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
 
       - name: Render
         run: |
