@@ -67,7 +67,7 @@
   .tr-group { gap: 6px; }
   .tr-group-heading { font-weight: bold; }
   .tr-group-description { color: var(--tr-muted); font-size: 12px; }
-  .tr-group-body { gap: 4px; padding: 6px 0; border-radius: 8px;
+  .tr-group-body { gap: 4px; padding: 8px 14px; border-radius: 8px;
                    background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
 
   /* empty-state: a centred 48 px icon, a Subtitle title, body text, actions. */
@@ -96,15 +96,17 @@
   .tr-row-list-heading { font-weight: bold; }
   .tr-row-list-count { color: var(--tr-muted); font-size: 12px; }
   .tr-row-list-rows { gap: 4px; }
-  .tr-list-row { align-items: center; gap: 12px; min-height: 52px; padding: 6px 14px 6px 11px; border-radius: 8px;
+  /* Spacing by margins, not gap: the selection bar and an empty start slot
+     are always there and mustn't push the title in (14 px, as the board). */
+  .tr-list-row { align-items: center; min-height: 52px; padding: 6px 14px 6px 4px; border-radius: 8px;
                  background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  .tr-list-row-pill { width: 3px; height: 16px; border-radius: 2px; }
+  .tr-list-row-pill { width: 3px; height: 16px; border-radius: 2px; margin-right: 7px; }
   .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
   .tr-list-row-start { align-items: center; gap: 4px; }
-  .tr-list-row-end { align-items: center; gap: 4px; }
+  .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
-  .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; }
+  .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; margin-left: 12px; }
   .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
 
   /* toast: a light-dismiss InfoBar in the corner. */
