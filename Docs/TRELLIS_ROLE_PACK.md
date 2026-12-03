@@ -53,6 +53,24 @@ Needs Trellis draft/0.13-integration ac86918 or later.
 - **view-switcher** stays the native segmented control as the theme draws it;
   WinUI's SelectorBar comes later.
 
+## Icons
+
+`icon=` names are GNOME symbolic names, as `TRIcon` asks `+[NSImage imageNamed:]`
+for them, with and without `-symbolic`. On Windows the theme names an image for
+each entry of `Resources/FluentIcons.plist` (`mail-attachment-symbolic` gets
+Attach, E723), drawn with the system's Segoe Fluent Icons, or Segoe MDL2 Assets
+on Windows 10, as WinUI's FontIcon draws it:
+
+- **Vector:** the glyph is sharp at every scale.
+- **Colour:** it's drawn in the theme's text colour, so it reads in light, dark
+  and high contrast.
+- **Fallbacks:** names that aren't in the table, an image an app has already
+  loaded under one of the names, and systems without either font (Linux) all
+  keep the app's own images.
+- **No font shipped:** the theme never bundles the fonts.
+
+QuirkProbe's `fluent-icon-*` checks cover it.
+
 ## Title bar (window-header)
 
 Trellis's `<window-header>` (draft/0.13 f28e806 and later) calls two NSWindow

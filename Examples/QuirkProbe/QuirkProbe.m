@@ -940,6 +940,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMenuStyleMoreInTitleBar;
 - (void) checkClientCaption;
 - (void) checkTitleBarHeader;
+- (void) checkFluentIcons;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -10135,6 +10136,101 @@ QuirkProbeFontAdvancesWhole(NSFont *font)
     }
 }
 
+/* GNOME symbolic names drawn with Segoe Fluent Icons (Resources/
+   FluentIcons.plist): +imageNamed: gives the theme's glyph image, and a
+   button showing it draws the glyph (ink where the bare button has none).
+   Skipped where Windows has neither Segoe Fluent Icons nor Segoe MDL2
+   Assets. */
+- (void) checkFluentIcons
+{
+  NSString *fontName = nil;
+  NSEnumerator *e = [[NSArray arrayWithObjects: @"Segoe Fluent Icons", @"SegoeFluentIcons",
+                                                @"Segoe MDL2 Assets", @"SegoeMDL2Assets", nil]
+                      objectEnumerator];
+  NSString *candidate;
+  NSImage *image;
+  BOOL glyphRep = NO;
+  NSWindow *window;
+  NSButton *bare, *icon;
+  NSBitmapImageRep *withoutImage, *withImage;
+  NSRect box = NSZeroRect;
+  NSInteger ink;
+  NSString *detail;
+
+  while ((candidate = [e nextObject]) != nil && fontName == nil)
+    {
+      NSFont *font = [NSFont fontWithName: candidate size: 16.0];
+
+      if (font != nil && [[font familyName] rangeOfString: @"Segoe"].location != NSNotFound)
+        {
+          fontName = candidate;
+        }
+    }
+  if (fontName == nil)
+    {
+      [self skip: @"fluent-icon-named" detail: @"neither Segoe Fluent Icons nor Segoe MDL2 Assets is installed"];
+      [self skip: @"fluent-icon-draws" detail: @"neither Segoe Fluent Icons nor Segoe MDL2 Assets is installed"];
+      return;
+    }
+
+  image = [NSImage imageNamed: @"mail-attachment-symbolic"];
+  {
+    NSEnumerator *reps = [[image representations] objectEnumerator];
+    NSImageRep *rep;
+
+    while ((rep = [reps nextObject]) != nil)
+      {
+        if ([NSStringFromClass([rep class]) isEqualToString: @"WinUIThemeGlyphImageRep"])
+          {
+            glyphRep = YES;
+          }
+      }
+  }
+  detail = [NSString stringWithFormat: @"font %@; mail-attachment-symbolic %@, glyph rep %d",
+                                       fontName, image ? NSStringFromSize([image size]) : @"missing", glyphRep];
+  if (image != nil && glyphRep)
+    {
+      [self pass: @"fluent-icon-named" detail: detail];
+    }
+  else
+    {
+      [self fail: @"fluent-icon-named" detail: detail];
+    }
+
+  window = [self windowWithFrame: NSMakeRect(420, 300, 160, 80) title: @"QuirkProbe Fluent Icons"];
+  bare = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(20, 20, 40, 40)]);
+  icon = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(80, 20, 40, 40)]);
+  [bare setBordered: NO];
+  [bare setTitle: @""];
+  [icon setBordered: NO];
+  [icon setTitle: @""];
+  [icon setImage: image];
+  [icon setImagePosition: NSImageOnly];
+  [[window contentView] addSubview: bare];
+  [[window contentView] addSubview: icon];
+  [window orderFront: nil];
+  [window display];
+  [bare display];
+  [icon display];
+  withoutImage = QuirkProbeRender(bare);
+  withImage = QuirkProbeRender(icon);
+  [self saveView: icon named: @"fluent-icon-attach"];
+  ink = (withoutImage != nil && withImage != nil) ? QuirkProbeSampleDiff(withoutImage, withImage, &box) : -1;
+  detail = [NSString stringWithFormat: @"%ld px of ink in a 40pt button showing it, in %@",
+                                       (long)ink, NSStringFromRect(box)];
+  if (ink >= 20)
+    {
+      [self pass: @"fluent-icon-draws" detail: detail];
+    }
+  else
+    {
+      [self fail: @"fluent-icon-draws" detail: detail];
+    }
+  [bare removeFromSuperview];
+  [icon removeFromSuperview];
+  [window orderOut: nil];
+}
+
 /* A window header's title-bar hooks (Trellis's <window-header>): the
    search box in the caption, centred, a click target while the row
    around it drags the window, gone again on nil; the subtitle drawn after
@@ -16699,6 +16795,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkScrollViewTileSettles)];
   [self runCheck: @selector(checkClientCaption)];
   [self runCheck: @selector(checkTitleBarHeader)];
+  [self runCheck: @selector(checkFluentIcons)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];

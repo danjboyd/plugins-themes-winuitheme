@@ -25,6 +25,7 @@
 #import "Rendering/WinUIThemePalette.h"
 #import "Rendering/WinUIThemeDrawing.h"
 #import "Rendering/WinUIThemeNibWindows.h"
+#import "Rendering/WinUIThemeFluentIcons.h"
 #import "Native/WinUIThemeShellDialogs.h"
 #import "Native/WinUIThemeWindowIntegration.h"
 #import "Native/WinUIThemeToolbarInMenuBar.h"
@@ -208,6 +209,7 @@ WinUIThemeRightTextAlignment(void)
   [self applyRuntimeDefaults];
   _runtimeDefaultsApplied = YES;
   [super activate];
+  WinUIThemeFluentIconsActivate([self bundle]);
   [[NSNotificationCenter defaultCenter] addObserver: self
                                            selector: @selector(windowNeedsMainMenu:)
                                                name: NSWindowDidBecomeKeyNotification
@@ -246,6 +248,7 @@ WinUIThemeRightTextAlignment(void)
   [center removeObserver: self name: NSUserDefaultsDidChangeNotification object: nil];
   WinUIThemeToolbarInMenuBarSetActive(NO);
   WinUIThemeWindowIntegrationDeactivate();
+  WinUIThemeFluentIconsDeactivate();
   [self removeRuntimeDefaults];
   _runtimeDefaultsApplied = NO;
   [super deactivate];
