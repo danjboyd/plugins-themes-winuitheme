@@ -143,12 +143,9 @@
                  background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   .tr-list-row-pill { width: 3px; height: 16px; border-radius: 2px; margin-right: 7px; }
   .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
-  .tr-list-row-start { align-items: center; gap: 4px; }
-  /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title;
-     an empty start slot takes no room. (The slot's own box is always there,
-     so the margin goes on what's in it.) */
-  .tr-list-row-start label,
-  .tr-list-row-start image { margin-right: 12px; }
+  /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title.
+     Trellis hides an empty start slot's box, margin and all. */
+  .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; }
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
@@ -194,10 +191,17 @@
   .tr-switch-row-end { align-items: center; flex-shrink: 0; }
   /* HeaderIcon, and ToggleSwitch's On/Off text left of the switch
      (Trellis keeps tr-switch-row-state in step with the switch). */
-  .tr-switch-row-start { align-items: center; }
-  .tr-switch-row-start label,
-  .tr-switch-row-start image { margin-right: 12px; }
+  .tr-switch-row-start { align-items: center; margin-right: 12px; }
   .tr-switch-row-state { flex-shrink: 0; margin: 0 12px; }
+
+  /* form-actions: a form's commit buttons in a footer band at the bottom,
+     as Windows 11's forms close: a divider above, a hint (keycaps) at the
+     start, the buttons at the end at equal widths. */
+  .tr-form-actions { align-items: center; gap: 8px; padding: 16px 0 0 0;
+                     border-top: 1px solid var(--tr-border); }
+  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: 4px; }
+  .tr-form-actions-buttons { align-items: center; gap: 8px; flex-shrink: 0; }
+  .tr-form-actions-buttons button { min-width: 120px; }
 
   /* kbd: a keycap, as WinUI shows a KeyboardAccelerator's keys: a small
      4 px-rounded box on the layer fill, its bottom edge heavier. */
@@ -352,6 +356,12 @@
     </column>
     <label id="tr-switch-row-state" class="tr-switch-row-state"></label>
     <row class="tr-switch-row-end"><slot/></row>
+  </row>
+</component>
+<component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">
+  <row class="tr-form-actions">
+    <row class="tr-form-actions-hint"><slot name="hint"/></row>
+    <row class="tr-form-actions-buttons"><slot/></row>
   </row>
 </component>
 <component name="kbd" description="A key, as on the keyboard (a keycap)">
