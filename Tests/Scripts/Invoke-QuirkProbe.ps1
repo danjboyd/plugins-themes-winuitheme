@@ -65,6 +65,10 @@ $configurationArguments = @{
   # The same at 1.25, on the stock backend too: its corners and strokes land
   # between pixels where 1.5 often lands on them. CI runs it.
   "scaled-125"    = @("--mode", "light", "-GSScaleFactor", "1.25")
+  # The scheme unpinned (no --mode), so the theme follows Windows: only the
+  # live light/dark switch check runs (#46). It writes HKCU AppsUseLightTheme
+  # and restores it, so it does nothing outside a CI runner. CI runs it.
+  "system"        = @("-ProbeOnly", "checkLiveAppearanceSwitch")
   "dusk"          = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "dusk")
   "desert"        = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "desert")
 }

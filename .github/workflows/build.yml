@@ -75,10 +75,10 @@ jobs:
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           make -C Examples/ThemeDemo -j4
 
-      - name: QuirkProbe (light, scaled-125)
+      - name: QuirkProbe (light, scaled-125, live light/dark switch)
         shell: pwsh
         run: |
-          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration light,scaled-125 -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
+          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration light,scaled-125,system -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
           exit $LASTEXITCODE
 
       - name: Upload QuirkProbe output
