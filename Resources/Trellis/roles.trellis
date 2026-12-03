@@ -108,6 +108,9 @@
   .tr-banner-mark { align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 16px; flex-shrink: 0;
                     border-radius: 999px; display: none; }
   .tr-banner-mark-label { font-size: 11px; font-weight: bold; color: var(--tr-accent-text); }
+  /* The check and cross are Segoe Fluent Icons glyphs (CheckMark, Cancel),
+     as WinUI's FontIcon: Segoe UI has no check mark. */
+  .tr-banner-mark-glyph { font-family: "Segoe Fluent Icons"; font-size: 9px; font-weight: normal; }
   .tr-banner-info .tr-banner-mark-info,
   .tr-banner-success .tr-banner-mark-success { display: flex; background-color: var(--tr-accent); }
   .tr-banner-warning .tr-banner-mark-warning { display: flex; background-color: var(--tr-warning-text); }
@@ -248,9 +251,9 @@
   <prop name="title" type="string" default=""/>
   <row class="tr-banner tr-banner-{kind}">
     <row class="tr-banner-mark tr-banner-mark-info"><label class="tr-banner-mark-label">i</label></row>
-    <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label">✓</label></row>
+    <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
     <row class="tr-banner-mark tr-banner-mark-warning"><label class="tr-banner-mark-label">!</label></row>
-    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label">✕</label></row>
+    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
     <label id="tr-banner-title" class="tr-banner-title">{title}</label>
     <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
