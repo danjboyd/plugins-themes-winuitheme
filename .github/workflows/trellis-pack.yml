@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: 544d8307a585fa46407436870ae66436341b8930
+        default: 8fd83eed22ce6d2a82c6565a494ea42fb9240380
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '544d8307a585fa46407436870ae66436341b8930' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '8fd83eed22ce6d2a82c6565a494ea42fb9240380' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -83,9 +83,7 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          # libTrellis's TRBoxView calls clock_gettime, which mingw has in winpthreads;
-          # Trellis's makefile adds -lpthread only for trellis-bench (reported upstream).
-          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1 ADDITIONAL_LDFLAGS=-lpthread
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
 
       - name: Render
         run: |
@@ -97,6 +95,9 @@ jobs:
           # comes from HOMEDRIVE/HOMEPATH, not GNUSTEP_HOME.
           gh=$(cygpath -w "$RUNNER_TEMP/gshome")
           export GNUSTEP_HOME="$gh" HOMEDRIVE="${gh:0:2}" HOMEPATH="${gh:2}"
+          # trellis-render runs on Windows only as the user TRELLIS_TEST_USER names,
+          # since GNUstep writes to that user's registry. This runner is throwaway.
+          export TRELLIS_TEST_USER="$USERNAME"
           echo "GNUSTEP_HOME=$GNUSTEP_HOME HOMEDRIVE=$HOMEDRIVE HOMEPATH=$HOMEPATH"
           export PATH="$PWD/trellis/obj:$PATH"
           files="trellis/Tests/Markup/good/roles.trellis"
