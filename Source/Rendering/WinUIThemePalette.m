@@ -248,6 +248,17 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
   /* Text on the accent (TextOnAccentFillColorPrimary), for the theme's
      accent fills: default buttons, checked boxes, the selected segment. */
   [colors setColor: highContrast ? selectedTextColor : textOnAccent forKey: @"accentTextColor"];
+  /* SystemFillColorSuccess, for success text and marks (Trellis's
+     --tr-success-text reads successTextColor, then successColor): a
+     readable green in each appearance; high contrast has no green, so
+     the text colour. */
+  {
+    NSColor *success = highContrast ? textColor
+      : (dark ? WinUIThemeRGB(108, 203, 95) : WinUIThemeRGB(15, 123, 15));
+
+    [colors setColor: success forKey: @"successColor"];
+    [colors setColor: success forKey: @"successTextColor"];
+  }
   /* A selected control's or row's text (#66): WinUI's selection is a subtle
      fill, so it keeps the primary text colour; in high contrast it's the
      highlight, with HighlightText. */
