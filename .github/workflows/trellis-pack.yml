@@ -82,7 +82,7 @@ jobs:
       - name: Build Trellis (libraries and trellis-render only)
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
-          git -C trellis log -1 --format='trellis %h %s'
+          echo "trellis $TRELLIS_REF"
           make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T=1
 
       - name: Render
