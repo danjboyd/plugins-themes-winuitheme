@@ -55,6 +55,7 @@
 <!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
 <!-- ToggleSwitch: the theme draws NSSwitch as WinUI's, a 40x20 track. -->
 <kind element="switch" name="default">-tr-size: 40 20</kind>
+<kind element="switch-row" name="default">-tr-on-text: On; -tr-off-text: Off</kind>
 <kind element="field" name="search">width: 300px</kind>
 <kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
 <style>
@@ -186,11 +187,17 @@
 
   /* switch-row: a SettingsCard with a ToggleSwitch at its end, the same
      card as a list-row (the whole row toggles). */
-  .tr-switch-row { align-items: center; gap: 12px; min-height: 64px; padding: 8px 16px; border-radius: 8px;
+  .tr-switch-row { align-items: center; min-height: 64px; padding: 8px 16px; border-radius: 8px;
                    background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   .tr-switch-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-switch-row-subtitle { color: var(--tr-muted); font-size: 12px; }
   .tr-switch-row-end { align-items: center; flex-shrink: 0; }
+  /* HeaderIcon, and ToggleSwitch's On/Off text left of the switch
+     (Trellis keeps tr-switch-row-state in step with the switch). */
+  .tr-switch-row-start { align-items: center; }
+  .tr-switch-row-start label,
+  .tr-switch-row-start image { margin-right: 12px; }
+  .tr-switch-row-state { flex-shrink: 0; margin: 0 12px; }
 
   /* kbd: a keycap, as WinUI shows a KeyboardAccelerator's keys: a small
      4 px-rounded box on the layer fill, its bottom edge heavier. */
@@ -268,7 +275,7 @@
     <row class="tr-banner-mark tr-banner-mark-info"><label class="tr-banner-mark-label">i</label></row>
     <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
     <row class="tr-banner-mark tr-banner-mark-warning"><label class="tr-banner-mark-label">!</label></row>
-    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
+    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label">×</label></row>
     <label id="tr-banner-title" class="tr-banner-title">{title}</label>
     <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
@@ -338,10 +345,12 @@
   <prop name="title" type="string" default=""/>
   <prop name="subtitle" type="string" default=""/>
   <row class="tr-switch-row">
+    <row class="tr-switch-row-start"><slot name="start"/></row>
     <column class="tr-switch-row-text">
       <label class="tr-switch-row-title" wraps="yes">{title}</label>
       <label class="tr-switch-row-subtitle" wraps="yes">{subtitle}</label>
     </column>
+    <label id="tr-switch-row-state" class="tr-switch-row-state"></label>
     <row class="tr-switch-row-end"><slot/></row>
   </row>
 </component>
