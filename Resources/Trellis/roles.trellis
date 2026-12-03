@@ -43,6 +43,12 @@
      AccentButton. -->
 <kind element="header-button" name="secondary">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
 <kind element="header-button" name="flat">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
+<!-- WinUI's type ramp for plain text (Trellis ed37989 label kinds): Title
+     28, Subtitle 20, BodyStrong, Caption 12 in the secondary colour. -->
+<kind element="label" name="title">font-size: 28px; font-weight: bold</kind>
+<kind element="label" name="subtitle">font-size: 20px; font-weight: bold</kind>
+<kind element="label" name="body-strong">font-weight: bold</kind>
+<kind element="label" name="caption">font-size: 12px; color: var(--tr-muted)</kind>
 <!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
 <kind element="field" name="search">width: 300px</kind>
 <kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
@@ -78,14 +84,15 @@
   .tr-group-description { color: var(--tr-muted); font-size: 12px; }
   .tr-group-body { border-radius: 8px;
                    background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  .tr-group-body > * { margin: 8px 16px; }
-  .tr-group-body > .tr-list-row,
-  .tr-group-body > .tr-entry-row { margin: 0; border-radius: 0; border: none;
-                                   border-top: 1px solid var(--tr-border); background-color: transparent; }
-  .tr-group-body > .tr-list-row:first-child,
-  .tr-group-body > .tr-entry-row:first-child { border-top: none; }
-  .tr-group-body > .tr-list-row { min-height: 64px; padding: 8px 16px 8px 6px; }
-  .tr-group-body > .tr-entry-row { padding: 12px 16px; }
+  /* Slotted rows sit in Trellis's slot box, siblings of each other, so
+     these are descendant rules (and :first-child is the card's first). */
+  .tr-group-body .tr-list-row,
+  .tr-group-body .tr-entry-row { margin: 0; border-radius: 0; border: none;
+                                 border-top: 1px solid var(--tr-border); background-color: transparent; }
+  .tr-group-body .tr-list-row:first-child,
+  .tr-group-body .tr-entry-row:first-child { border-top: none; }
+  .tr-group-body .tr-list-row { min-height: 64px; padding: 8px 16px 8px 6px; }
+  .tr-group-body .tr-entry-row { padding: 12px 16px; }
 
   /* empty-state: a centred 48 px icon, a Subtitle title, body text, actions. */
   .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
@@ -99,6 +106,10 @@
   .tr-banner { align-items: center; gap: 10px; padding: 10px 12px; border-radius: 4px;
                background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
   .tr-banner-text { flex-grow: 1; flex-shrink: 1; }
+  /* InfoBar's Title: BodyStrong before the Message (hidden when empty). */
+  .tr-banner-title { font-weight: bold; flex-shrink: 0; }
+  .tr-banner-warning .tr-banner-title { color: var(--tr-warning-text); }
+  .tr-banner-error .tr-banner-title { color: var(--tr-danger); }
   /* The severity mark: a 16 px filled circle in the severity's colour with
      its glyph in the text-on-colour, as InfoBar's icon. One mark per kind,
      shown by the banner's kind class. */
@@ -133,8 +144,10 @@
   .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
   .tr-list-row-start { align-items: center; gap: 4px; }
   /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title;
-     an empty start slot takes no room. */
-  .tr-list-row-start > * { margin-right: 12px; }
+     an empty start slot takes no room. (The slot's own box is always there,
+     so the margin goes on what's in it.) */
+  .tr-list-row-start label,
+  .tr-list-row-start image { margin-right: 12px; }
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
@@ -171,6 +184,12 @@
   .tr-nav-item-badge- { display: none; }
   .tr-nav-item-key { color: var(--tr-muted); font-size: 12px; }
 
+  /* kbd: a keycap, as WinUI shows a KeyboardAccelerator's keys: a small
+     4 px-rounded box on the layer fill, its bottom edge heavier. */
+  .tr-kbd { align-self: center; padding: 1px 6px; border-radius: 4px; background-color: var(--tr-surface);
+            border: 1px solid var(--tr-border); border-bottom-width: 2px; }
+  .tr-kbd-label { font-size: 12px; }
+
   /* entry-row: a TextBox header above the field. */
   .tr-entry-row { gap: 6px; padding: 4px 0; }
   .tr-entry-row-label { font-size: 13px; }
@@ -180,7 +199,13 @@
   /* TextBox Description: Caption, secondary text under the field. Trellis
      shows the invalid= message here instead, in --tr-error, and asks the
      field for its invalid style. */
-  .tr-entry-row-help { color: var(--tr-muted); font-size: 12px; margin-top: 2px; }
+  .tr-entry-row-meta { align-items: baseline; gap: 8px; margin-top: 2px; }
+  .tr-entry-row-help { flex-grow: 1; flex-shrink: 1; color: var(--tr-muted); font-size: 12px; }
+  /* A status at the end of the line ("✓ Available"), and a count ("0 / 500"). */
+  .tr-entry-row-status { font-size: 12px; color: var(--tr-muted); }
+  .tr-entry-row-status-success { color: var(--tr-success-text); }
+  .tr-entry-row-status-error { color: var(--tr-danger); }
+  .tr-entry-row-count { font-size: 12px; color: var(--tr-muted); }
 </style>
 <component name="tag" description="A short status label on a row">
   <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
@@ -216,11 +241,13 @@
 <component name="banner" description="A lasting message across the window">
   <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
   <prop name="text" type="string" default=""/>
+  <prop name="title" type="string" default=""/>
   <row class="tr-banner tr-banner-{kind}">
     <row class="tr-banner-mark tr-banner-mark-info"><label class="tr-banner-mark-label">i</label></row>
     <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label">&#x2713;</label></row>
     <row class="tr-banner-mark tr-banner-mark-warning"><label class="tr-banner-mark-label">!</label></row>
     <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label">&#x2715;</label></row>
+    <label id="tr-banner-title" class="tr-banner-title">{title}</label>
     <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
     <row class="tr-banner-actions"><slot/></row>
   </row>
@@ -285,17 +312,28 @@
     <label class="tr-nav-item-key">{key}</label>
   </row>
 </component>
+<component name="kbd" description="A key, as on the keyboard (a keycap)">
+  <prop name="text" type="string" default=""/>
+  <row class="tr-kbd"><label id="tr-kbd-text" class="tr-kbd-label">{text}</label></row>
+</component>
 <component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
   <prop name="label" type="string" default=""/>
   <prop name="help" type="string" default=""/>
   <prop name="invalid" type="string" default=""/>
+  <prop name="status" type="string" default=""/>
+  <prop name="status-kind" type="enum" values="none, success, error" default="none"/>
+  <prop name="count" type="string" default=""/>
   <column class="tr-entry-row">
     <label id="tr-entry-row-label" class="tr-entry-row-label">{label}</label>
     <row class="tr-entry-row-line">
       <column class="tr-entry-row-field"><slot/></column>
       <row class="tr-entry-row-end"><slot name="end"/></row>
     </row>
-    <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
+    <row id="tr-entry-row-meta" class="tr-entry-row-meta">
+      <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
+      <label id="tr-entry-row-status" class="tr-entry-row-status tr-entry-row-status-{status-kind}">{status}</label>
+      <label id="tr-entry-row-count" class="tr-entry-row-count">{count}</label>
+    </row>
   </column>
 </component>
 </components>
