@@ -1,7 +1,7 @@
 <!-- App Starter's "Start a new app" window (Dan's WinUI 3 reference, gnustep-tools
      chat #7786), written with the Trellis roles that exist today, so CI can
      render it under WinUITheme next to the reference. Where a role is still
-     missing (form-actions, switch, person) it's a
+     missing (form-actions, person, a switch-row icon) it's a
      plain element with layout-only style, to be replaced as Trellis grows
      them. -->
 <column style="gap: 16px; padding: 24px 40px; max-width: 620px">
@@ -30,10 +30,9 @@
       <label slot="start" icon="video-display" style="width: 16px; height: 16px"/>
       <popup slot="end" id="platforms" items="Windows and Linux, Windows, Linux" selected="Windows and Linux"/>
     </list-row>
-    <list-row title="Needs a web server" subtitle="An API, a browser front end or webhooks">
-      <label slot="start" icon="web-browser" style="width: 16px; height: 16px"/>
-      <checkbox slot="end" id="web" title="Off"/>
-    </list-row>
+    <switch-row title="Needs a web server" subtitle="An API, a browser front end or webhooks">
+      <switch id="web" state="no"/>
+    </switch-row>
   </group>
 
   <banner kind="info" title="What happens next"

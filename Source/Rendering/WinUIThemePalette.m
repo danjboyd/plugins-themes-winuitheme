@@ -259,6 +259,21 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
     [colors setColor: success forKey: @"successColor"];
     [colors setColor: success forKey: @"successTextColor"];
   }
+  /* SystemFillColorCritical and SystemFillColorCaution, with Caution's
+     background (InfoBar's warning fill), for Trellis's --tr-danger and
+     --tr-warning(-text) (the role pack names them with -tr-system()). */
+  {
+    NSColor *critical = highContrast ? textColor
+      : (dark ? WinUIThemeRGB(255, 153, 164) : WinUIThemeRGB(196, 43, 28));
+    NSColor *caution = highContrast ? textColor
+      : (dark ? WinUIThemeRGB(252, 225, 0) : WinUIThemeRGB(157, 93, 0));
+    NSColor *cautionBackground = highContrast ? windowBackground
+      : (dark ? WinUIThemeRGB(67, 53, 25) : WinUIThemeRGB(255, 244, 206));
+
+    [colors setColor: critical forKey: @"criticalColor"];
+    [colors setColor: caution forKey: @"cautionColor"];
+    [colors setColor: cautionBackground forKey: @"cautionBackgroundColor"];
+  }
   /* A selected control's or row's text (#66): WinUI's selection is a subtle
      fill, so it keeps the primary text colour; in high contrast it's the
      highlight, with HighlightText. */
