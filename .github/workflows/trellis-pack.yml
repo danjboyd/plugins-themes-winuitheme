@@ -60,6 +60,7 @@ jobs:
             mingw-w64-clang-x86_64-gnustep-base
             mingw-w64-clang-x86_64-gnustep-gui
             mingw-w64-clang-x86_64-gnustep-back
+            mingw-w64-clang-x86_64-libdispatch
 
       # As build.yml: libs-base's fix for clang 23 (gnustep/libs-base#809).
       - name: Patch gnustep-base header
@@ -67,19 +68,19 @@ jobs:
           sed -i 's/BLOCK_SCOPE GSScheduledBlock _block;/GSScheduledBlock _block;/' \
             /clang64/include/Foundation/NSBackgroundActivityScheduler.h
 
+      # libdispatch (which Trellis links) typedefs mode_t against gnustep-base's
+      # in os/generic_win_base.h; HAVE_MODE_T=1 skips that, as gnustep-packager
+      # builds themes and Trellis for app MSIs. (Installing libdispatch only
+      # after the theme instead conflicts with libobjc2's Block.h.)
       - name: Build and install the theme
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
-          make -j4 messages=yes
+          make -j4 messages=yes ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T=1
           make install
           ls "$(gnustep-config --variable=GNUSTEP_SYSTEM_LIBRARY)/Themes/WinUITheme.theme/Resources/Trellis"
 
-      # Trellis links libdispatch on Windows. Its headers typedef mode_t
-      # against gnustep-base's, so it's installed only now, after the theme,
-      # and Trellis is built with HAVE_MODE_T=1, as gnustep-packager builds it.
       - name: Build Trellis (libraries and trellis-render only)
         run: |
-          pacman -S --noconfirm --needed mingw-w64-clang-x86_64-libdispatch
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           git -C trellis log -1 --format='trellis %h %s'
           make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_OBJCFLAGS=-DHAVE_MODE_T=1
