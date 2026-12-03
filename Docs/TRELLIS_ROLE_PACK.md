@@ -53,6 +53,22 @@ Needs Trellis draft/0.13-integration ac86918 or later.
 - **view-switcher** stays the native segmented control as the theme draws it;
   WinUI's SelectorBar comes later.
 
+## Title bar (window-header)
+
+Trellis's `<window-header>` (draft/0.13 f28e806 and later) calls two NSWindow
+hooks where the window answers them; the theme adds both
+(`Source/Native/WinUIThemeCaption.m`):
+
+- `-setGSThemeSubtitle:` puts the subtitle after the title in the caption,
+  "Title · Subtitle", as WinUI's TitleBar shows it.
+- `-setGSThemeTitlebarAccessoryView:` takes the header's search box into the
+  caption, centred, as WinUI's TitleBar holds an AutoSuggestBox. It's a click
+  target, and the row around it still drags the window. It answers NO where the
+  theme doesn't draw the caption (a stock libs-back, Linux, another theme), so
+  the header keeps the search box in its toolbar.
+
+QuirkProbe's `titlebar-header-*` checks cover both.
+
 ## Checking
 
 `trellis-render --theme WinUITheme` on Trellis's

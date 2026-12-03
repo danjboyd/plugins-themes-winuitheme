@@ -28,6 +28,7 @@
 #import <GNUstepGUI/GSDisplayServer.h>
 #import <GNUstepGUI/GSWindowDecorationView.h>
 #import "GSWindowTabbing.h"
+#import <objc/runtime.h>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -278,6 +279,26 @@ WinUIThemeCaptionHasSystemMenu(NSWindow *window)
   return ([window styleMask] & NSClosableWindowMask) != 0;
 }
 
+/* What a window's header puts in its title bar (Trellis's <window-header>,
+   through -setGSThemeSubtitle: and -setGSThemeTitlebarAccessoryView:
+   below): a subtitle after the title, as WinUI's TitleBar has, and a view
+   (the header's search box) centred in the row, as WinUI's TitleBar holds
+   an AutoSuggestBox. */
+static char WinUIThemeCaptionSubtitleKey;
+static char WinUIThemeCaptionAccessoryKey;
+
+static NSString *
+WinUIThemeCaptionSubtitle(NSWindow *window)
+{
+  return (window != nil) ? objc_getAssociatedObject(window, &WinUIThemeCaptionSubtitleKey) : nil;
+}
+
+static NSView *
+WinUIThemeCaptionAccessory(NSWindow *window)
+{
+  return (window != nil) ? objc_getAssociatedObject(window, &WinUIThemeCaptionAccessoryKey) : nil;
+}
+
 @interface WinUIThemeCaptionButton : NSView
 {
   WinUIThemeCaptionButtonKind _kind;
@@ -294,10 +315,12 @@ WinUIThemeCaptionHasSystemMenu(NSWindow *window)
   WinUIThemeCaptionButton *_close;
   NSView *_tabBar;                /* the window's tab bar, when it's here */
   NSRect _menuBarFrame;           /* the "..." beside it (#134), or empty */
+  NSView *_accessory;             /* the header's search box, when shown */
 }
 - (void) layoutButtons;
 - (void) layoutTabBar;
 - (void) placeMenuBarIn: (NSView *)decoration;
+- (void) layoutAccessory;
 - (void) declareRegions: (int)windowNumber;
 @end
 
@@ -630,6 +653,7 @@ WinUIThemeCaptionHasSystemMenu(NSWindow *window)
   NSWindow *window = [self window];
   GSTheme *theme = [GSTheme theme];
   NSView *bar = nil;
+  NSView *accessory = WinUIThemeCaptionAccessory(window);
   NSEnumerator *e = [[self subviews] objectEnumerator];
   NSView *view;
 
@@ -638,9 +662,11 @@ WinUIThemeCaptionHasSystemMenu(NSWindow *window)
     {
       bar = GSWindowTabBarViewForWindow(window);
     }
+  /* The header's search box stays put (a field being edited keeps its
+     place); -layoutAccessory moves it. */
   while ((view = [e nextObject]) != nil)
     {
-      if (view != bar && view != _minimize && view != _zoom && view != _close)
+      if (view != bar && view != accessory && view != _minimize && view != _zoom && view != _close)
         {
           [view removeFromSuperview];
         }
@@ -720,6 +746,71 @@ WinUIThemeCaptionHasSystemMenu(NSWindow *window)
   [menuView setNeedsDisplay: YES];
 }
 
+/* The header's search box (Trellis's window-header, -setGSThemeTitlebar-
+   AccessoryView:): centred in the row, as WinUI's TitleBar centres its
+   AutoSuggestBox, at its own size but no wider than the room between what
+   leads the row (the icon, or the tabs and their "...") and what ends it
+   (the "..." and the caption buttons), with 8px either side. With less
+   than 120px it's hidden: the row is left to drag the window by. */
+- (void) layoutAccessory
+{
+  NSWindow *window = [self window];
+  NSView *accessory = WinUIThemeCaptionAccessory(window);
+  CGFloat density = WinUIThemeCaptionDensity();
+  CGFloat margin = round(8.0 * density);
+  CGFloat lead = [self leadingInset];
+  CGFloat end = [self buttonsStart];
+  CGFloat height = [self visibleHeight];
+  NSSize size;
+  CGFloat width;
+  CGFloat x;
+
+  _accessory = nil;
+  if (accessory == nil)
+    {
+      return;
+    }
+  if ([accessory superview] != self)
+    {
+      RETAIN(accessory);
+      [accessory removeFromSuperview];
+      [self addSubview: accessory];
+      RELEASE(accessory);
+    }
+  if (_tabBar != nil && [_tabBar superview] == self)
+    {
+      lead = MAX(lead, NSMaxX([_tabBar frame]));
+    }
+  if (NSIsEmptyRect(_menuBarFrame) == NO)
+    {
+      if (NSMinX(_menuBarFrame) <= lead + margin)
+        {
+          lead = MAX(lead, NSMaxX(_menuBarFrame));
+        }
+      else
+        {
+          end = MIN(end, NSMinX(_menuBarFrame));
+        }
+    }
+  lead += margin;
+  end -= margin;
+  if (end - lead < round(120.0 * density))
+    {
+      [accessory setHidden: YES];
+      return;
+    }
+  size = [accessory frame].size;
+  width = MIN(size.width, end - lead);
+  x = floor((NSWidth([self bounds]) - width) / 2.0);
+  x = MAX(lead, MIN(x, end - width));
+  size.height = MIN(size.height, MAX(0.0, height - 2.0 * round(4.0 * density)));
+  [accessory setAutoresizingMask: NSViewNotSizable];
+  [accessory setFrame: NSMakeRect(x, floor((height - size.height) / 2.0), floor(width), size.height)];
+  [accessory setHidden: NO];
+  [accessory setNeedsDisplay: YES];
+  _accessory = accessory;
+}
+
 /* A caption region's edges in window base, whose units are the backing's
    device pixels: an edge within a hundredth of a whole pixel is put on it.
    The caption row's inset reaches the gui as the frame's whole-pixel
@@ -750,36 +841,62 @@ WinUIThemeRegionRect(NSRect rect)
 - (void) declareRegions: (int)windowNumber
 {
   GSDisplayServer *server = GSCurrentServer();
-  NSRect rects[5];
-  int kinds[5];
+  NSRect rects[8];
+  int kinds[8];
   unsigned count = 0;
+  NSRect gui[3];
+  unsigned guiCount = 0;
+  NSRect bounds = [self bounds];
+  CGFloat x = NSMinX(bounds);
+  unsigned i;
 
   if (windowNumber == 0
       || [server respondsToSelector: @selector(setCaptionRegionRects:kinds:count:forWindow:)] == NO)
     {
       return;
     }
-  if ((_tabBar != nil && [_tabBar superview] == self) || NSIsEmptyRect(_menuBarFrame) == NO)
+  /* The tabs, the "..." and the header's search box are the gui's; the
+     row around them drags the window. */
+  if (_tabBar != nil && [_tabBar superview] == self)
     {
-      /* The row beside the tabs and the "..." drags the window; they are
-         the gui's. */
-      NSRect bounds = [self bounds];
-      NSRect bar = (_tabBar != nil && [_tabBar superview] == self)
-        ? NSUnionRect([_tabBar frame], _menuBarFrame) : _menuBarFrame;
-
-      rects[count] = [self convertRect: NSMakeRect(NSMinX(bounds), NSMinY(bounds),
-                                                   NSMinX(bar) - NSMinX(bounds), NSHeight(bounds))
-                                toView: nil];
-      kinds[count++] = WinUIThemeCaptionRegionDrag;
-      rects[count] = [self convertRect: NSMakeRect(NSMaxX(bar), NSMinY(bounds),
-                                                   NSMaxX(bounds) - NSMaxX(bar), NSHeight(bounds))
-                                toView: nil];
-      kinds[count++] = WinUIThemeCaptionRegionDrag;
+      gui[guiCount++] = [_tabBar frame];
     }
-  else
+  if (NSIsEmptyRect(_menuBarFrame) == NO)
     {
-      rects[count] = [self convertRect: [self bounds] toView: nil];
-      kinds[count++] = WinUIThemeCaptionRegionDrag;
+      gui[guiCount++] = _menuBarFrame;
+    }
+  if (_accessory != nil && [_accessory superview] == self && [_accessory isHidden] == NO)
+    {
+      gui[guiCount++] = [_accessory frame];
+    }
+  /* Left to right (at most three). */
+  for (i = 1; i < guiCount; i++)
+    {
+      unsigned j = i;
+
+      while (j > 0 && NSMinX(gui[j - 1]) > NSMinX(gui[j]))
+        {
+          NSRect swap = gui[j - 1];
+
+          gui[j - 1] = gui[j];
+          gui[j] = swap;
+          j--;
+        }
+    }
+  for (i = 0; i <= guiCount; i++)
+    {
+      CGFloat gapEnd = (i < guiCount) ? NSMinX(gui[i]) : NSMaxX(bounds);
+
+      if (gapEnd > x)
+        {
+          rects[count] = [self convertRect: NSMakeRect(x, NSMinY(bounds), gapEnd - x, NSHeight(bounds))
+                                    toView: nil];
+          kinds[count++] = WinUIThemeCaptionRegionDrag;
+        }
+      if (i < guiCount)
+        {
+          x = MAX(x, NSMaxX(gui[i]));
+        }
     }
   if ([_minimize isHidden] == NO)
     {
@@ -813,8 +930,16 @@ WinUIThemeRegionRect(NSRect rect)
   CGFloat x = round(16.0 * density);
   NSImage *icon = [NSApp applicationIconImage];
   NSString *title = WinUIThemeDisplayTitle(window);
+  NSString *subtitle = WinUIThemeCaptionSubtitle(window);
 
   BOOL tabs = (_tabBar != nil && [_tabBar superview] == self);
+
+  /* "Quarterly plan · Saved 10:42", as WinUI's TitleBar shows its
+     Subtitle after the Title. */
+  if ([title length] > 0 && [subtitle length] > 0)
+    {
+      title = [NSString stringWithFormat: @"%@ %C %@", title, (unichar)0x00B7, subtitle];
+    }
 
   if (WinUIThemeWindowShowsMica(window))
     {
@@ -877,10 +1002,16 @@ WinUIThemeRegionRect(NSRect rect)
               buttons.origin.x = MIN(NSMinX(buttons), NSMinX([button frame]));
             }
         }
-      /* The title stops short of the "..." too. */
+      /* The title stops short of the "..." and the header's search box
+         too. */
       if (NSIsEmptyRect(_menuBarFrame) == NO)
         {
           buttons.origin.x = MIN(NSMinX(buttons), NSMinX(_menuBarFrame));
+        }
+      if (_accessory != nil && [_accessory superview] == self && [_accessory isHidden] == NO
+          && NSMinX([_accessory frame]) > x)
+        {
+          buttons.origin.x = MIN(NSMinX(buttons), NSMinX([_accessory frame]));
         }
       textSize = [title sizeWithAttributes: attributes];
       [title drawInRect: NSMakeRect(x, floor((height - textSize.height) / 2.0),
@@ -950,6 +1081,7 @@ WinUIThemeCaptionLayout(GSWindowDecorationView *decoration, NSWindow *window, in
   [caption layoutButtons];
   [caption layoutTabBar];
   [caption placeMenuBarIn: decoration];
+  [caption layoutAccessory];
   [caption setNeedsDisplay: YES];
   [caption declareRegions: windowNumber];
 }
@@ -967,3 +1099,75 @@ WinUIThemeCaptionSetNeedsDisplay(GSWindowDecorationView *decoration)
       [button setNeedsDisplay: YES];
     }
 }
+
+/* The window's decoration view, when it's one this theme lays a caption
+   out in. */
+static GSWindowDecorationView *
+WinUIThemeCaptionDecorationOf(NSWindow *window)
+{
+  NSView *decoration = [[window contentView] superview];
+
+  return [decoration isKindOfClass: [GSWindowDecorationView class]]
+    ? (GSWindowDecorationView *)decoration : nil;
+}
+
+/* Theme-neutral hooks a window's header calls (Trellis's <window-header>,
+   TRWindowHeader, since draft/0.13 f28e806), only where the window answers
+   them. */
+@implementation NSWindow (WinUIThemeTitleBarHeader)
+
+/* The header's subtitle, after the title in the caption ("Title ·
+   Subtitle"); nil or empty removes it. Where Windows draws the caption
+   (a stock libs-back) it isn't shown. */
+- (void) setGSThemeSubtitle: (NSString *)subtitle
+{
+  GSWindowDecorationView *decoration = WinUIThemeCaptionDecorationOf(self);
+
+  objc_setAssociatedObject(self, &WinUIThemeCaptionSubtitleKey,
+                           ([subtitle length] > 0) ? subtitle : nil,
+                           OBJC_ASSOCIATION_COPY_NONATOMIC);
+  if (decoration != nil && WinUIThemeCaptionViewOf(decoration) != nil)
+    {
+      WinUIThemeCaptionSetNeedsDisplay(decoration);
+    }
+}
+
+- (NSString *) GSThemeSubtitle
+{
+  return WinUIThemeCaptionSubtitle(self);
+}
+
+/* The header's search box, for the caption to hold. Answers NO, keeping
+   nothing, where this theme doesn't draw the window's caption (another
+   theme is active, a stock libs-back, Linux, an untitled window): the
+   header then leaves the search box in its toolbar. nil takes it away. */
+- (BOOL) setGSThemeTitlebarAccessoryView: (NSView *)view
+{
+  GSWindowDecorationView *decoration = WinUIThemeCaptionDecorationOf(self);
+  NSView *old = WinUIThemeCaptionAccessory(self);
+
+  if (view != nil
+      && (WinUIThemeCaptionTheme() == nil || WinUIThemeDrawsCaptionForStyle([self styleMask]) == NO
+          || decoration == nil))
+    {
+      return NO;
+    }
+  if (old != nil && old != view && [[old superview] isKindOfClass: [WinUIThemeCaptionView class]])
+    {
+      [old removeFromSuperview];
+    }
+  objc_setAssociatedObject(self, &WinUIThemeCaptionAccessoryKey, view,
+                           OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  if (decoration != nil && (view != nil || WinUIThemeCaptionViewOf(decoration) != nil))
+    {
+      WinUIThemeCaptionLayout(decoration, self, [self windowNumber]);
+    }
+  return YES;
+}
+
+- (NSView *) GSThemeTitlebarAccessoryView
+{
+  return WinUIThemeCaptionAccessory(self);
+}
+
+@end

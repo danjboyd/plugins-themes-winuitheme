@@ -939,6 +939,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkWindowSingleTab;
 - (void) checkMenuStyleMoreInTitleBar;
 - (void) checkClientCaption;
+- (void) checkTitleBarHeader;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -977,6 +978,14 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
    (checkClientCaption). */
 @interface GSDisplayServer (QuirkProbeClientCaption)
 - (BOOL) clientDrawsCaptions;
+@end
+
+/* The theme's title-bar hooks for a window's header (Trellis's
+   window-header; checkTitleBarHeader). */
+@interface NSWindow (QuirkProbeTitleBarHeader)
+- (void) setGSThemeSubtitle: (NSString *)subtitle;
+- (NSString *) GSThemeSubtitle;
+- (BOOL) setGSThemeTitlebarAccessoryView: (NSView *)view;
 @end
 
 /* Popover panels for checkPopoverFlyout: one marked for the theme, as
@@ -10126,6 +10135,133 @@ QuirkProbeFontAdvancesWhole(NSFont *font)
     }
 }
 
+/* A window header's title-bar hooks (Trellis's <window-header>): the
+   search box in the caption, centred, a click target while the row
+   around it drags the window, gone again on nil; the subtitle drawn after
+   the title. With Windows drawing the caption (a stock libs-back) the
+   theme must refuse the search box, so the header keeps it in its
+   toolbar. */
+- (void) checkTitleBarHeader
+{
+  GSDisplayServer *server = GSCurrentServer();
+  NSWindow *window;
+  NSSearchField *search;
+  NSView *row;
+  BOOL hosted;
+  NSString *detail;
+
+  window = [[NSWindow alloc] initWithContentRect: NSMakeRect(300, 300, 640, 200)
+                                       styleMask: (NSTitledWindowMask | NSClosableWindowMask
+                                                   | NSMiniaturizableWindowMask
+                                                   | NSResizableWindowMask)
+                                         backing: NSBackingStoreBuffered
+                                           defer: NO];
+  [window setTitle: @"QuirkProbe Header"];
+  [window setReleasedWhenClosed: NO];
+  [_windows addObject: window];
+  RELEASE(window);
+  if ([window respondsToSelector: @selector(setGSThemeTitlebarAccessoryView:)] == NO
+      || [window respondsToSelector: @selector(setGSThemeSubtitle:)] == NO)
+    {
+      [self fail: @"titlebar-header-hooks" detail: @"NSWindow doesn't answer the theme's header hooks"];
+      return;
+    }
+  search = AUTORELEASE([[NSSearchField alloc] initWithFrame: NSMakeRect(0, 0, 240, 24)]);
+  [window orderFront: nil];
+  [window display];
+  hosted = [window setGSThemeTitlebarAccessoryView: search];
+
+  if ([server respondsToSelector: @selector(clientDrawsCaptions)] == NO
+      || [server clientDrawsCaptions] == NO)
+    {
+      detail = [NSString stringWithFormat: @"Windows draws the caption: the theme %@ the search box",
+                                           hosted ? @"took" : @"refused"];
+      if (hosted == NO && [search superview] == nil)
+        {
+          [self pass: @"titlebar-header-stock-refuses" detail: detail];
+        }
+      else
+        {
+          [self fail: @"titlebar-header-stock-refuses" detail: detail];
+        }
+      [self skip: @"titlebar-header-search" detail: @"the backend draws the caption (stock libs-back)"];
+      [self skip: @"titlebar-header-subtitle" detail: @"the backend draws the caption (stock libs-back)"];
+      [window setGSThemeTitlebarAccessoryView: nil];
+      [window orderOut: nil];
+      return;
+    }
+  [self skip: @"titlebar-header-stock-refuses" detail: @"the theme draws the caption (carried libs-back)"];
+
+  [window display];
+  row = QuirkProbeFindViewOfClass([[window contentView] superview],
+                                  NSClassFromString(@"WinUIThemeCaptionView"));
+  {
+    HWND hwnd = (HWND)[window windowHandle];
+    POINT origin = {0, 0};
+    CGFloat scale = [window userSpaceScaleFactor];
+    NSRect frame = [search frame];
+    CGFloat centreOff = (row != nil) ? fabs(NSMidX(frame) - NSMidX([row bounds])) : -1.0;
+    LRESULT inSearch, beside;
+    BOOL inCaption = (row != nil && [search superview] == row);
+    BOOL gone;
+
+    ClientToScreen(hwnd, &origin);
+    /* Window base has y up; the client's top row is y = 0 on screen. */
+    {
+      NSRect inWindow = [search convertRect: [search bounds] toView: nil];
+      CGFloat contentHeight = NSHeight([[[window contentView] superview] bounds]);
+
+      inSearch = QuirkProbeHitTest(hwnd, origin.x + (int)(NSMidX(inWindow) * scale),
+                                   origin.y + (int)((contentHeight - NSMidY(inWindow)) * scale));
+    }
+    beside = QuirkProbeHitTest(hwnd, origin.x + (int)(100 * scale),
+                               origin.y + (int)(16 * scale));
+    detail = [NSString stringWithFormat:
+      @"hosted %d, in the caption %d, frame %@, %.1fpt off centre, hidden %d; "
+      @"hit test in it %ld, beside it %ld (expected %d %d)",
+      hosted, inCaption, NSStringFromRect(frame), centreOff,
+      [search isHidden], (long)inSearch, (long)beside, HTCLIENT, HTCAPTION];
+    [window setGSThemeTitlebarAccessoryView: nil];
+    gone = ([search superview] == nil);
+    detail = [detail stringByAppendingFormat: @"; removed on nil %d", gone];
+    if (hosted && inCaption && gone
+        && centreOff >= 0.0 && centreOff <= 1.0 && NSWidth(frame) == 240.0
+        && inSearch == HTCLIENT && beside == HTCAPTION)
+      {
+        [self pass: @"titlebar-header-search" detail: detail];
+      }
+    else
+      {
+        [self fail: @"titlebar-header-search" detail: detail];
+      }
+  }
+
+  {
+    NSBitmapImageRep *before, *after;
+    NSRect box;
+    NSInteger changed;
+
+    [row display];
+    before = QuirkProbeRender(row);
+    [window setGSThemeSubtitle: @"Saved 10:42"];
+    [row display];
+    after = QuirkProbeRender(row);
+    changed = (before != nil && after != nil) ? QuirkProbeSampleDiff(before, after, &box) : -1;
+    detail = [NSString stringWithFormat: @"subtitle \"%@\", %ld px of the caption changed",
+                                         [window GSThemeSubtitle], (long)changed];
+    if ([[window GSThemeSubtitle] isEqualToString: @"Saved 10:42"] && changed > 0)
+      {
+        [self pass: @"titlebar-header-subtitle" detail: detail];
+      }
+    else
+      {
+        [self fail: @"titlebar-header-subtitle" detail: detail];
+      }
+    [window setGSThemeSubtitle: nil];
+  }
+  [window orderOut: nil];
+}
+
 - (void) checkClientCaption
 {
   GSDisplayServer *server = GSCurrentServer();
@@ -16562,6 +16698,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkColorWellDropDown)];
   [self runCheck: @selector(checkScrollViewTileSettles)];
   [self runCheck: @selector(checkClientCaption)];
+  [self runCheck: @selector(checkTitleBarHeader)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];

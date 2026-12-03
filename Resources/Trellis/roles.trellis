@@ -37,6 +37,12 @@
 <kind element="button" name="flat">-tr-bordered: no</kind>
 <kind element="button" name="close">-tr-bordered: no</kind>
 <kind element="button" name="undo">-tr-bordered: no; color: var(--tr-link)</kind>
+<!-- In the window header's command bar, secondary and flat commands are
+     AppBarButtons: borderless, the icon above a 12 px label (Trellis
+     52e0fa5 and later; without an icon, just the label). Primary stays the
+     AccentButton. -->
+<kind element="header-button" name="secondary">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
+<kind element="header-button" name="flat">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
 <!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
 <kind element="field" name="search">width: 300px</kind>
 <kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
