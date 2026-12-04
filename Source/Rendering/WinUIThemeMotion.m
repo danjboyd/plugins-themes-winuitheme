@@ -738,6 +738,27 @@ WinUIThemeWindowIsDialog(NSWindow *window)
 }
 
 
+/* A menu panel (NSMenuPanel). */
+static BOOL
+WinUIThemeWindowIsMenuPanel(NSWindow *window)
+{
+  static Class menuPanelClass = Nil;
+
+  if (menuPanelClass == Nil)
+    {
+      menuPanelClass = NSClassFromString(@"NSMenuPanel");
+    }
+  return menuPanelClass != Nil && [window isKindOfClass: menuPanelClass];
+}
+
+/* When a menu last closed. Moving from one open menu to the next (File to
+   Edit along a bar, or between submenus), Windows swaps them at once: only
+   a menu opening from nothing fades and slides in. Fading each one in left
+   the space empty for the first frames, 30-60 ms on a slow display
+   (workforce-winqa, 2026-12-04). */
+static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
+static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
+
 @implementation WinUITheme (Motion)
 
 typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
@@ -755,12 +776,35 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     && WinUIThemeWindowIsComboListPanel(window) == NO;
   BOOL dialog = themed && WinUIThemeWindowIsDialog(window);
 
+  if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
+    {
+      WinUIThemeLastMenuClosed = WinUIThemeMotionNow();
+    }
   if (place != NSWindowOut && [window isVisible] == NO
       && [[GSTheme theme] isKindOfClass: [WinUITheme class]])
     {
+      BOOL swap = WinUIThemeWindowIsMenuPanel(window)
+        && WinUIThemeMotionNow() - WinUIThemeLastMenuClosed < WinUIThemeMenuSwapWindow;
+
+      /* A deferred window (each "..." menu is a new one) gets its handle
+         only as libs-gui orders it in, and the alpha the fade starts at
+         isn't passed on then: it showed opaque for a frame, before it had
+         drawn, and then faded in (the "rectangle" before the "..." menu,
+         Dan, 2026-12-04). Made now, it starts hidden and drawn, and is a
+         popup before it shows. */
+      if ((popup || dialog) && [window windowNumber] == 0
+          && [window respondsToSelector: @selector(_initBackendWindow)])
+        {
+          [window performSelector: @selector(_initBackendWindow)];
+          [window display];
+        }
       /* Before the slide, which comes from the side it opens on. */
       WinUIThemeFlipContextMenu(window);
-      if (WinUIThemeWindowFadesInWhenShown(window))
+      if (swap)
+        {
+          [window setAlphaValue: 1.0];
+        }
+      else if (WinUIThemeWindowFadesInWhenShown(window))
         {
           WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
                                WinUIThemeWindowSlideOffset(window));
