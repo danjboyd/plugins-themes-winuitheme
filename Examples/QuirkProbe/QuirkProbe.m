@@ -14789,17 +14789,22 @@ static BOOL QuirkProbeMenuItemPicked = NO;
   NSArray *menus = nil;
   NSMutableArray *problems = [NSMutableArray array];
   NSString *escape = QuirkProbeKeyString(0x1b);
+  BOOL escapeChecked = NO;
 
   if (bar == nil || [bar isHorizontal] == NO || count < 2)
     {
       [self skip: @"menu-bar-overflow" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-keyboard" detail: @"the window has no menu bar"];
+      [self skip: @"menu-bar-overflow-escape" detail: @"the window has no menu bar"];
+      [self skip: @"menu-bar-overflow-keyboard-escape" detail: @"the window has no menu bar"];
       return;
     }
   if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO)
     {
       [self fail: @"menu-bar-overflow" detail: @"the theme has no menu bar overflow"];
       [self fail: @"menu-bar-overflow-keyboard" detail: @"the theme has no menu bar overflow"];
+      [self fail: @"menu-bar-overflow-escape" detail: @"the theme has no menu bar overflow"];
+      [self fail: @"menu-bar-overflow-keyboard-escape" detail: @"the theme has no menu bar overflow"];
       return;
     }
   /* Room for the first title and the button (40pt), not the second title.
@@ -14913,8 +14918,36 @@ static BOOL QuirkProbeMenuItemPicked = NO;
           [self saveView: [menu menuRepresentation] named: @"menu-bar-overflow-menu"];
         }
       [self saveView: bar named: @"menu-bar-overflow"];
-      QuirkProbeSendKey(window, escape, 0);
-      QuirkProbeSendKey(window, escape, 0);
+      /* One Escape closes the menu the click opened and leaves the button
+         as it was, as WinUI's CommandBar does its More flyout (App
+         Starter's "..." kept its highlight, workforce-winqa 2026-12-04). */
+      if ([menus count] == 1)
+        {
+          QuirkProbeSendKey(window, escape, 0);
+          menus = QuirkProbeSessionMenus(bar);
+          if (menus == nil)
+            {
+              [self pass: @"menu-bar-overflow-escape" detail: @"one Escape closes the clicked button's menu and ends the session"];
+            }
+          else
+            {
+              [self fail: @"menu-bar-overflow-escape" detail: [NSString stringWithFormat:
+                @"after one Escape the session is still on (%lu menus open, title %ld selected): the button stays highlighted",
+                (unsigned long)[menus count], (long)[bar highlightedItemIndex]]];
+              QuirkProbeSendKey(window, escape, 0);
+            }
+        }
+      else
+        {
+          [self skip: @"menu-bar-overflow-escape" detail: @"a click opened no menu"];
+          QuirkProbeSendKey(window, escape, 0);
+          QuirkProbeSendKey(window, escape, 0);
+        }
+      escapeChecked = YES;
+    }
+  if (escapeChecked == NO)
+    {
+      [self skip: @"menu-bar-overflow-escape" detail: @"nothing folds, or the button is misplaced"];
     }
   if ([problems count] == 0)
     {
@@ -14945,12 +14978,25 @@ static BOOL QuirkProbeMenuItemPicked = NO;
             @"F10, Left, Down: %lu menus open, title %ld selected",
             (unsigned long)[menus count], (long)[bar highlightedItemIndex]]];
         }
+      /* Opened from the keyboard, Escape closes the menu and keeps the
+         button selected for the keys, as Windows' menu bar does. */
       QuirkProbeSendKey(window, escape, 0);
+      menus = QuirkProbeSessionMenus(bar);
+      if (menus != nil && [menus count] == 0)
+        {
+          [self pass: @"menu-bar-overflow-keyboard-escape" detail: @"Escape closes the menu; the button stays selected for the keys"];
+        }
+      else
+        {
+          [self fail: @"menu-bar-overflow-keyboard-escape" detail: [NSString stringWithFormat:
+            @"after Escape: session %@, %lu menus open", menus ? @"on" : @"off", (unsigned long)[menus count]]];
+        }
       QuirkProbeSendKey(window, escape, 0);
     }
   else
     {
       [self skip: @"menu-bar-overflow-keyboard" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
+      [self skip: @"menu-bar-overflow-keyboard-escape" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
     }
 
   [window setFrame: saved display: YES];
