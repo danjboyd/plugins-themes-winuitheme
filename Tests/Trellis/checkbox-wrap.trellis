@@ -1,0 +1,10 @@
+<!-- Check boxes and radios whose titles wrap (Trellis wraps="yes"): the
+     theme draws the mark beside the first line, Trellis the wrapped title.
+     WinUI's CheckBox puts 8px between the box and the text. -->
+<column style="padding: 24px; gap: 12px; max-width: 420px">
+  <checkbox title="Short title"/>
+  <checkbox wraps="yes" title="Send me a summary of what the app's agent did each day, including any questions it is waiting on you to answer"/>
+  <checkbox wraps="yes" state="on" title="Package for Windows, building an installer with the app's icon and its start-menu entry"/>
+  <radio wraps="yes" title="Only people in my team can open the app and see the data it keeps between visits"/>
+  <radio title="Anyone"/>
+</column>

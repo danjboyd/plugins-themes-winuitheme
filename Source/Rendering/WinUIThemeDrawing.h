@@ -126,6 +126,10 @@ BOOL WinUIThemeControlEnabled(id control);
 BOOL WinUIThemeViewHasFocus(NSView *view);
 BOOL WinUIThemeUsesModernPushButton(int style);
 BOOL WinUIThemeButtonIsDefault(NSCell *cell);
+/* A push button turned on that shows its state by its background
+   (NSPushOnPushOffButton, NSToggleButton; Trellis's filter chips): WinUI's
+   checked ToggleButton. */
+BOOL WinUIThemeButtonIsCheckedToggle(NSCell *cell);
 BOOL WinUIThemePopupButtonMenuVisible(NSCell *cell);
 BOOL WinUIThemeUsesInputBorder(NSBorderType aType, NSView *view);
 BOOL WinUIThemeButtonCellIsCheckbox(NSButtonCell *cell);

@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: 98a1949dfdabf930b1992ad6065cde927861ffb9
+        default: 7f9d8445ecfb8ff4a38f511c0fe1e6b5d686e3b7
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '98a1949dfdabf930b1992ad6065cde927861ffb9' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '7f9d8445ecfb8ff4a38f511c0fe1e6b5d686e3b7' }}
     defaults:
       run:
         shell: msys2 {0}

@@ -38,6 +38,8 @@
 <kind element="button" name="secondary"/>
 <kind element="button" name="destructive"/>
 <kind element="button" name="pill"/>
+<!-- A filter chip turned on (checked="yes"): a checked ToggleButton, the accent fill and its text. Trellis draws a pill's title itself, so the text-on-accent colour is given here. -->
+<kind element="button" name="pill-checked">-tr-theme-style: accent; color: var(--tr-accent-text)</kind>
 <kind element="button" name="flat">-tr-bordered: no</kind>
 <kind element="button" name="close">-tr-bordered: no</kind>
 <kind element="button" name="undo">-tr-bordered: no; color: var(--tr-link)</kind>

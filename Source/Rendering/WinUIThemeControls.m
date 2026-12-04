@@ -399,6 +399,43 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
     }
 }
 
+/* Where a check box or radio draws its indicator and its title: the 20px
+   indicator 1pt in, centred on the frame, and the title WinUI's 8px after
+   it. The box goes after the title (NSImageRight), as Gorm's inspectors
+   lay out their switches in a column (#80): the title first, in the
+   cell's alignment, then the gap and the box at the trailing edge. */
+static NSRect
+WinUIThemeIndicatorTitleRect(WinUITheme *theme,
+                             NSButtonCell *cell,
+                             NSRect cellFrame,
+                             NSRect *indicatorRectOut)
+{
+  NSRect contentRect = [cell drawingRectForBounds: cellFrame];
+  CGFloat indicatorSize = WinUIThemeIndicatorSizeForHeight(theme, contentRect.size.height);
+  BOOL trailing = ([cell imagePosition] == NSImageRight);
+  NSRect indicatorRect = NSMakeRect(trailing ? NSMaxX(contentRect) - WinUIThemeIndicatorLeading - indicatorSize
+                                             : contentRect.origin.x + WinUIThemeIndicatorLeading,
+                                    floor(NSMidY(contentRect) - (indicatorSize / 2.0)),
+                                    indicatorSize,
+                                    indicatorSize);
+  NSRect titleRect = contentRect;
+
+  if (trailing)
+    {
+      titleRect.size.width = MAX(0.0, NSMinX(indicatorRect) - WinUIThemeIndicatorLabelGap - NSMinX(contentRect));
+    }
+  else
+    {
+      titleRect.origin.x = NSMaxX(indicatorRect) + WinUIThemeIndicatorLabelGap;
+      titleRect.size.width = MAX(0.0, NSMaxX(contentRect) - titleRect.origin.x);
+    }
+  if (indicatorRectOut != NULL)
+    {
+      *indicatorRectOut = indicatorRect;
+    }
+  return titleRect;
+}
+
 static BOOL
 WinUIThemeDrawCheckboxOrRadioCell(NSButtonCell *cell,
                                   NSRect cellFrame,
@@ -415,28 +452,9 @@ WinUIThemeDrawCheckboxOrRadioCell(NSButtonCell *cell,
 
   {
     BOOL enabled = [cell isEnabled];
-    NSRect contentRect = [cell drawingRectForBounds: cellFrame];
-    CGFloat indicatorSize = WinUIThemeIndicatorSizeForHeight(theme, contentRect.size.height);
-    /* The box after the title (NSImageRight), as Gorm's inspectors lay
-       out their switches in a column (#80): the title first, in the cell's
-       alignment, then the gap and the box at the trailing edge. */
-    BOOL trailing = ([cell imagePosition] == NSImageRight);
-    NSRect indicatorRect = NSMakeRect(trailing ? NSMaxX(contentRect) - WinUIThemeIndicatorLeading - indicatorSize
-                                               : contentRect.origin.x + WinUIThemeIndicatorLeading,
-                                      floor(NSMidY(contentRect) - (indicatorSize / 2.0)),
-                                      indicatorSize,
-                                      indicatorSize);
-    NSRect titleRect = contentRect;
+    NSRect indicatorRect = NSZeroRect;
+    NSRect titleRect = WinUIThemeIndicatorTitleRect(theme, cell, cellFrame, &indicatorRect);
 
-    if (trailing)
-      {
-        titleRect.size.width = MAX(0.0, NSMinX(indicatorRect) - WinUIThemeIndicatorLabelGap - NSMinX(contentRect));
-      }
-    else
-      {
-        titleRect.origin.x = NSMaxX(indicatorRect) + WinUIThemeIndicatorLabelGap;
-        titleRect.size.width = MAX(0.0, NSMaxX(contentRect) - titleRect.origin.x);
-      }
     WinUIThemeDrawCheckboxOrRadioIndicator(theme, cell, indicatorRect, controlView, radio);
 
     WinUIThemeDrawIndicatorLabel(cell, titleRect, controlView, enabled);
@@ -1041,6 +1059,15 @@ static char WinUIThemeButtonStyleKey;
   BOOL pressed = WinUIThemeStateIsHighlighted(state) || popupOpen;
   CGFloat hover = 0.0;
   NSColor *titleColor = nil;
+
+  /* gui draws a toggle turned on in the highlighted state, as if pressed:
+     the lighter pressed accent, with the pressed title. WinUI's checked
+     ToggleButton rests on the accent, and is pressed only under the
+     mouse. */
+  if (WinUIThemeButtonIsCheckedToggle(cell))
+    {
+      pressed = [cell isHighlighted];
+    }
 
   /* A pop-up button is WinUI's ComboBox: a button with a chevron (#40). */
   if (popupButton == NO && WinUIThemeUsesModernPushButton(style) == NO)
@@ -2840,9 +2867,16 @@ static const CGFloat WinUIThemeSearchDeleteWidth = 28.0;
 {
   typedef void (*DrawWithFrameIMP)(id, SEL, NSRect, NSView *);
   DrawWithFrameIMP originalIMP = (DrawWithFrameIMP)WinUIThemeOriginalMethod(_cmd, self, [NSButtonCell class]);
+  NSButtonCell *cell = (NSButtonCell *)self;
 
-  if (WinUIThemeDrawCheckboxOrRadioCell((NSButtonCell *)self, cellFrame, controlView))
+  /* A check box or radio is all interior: no bezel. Sent through
+     -drawInteriorWithFrame:inView: rather than drawn here, so a subclass
+     that draws its own title (Trellis's wrapping check box draws the mark
+     through the theme and the wrapped title itself) gets its say. */
+  if (WinUIThemeActiveTheme() != nil
+      && (WinUIThemeButtonCellIsCheckbox(cell) || WinUIThemeButtonCellIsRadio(cell)))
     {
+      [cell drawInteriorWithFrame: cellFrame inView: controlView];
       return;
     }
 
@@ -3043,6 +3077,24 @@ WinUIThemeImageIsToolbarClippedItemsMark(NSImage *image)
                                 NO);
       return;
     }
+}
+
+/* A check box's or radio's title where the theme draws it: WinUI's 8px
+   after the indicator, not libs-gui's image-and-gap guess. A caller that
+   draws the title itself (Trellis's wrapping check box) asks here. */
+- (NSRect) _overrideNSButtonCellMethod_titleRectForBounds: (NSRect)theRect
+{
+  typedef NSRect (*TitleRectIMP)(id, SEL, NSRect);
+  TitleRectIMP originalIMP = (TitleRectIMP)WinUIThemeOriginalMethod(_cmd, self, [NSButtonCell class]);
+  NSButtonCell *cell = (NSButtonCell *)self;
+  WinUITheme *theme = WinUIThemeActiveTheme();
+
+  if (theme != nil && [cell isKindOfClass: [NSMenuItemCell class]] == NO
+      && (WinUIThemeButtonCellIsCheckbox(cell) || WinUIThemeButtonCellIsRadio(cell)))
+    {
+      return WinUIThemeIndicatorTitleRect(theme, cell, theRect, NULL);
+    }
+  return (originalIMP != NULL) ? originalIMP(self, _cmd, theRect) : theRect;
 }
 
 /* Measured with the drawing's geometry (#14). libs-gui's -cellSize adds
