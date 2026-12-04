@@ -1705,12 +1705,57 @@ WinUIThemeWindowIntegrationRoundPopupWindow(NSWindow *window,
 
 static char WinUIThemeFlyoutOwnerKey;
 
+#ifdef _WIN32
+/* The window a popup, flyout or dialog belongs to: the key window, the one
+   the user is in, if it's a titled one; else the main window. Windows
+   raises an owned window's owner with it, so a tool tip over a pop-up in
+   a key panel (Workforce's Preferences), owned by the main window, put
+   the main window in front of the panel, and the tip stayed (workforce-
+   winqa 2026-12-04). */
+static NSWindow *
+WinUIThemeOwnerWindowFor(NSWindow *window)
+{
+  NSWindow *key = [NSApp keyWindow];
+  NSWindow *main = [NSApp mainWindow];
+
+  if (key != nil && key != window && [key isVisible]
+      && ([key styleMask] & NSTitledWindowMask) != 0)
+    {
+      return key;
+    }
+  if (main != nil && main != window && [main isVisible])
+    {
+      return main;
+    }
+  if (key != nil && key != window)
+    {
+      return key;
+    }
+  return nil;
+}
+
+/* The owner a shown window keeps: chosen as it showed, not again as the
+   key window changes under it (a flyout or an alert becomes key itself,
+   and choosing again would give it to the main window, raising that). */
+static HWND
+WinUIThemeKeptOwner(NSWindow *window, HWND hwnd)
+{
+  HWND owner = GetWindow(hwnd, GW_OWNER);
+
+  if ([window isVisible] && owner != NULL && IsWindowVisible(owner))
+    {
+      return owner;
+    }
+  return NULL;
+}
+#endif
+
 void
 WinUIThemeWindowIntegrationMakeFlyout(NSWindow *window, NSColor *borderColor)
 {
 #ifdef _WIN32
   HWND hwnd = WinUIThemeWindowHandle(window);
-  NSWindow *ownerWindow = [NSApp mainWindow];
+  NSWindow *ownerWindow = WinUIThemeOwnerWindowFor(window);
   HWND owner = NULL;
   NSString *request = nil;
   LONG_PTR exStyle = 0;
@@ -1720,15 +1765,12 @@ WinUIThemeWindowIntegrationMakeFlyout(NSWindow *window, NSColor *borderColor)
       return;
     }
   WinUIThemeWindowIntegrationRoundPopupWindow(window, NO, borderColor);
+  owner = WinUIThemeKeptOwner(window, hwnd);
 
-  /* Owned by the app's main window (#30), so it stays above it and goes
-     with it, and a tool window, out of the taskbar and Alt+Tab. It can
-     still be activated: its sliders and fields take the keyboard. */
-  if (ownerWindow == nil || ownerWindow == window)
-    {
-      ownerWindow = [NSApp keyWindow];
-    }
-  if (ownerWindow != window)
+  /* Owned by the window it opens from (#30), so it stays above it and
+     goes with it, and a tool window, out of the taskbar and Alt+Tab. It
+     can still be activated: its sliders and fields take the keyboard. */
+  if (owner == NULL && ownerWindow != nil && ownerWindow != window)
     {
       owner = WinUIThemeWindowHandle(ownerWindow);
     }
@@ -1753,29 +1795,20 @@ WinUIThemeWindowIntegrationMakeFlyout(NSWindow *window, NSColor *borderColor)
 }
 
 #ifdef _WIN32
-/* The window a popup or dialog belongs to: the main window, or the key
-   window, if it's another. */
 static HWND
 WinUIThemeOwnerHandleFor(NSWindow *window)
 {
-  NSWindow *owner = [NSApp mainWindow];
+  NSWindow *owner = WinUIThemeOwnerWindowFor(window);
 
-  if (owner == nil || owner == window)
-    {
-      owner = [NSApp keyWindow];
-    }
-  if (owner == nil || owner == window)
-    {
-      return NULL;
-    }
-  return WinUIThemeWindowHandle(owner);
+  return (owner == nil) ? NULL : WinUIThemeWindowHandle(owner);
 }
 
 /* Sets `window`'s owner and extended style, once for each owner. */
+static char WinUIThemeOwnedKey;
+
 static void
 WinUIThemeOwnWindow(NSWindow *window, LONG_PTR addStyle, LONG_PTR removeStyle)
 {
-  static char WinUIThemeOwnedKey;
   HWND hwnd = WinUIThemeWindowHandle(window);
   HWND owner = NULL;
   LONG_PTR exStyle = 0;
@@ -1786,7 +1819,11 @@ WinUIThemeOwnWindow(NSWindow *window, LONG_PTR addStyle, LONG_PTR removeStyle)
     {
       return;
     }
-  owner = WinUIThemeOwnerHandleFor(window);
+  owner = WinUIThemeKeptOwner(window, hwnd);
+  if (owner == NULL)
+    {
+      owner = WinUIThemeOwnerHandleFor(window);
+    }
   exStyle = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
   wanted = (exStyle | addStyle) & ~removeStyle;
   request = [NSString stringWithFormat: @"%p-%p-%lx", hwnd, owner, (unsigned long)wanted];
@@ -1826,8 +1863,30 @@ WinUIThemeWindowIntegrationMakePopup(NSWindow *window)
 #endif
 }
 
-/* Alerts: owned by the main window, so they stay above it and minimize
-   with it, and kept out of the taskbar, as a Windows message box is.
+/* A popup or flyout as it hides gives up its owner: owned, it would go
+   with that window when it closes (Windows destroys a window's owned
+   ones), under libs-gui's feet. It's owned again as it shows, by the
+   window it opens from then. */
+void
+WinUIThemeWindowIntegrationDisownPopup(NSWindow *window)
+{
+#ifdef _WIN32
+  HWND hwnd = WinUIThemeWindowHandle(window);
+
+  if (hwnd == NULL || GetWindow(hwnd, GW_OWNER) == NULL)
+    {
+      return;
+    }
+  SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, (LONG_PTR)NULL);
+  objc_setAssociatedObject(window, &WinUIThemeOwnedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  objc_setAssociatedObject(window, &WinUIThemeFlyoutOwnerKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+#else
+  (void)window;
+#endif
+}
+
+/* Alerts: owned by the window they open from (the key window, else the
+   main one), so they stay above it and minimize with it, and kept out of the taskbar, as a Windows message box is.
    libs-back gave them a taskbar button of their own. */
 void
 WinUIThemeWindowIntegrationOwnDialog(NSWindow *window)
