@@ -927,14 +927,11 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       [window setAlphaValue: 1.0];
     }
+  /* Once it's on the screen, drawn: the time it takes to make its
+     submenus' windows comes after the menu shows, not in a swap. */
   if (shown && popup && WinUIThemeWindowIsMenuPanel(window))
     {
-      [WinUIThemeMenuWindowMaker performSelector: @selector(makeSubmenuWindowsOf:)
-                                      withObject: window
-                                      afterDelay: 0.0
-                                         inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
-                                                           NSEventTrackingRunLoopMode,
-                                                           NSModalPanelRunLoopMode, nil]];
+      [WinUIThemeMenuWindowMaker makeSubmenuWindowsOf: window];
     }
 }
 
