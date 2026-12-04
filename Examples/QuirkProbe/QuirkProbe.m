@@ -16076,6 +16076,8 @@ QuirkProbeSwitchKnobSlides(NSView *view, NSString **detail)
 }
 
 #ifdef _WIN32
+static char QuirkProbeFlashHolderKey;
+
 static NSString *
 QuirkProbeFlashTitle(NSInteger n)
 {
@@ -16148,6 +16150,22 @@ QuirkProbeLayeredAlpha(NSWindow *window)
       return;
     }
   RETAIN(holder);
+  /* The menu swapped to below, its window made beforehand (shown once,
+     long enough ago not to count as a swap), so the swap is what decides
+     its alpha, not a deferred window's first show. */
+  {
+    NSMenu *secondHolder = nil;
+
+    second = QuirkProbeFreshMenuWindow(&secondHolder, 2);
+    RETAIN(secondHolder);
+    [second setFrameTopLeftPoint: NSMakePoint(820, 420)];
+    [second orderFrontRegardless];
+    QuirkProbeDispatchEvents(0.3);
+    [second orderOut: nil];
+    QuirkProbeDispatchEvents(0.4);
+    objc_setAssociatedObject(second, &QuirkProbeFlashHolderKey, secondHolder, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    RELEASE(secondHolder);
+  }
   deferred = ([first windowNumber] == 0);
   [first setFrameTopLeftPoint: NSMakePoint(820, 420)];
   [first orderFrontRegardless];
@@ -16170,9 +16188,6 @@ QuirkProbeLayeredAlpha(NSWindow *window)
   /* Straight from that menu to another: no fade. */
   [first orderOut: nil];
   RELEASE(holder);
-  second = QuirkProbeFreshMenuWindow(&holder, 2);
-  RETAIN(holder);
-  [second setFrameTopLeftPoint: NSMakePoint(820, 420)];
   [second orderFrontRegardless];
   swapped = QuirkProbeLayeredAlpha(second);
   if (swapped >= 250)
@@ -16186,7 +16201,7 @@ QuirkProbeLayeredAlpha(NSWindow *window)
         @"a menu opened as another closes has alpha %ld of 255: it fades in from nothing", (long)swapped]];
     }
   [second orderOut: nil];
-  RELEASE(holder);
+  objc_setAssociatedObject(second, &QuirkProbeFlashHolderKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   QuirkProbeDispatchEvents(0.3);
   [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
 #else
