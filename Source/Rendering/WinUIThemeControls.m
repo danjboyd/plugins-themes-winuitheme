@@ -2046,6 +2046,42 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     }
 }
 
+/* Focus coming and going redraws the whole TextBox, its focused fill and
+   accent underline: libs-gui redraws only the field editor it adds, so
+   the border stayed as it was before focus came. A field focused from
+   the window's first responder or by Tab kept a grey underline (App
+   Starter, workforce-winqa 2026-12-04); one left kept its accent. */
+- (void) _overrideNSTextFieldMethod_selectText: (id)sender
+{
+  typedef void (*SelectTextIMP)(id, SEL, id);
+  SelectTextIMP originalIMP = (SelectTextIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextField class]);
+
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, sender);
+    }
+  if (WinUIThemeActiveTheme() != nil)
+    {
+      [(NSView *)self setNeedsDisplay: YES];
+    }
+}
+
+- (void) _overrideNSTextFieldMethod_textDidEndEditing: (NSNotification *)notification
+{
+  typedef void (*TextDidEndEditingIMP)(id, SEL, NSNotification *);
+  TextDidEndEditingIMP originalIMP
+    = (TextDidEndEditingIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextField class]);
+
+  if (WinUIThemeActiveTheme() != nil)
+    {
+      [(NSView *)self setNeedsDisplay: YES];
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, notification);
+    }
+}
+
 - (NSText *) _overrideNSTextFieldCellMethod_setUpFieldEditorAttributes: (NSText *)textObject
 {
   typedef NSText *(*SetUpFieldEditorAttributesIMP)(id, SEL, NSText *);
