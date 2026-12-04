@@ -53,6 +53,7 @@ void WinUIThemeWindowIntegrationMakeFlyout(NSWindow *window, NSColor *borderColo
    that are never activated. Alerts: owned by it, out of the taskbar, as a
    Windows message box is. */
 void WinUIThemeWindowIntegrationMakePopup(NSWindow *window);
+void WinUIThemeWindowIntegrationDisownPopup(NSWindow *window);
 void WinUIThemeWindowIntegrationOwnDialog(NSWindow *window);
 
 /* A titled window's minimize and maximize boxes as its style mask has
