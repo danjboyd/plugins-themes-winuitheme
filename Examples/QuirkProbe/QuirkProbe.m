@@ -16330,22 +16330,31 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
     NSWindow *fresh = QuirkProbeFreshMenuWindow(&freshHolder, 4);
 
     RETAIN(freshHolder);
+    NSInteger alpha, settled;
+
     [fresh setFrameTopLeftPoint: NSMakePoint(820, 420)];
     [fresh orderFrontRegardless];
+    alpha = QuirkProbeLayeredAlpha(fresh);
     ink = QuirkProbeWindowInkOnScreen(fresh);
-    if (ink < 0)
+    /* The control: after the run loop has painted it. */
+    QuirkProbeDispatchEvents(0.3);
+    settled = QuirkProbeWindowInkOnScreen(fresh);
+    if (ink < 0 || settled < 20)
       {
-        [self skip: @"menu-shows-drawn" detail: @"the menu's window can't be read on the screen"];
+        [self skip: @"menu-shows-drawn" detail: [NSString stringWithFormat:
+          @"the menu can't be read on the screen (%ld px of ink once painted)", (long)settled]];
       }
-    else if (ink >= 20)
+    else if (ink >= settled / 2)
       {
         [self pass: @"menu-shows-drawn" detail: [NSString stringWithFormat:
-          @"animations off, a menu is on the screen with its items as it's shown (%ld px of ink)", (long)ink]];
+          @"animations off, a menu is on the screen with its items as it's shown (%ld px of ink; %ld once painted)",
+          (long)ink, (long)settled]];
       }
     else
       {
         [self fail: @"menu-shows-drawn" detail: [NSString stringWithFormat:
-          @"animations off, a menu shows blank until the run loop repaints it (%ld px of ink)", (long)ink]];
+          @"animations off, a menu shows blank until the run loop repaints it (%ld px of ink as shown, alpha %ld; %ld once painted)",
+          (long)ink, (long)alpha, (long)settled]];
       }
     [fresh orderOut: nil];
     RELEASE(freshHolder);
