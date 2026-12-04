@@ -52,13 +52,28 @@ static NSString *WinUIThemeRuntimeDefaultsDomain = @"WinUIThemeRuntimeDomain";
      toDictionary: (NSMutableDictionary *)dictionary;
 @end
 
+/* The WinUITheme instance last activated. Its overrides' originals are the
+   ones it recorded, even after another theme has become the current one:
+   GSTheme records a theme's originals when it's created, so a theme created
+   while WinUITheme was active takes WinUITheme's override as its original,
+   and calls it while WinUITheme isn't current. Asking the current theme
+   then gave back the same override, which called itself until the stack
+   overflowed (QuirkProbe theme-round-trip, 0xC00000FD on gui 0.33). */
+static GSTheme *WinUIThemeOwnTheme = nil;
+
 IMP
 WinUIThemeOriginalMethod(SEL selector, id receiver, Class baseClass)
 {
   static NSMapTable *prototypes = nil;
   GSTheme *theme = [GSTheme theme];
-  IMP imp = [theme overriddenMethod: selector for: receiver];
+  IMP imp;
   id prototype;
+
+  if ([theme isKindOfClass: [WinUITheme class]] == NO && WinUIThemeOwnTheme != nil)
+    {
+      theme = WinUIThemeOwnTheme;
+    }
+  imp = [theme overriddenMethod: selector for: receiver];
 
   if (imp != NULL || baseClass == Nil)
     {
@@ -214,6 +229,7 @@ WinUIThemeRightTextAlignment(void)
 
 - (void) activate
 {
+  ASSIGN(WinUIThemeOwnTheme, self);
   [self reloadConfiguration];
   [self applyRuntimeDefaults];
   _runtimeDefaultsApplied = YES;

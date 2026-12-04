@@ -512,6 +512,37 @@ QuirkProbeChevronDirection(NSBitmapImageRep *rep, NSRect area)
   return (top > bottom) ? -1 : 0;
 }
 
+/* A second theme for checkThemeRoundTrip: it overrides one of the methods
+   WinUITheme overrides, -[NSMenuItemCell drawImageWithFrame:inView:], and
+   calls what GSTheme says the original is, as Gumdrop's overrides do. Each
+   call counts how deep it is, so a loop between two themes' overrides is
+   seen and stopped instead of overflowing the stack. */
+static NSUInteger QuirkProbeRoundTripDepth = 0;
+static NSUInteger QuirkProbeRoundTripDeepest = 0;
+static NSUInteger QuirkProbeRoundTripCalls = 0;
+
+@interface QuirkProbeRoundTripTheme : GSTheme
+@end
+
+@implementation QuirkProbeRoundTripTheme
+
+- (void) _overrideNSMenuItemCellMethod_drawImageWithFrame: (NSRect)frame inView: (NSView *)view
+{
+  typedef void (*DrawIMP)(id, SEL, NSRect, NSView *);
+  DrawIMP original = (DrawIMP)[[GSTheme theme] overriddenMethod: _cmd for: self];
+
+  QuirkProbeRoundTripCalls++;
+  QuirkProbeRoundTripDepth++;
+  QuirkProbeRoundTripDeepest = MAX(QuirkProbeRoundTripDeepest, QuirkProbeRoundTripDepth);
+  if (QuirkProbeRoundTripDepth < 8 && original != NULL)
+    {
+      original(self, _cmd, frame, view);
+    }
+  QuirkProbeRoundTripDepth--;
+}
+
+@end
+
 /* The module (DLL) whose code `address` is in. */
 static void *
 QuirkProbeModuleOfAddress(void *address)
@@ -974,6 +1005,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkColorWellDropDown;
 - (void) checkScrollViewTileSettles;
 - (void) checkThemeSwitchRestoresMethods;
+- (void) checkThemeRoundTrip;
 - (void) finish;
 @end
 
@@ -16637,6 +16669,101 @@ QuirkProbeLastItemOfMenu(NSString *title)
     }
 }
 
+/* A live switch between WinUITheme and a second theme that overrides one
+   of the same methods, there and back five times (gnustep-cli-new's gui
+   0004, gui-theme-live-switch). GSTheme records each override's original
+   when the theme is created (-initWithBundle:), so a theme created while
+   the other is active takes the other's override as its original; after a
+   round trip the two can call each other forever, a stack overflow on
+   Windows (0xC00000FD). It runs only alone (-ProbeOnly checkThemeRoundTrip,
+   the harness's theme-roundtrip configuration): a loop the depth count
+   can't stop ends the process, and the harness reports its exit code. */
+- (void) checkThemeRoundTrip
+{
+  NSString *only = [[NSUserDefaults standardUserDefaults] stringForKey: @"ProbeOnly"];
+  GSTheme *winUI = [GSTheme theme];
+  NSString *path = [[winUI bundle] bundlePath];
+  NSWindow *window = nil;
+  NSView *view = nil;
+  NSMenuItem *item = nil;
+  NSMenuItemCell *cell = nil;
+  NSMutableArray *problems = [NSMutableArray array];
+  int round;
+
+  if ([only isEqualToString: @"checkThemeRoundTrip"] == NO)
+    {
+      return;
+    }
+  if ([path length] == 0)
+    {
+      [self skip: @"theme-round-trip" detail: @"no theme bundle is active"];
+      return;
+    }
+  window = [self windowWithFrame: NSMakeRect(200, 300, 200, 80) title: @"Theme round trip"];
+  view = [[[NSView alloc] initWithFrame: NSMakeRect(0, 0, 200, 80)] autorelease];
+  [window setContentView: view];
+  [window orderFront: nil];
+  item = [[[NSMenuItem alloc] initWithTitle: @"Item" action: NULL keyEquivalent: @""] autorelease];
+  [item setImage: [self magentaImage]];
+  cell = [[[NSMenuItemCell alloc] init] autorelease];
+  [cell setMenuItem: item];
+
+  for (round = 1; round <= 5; round++)
+    {
+      int leg;
+
+      for (leg = 0; leg < 2; leg++)
+        {
+          /* Each theme is created while the other is active, as an app
+             switching themes by name creates it. */
+          GSTheme *next = (leg == 0)
+            ? AUTORELEASE([[QuirkProbeRoundTripTheme alloc] initWithBundle: nil])
+            : [GSTheme loadThemeNamed: path];
+          NSString *name = (leg == 0) ? @"the test theme" : @"WinUITheme";
+
+          if (next == nil)
+            {
+              [problems addObject: [NSString stringWithFormat: @"round %d: %@ didn't load", round, name]];
+              break;
+            }
+          [GSTheme setTheme: next];
+          printf("INFO  theme-round-trip: round %d, %s active; drawing a menu item\n", round, [name UTF8String]);
+          fflush(stdout);
+          QuirkProbeRoundTripDeepest = 0;
+          QuirkProbeRoundTripCalls = 0;
+          [view lockFocus];
+          [cell drawImageWithFrame: NSMakeRect(0, 0, 40, 24) inView: view];
+          [view unlockFocus];
+          if (QuirkProbeRoundTripDeepest > 1)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"round %d, %@ active: the test theme's override ran %lu deep (%lu calls), a loop",
+                round, name, (unsigned long)QuirkProbeRoundTripDeepest, (unsigned long)QuirkProbeRoundTripCalls]];
+            }
+          if (leg == 0 && QuirkProbeRoundTripCalls == 0)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"round %d: the test theme's override didn't run while it was active", round]];
+            }
+        }
+      if ([problems count] > 0)
+        {
+          break;
+        }
+    }
+  [window orderOut: nil];
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"theme-round-trip" detail:
+        @"WinUITheme and a theme overriding the same menu item method, switched there and back 5 times; every draw returned without a loop"];
+    }
+  else
+    {
+      [self fail: @"theme-round-trip" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
 /* Windows' name for an extension's files, as the theme asks for it, or
    nil. */
 static NSString *
@@ -17039,6 +17166,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMotion)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
+  [self runCheck: @selector(checkThemeRoundTrip)];
   [self after: QuirkProbeSettleDelay perform: @selector(createLateWindow:)];
 }
 
