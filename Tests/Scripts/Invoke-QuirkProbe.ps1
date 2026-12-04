@@ -69,6 +69,11 @@ $configurationArguments = @{
   # live light/dark switch check runs (#46). It writes HKCU AppsUseLightTheme
   # and restores it, so it does nothing outside a CI runner. CI runs it.
   "system"        = @("-ProbeOnly", "checkLiveAppearanceSwitch")
+  # A live switch between WinUITheme and a second theme overriding the same
+  # method, there and back 5 times (gui-theme-live-switch). Alone, since a
+  # loop between the two overrides can overflow the stack and end the
+  # process. Not in the default list: run it with -Configuration theme-roundtrip.
+  "theme-roundtrip" = @("--mode", "light", "-ProbeOnly", "checkThemeRoundTrip")
   "dusk"          = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "dusk")
   "desert"        = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "desert")
 }
