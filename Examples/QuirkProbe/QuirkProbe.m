@@ -992,6 +992,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMotion;
 - (void) checkMenuOpensWithoutFlash;
 - (void) checkMenuShowsDrawn;
+- (void) checkPopupOwnedByKeyWindow;
 - (void) checkPopoverFlyout;
 - (void) checkPopupWindows;
 - (void) checkPopupShadow: (NSWindow *)menuWindow;
@@ -16397,6 +16398,95 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
 #endif
 }
 
+/* A menu or tool tip shown over a key panel (Workforce's Preferences) is
+   owned by that panel, not the main window: Windows raises an owned
+   window's owner with it, so a tool tip owned by the main window put the
+   main window in front of Preferences, and the tip stuck (workforce-winqa
+   2026-12-04). Hidden, it's owned by nothing, so no window closing takes
+   it along. */
+- (void) checkPopupOwnedByKeyWindow
+{
+#ifdef _WIN32
+  NSWindow *main = [self windowWithFrame: NSMakeRect(500, 300, 360, 240)
+                                   title: @"QuirkProbe Owner Main"];
+  NSPanel *panel = [[NSPanel alloc] initWithContentRect: NSMakeRect(560, 340, 260, 160)
+                                              styleMask: (NSTitledWindowMask | NSClosableWindowMask)
+                                                backing: NSBackingStoreBuffered
+                                                  defer: NO];
+  NSMenu *holder = nil;
+  NSWindow *menuWindow = nil;
+  HWND mainHandle, panelHandle, menuHandle, owner, walk;
+  BOOL panelAbove = NO;
+  NSMutableArray *problems = [NSMutableArray array];
+
+  [panel setTitle: @"QuirkProbe Owner Panel"];
+  [panel setReleasedWhenClosed: NO];
+  [main makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.2);
+  [panel makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.3);
+  if ([NSApp keyWindow] != panel || [NSApp mainWindow] != main)
+    {
+      [self skip: @"popup-owned-by-key-window" detail: [NSString stringWithFormat:
+        @"the panel isn't key with the window main (key %@, main %@)",
+        [[NSApp keyWindow] title], [[NSApp mainWindow] title]]];
+      [panel orderOut: nil];
+      [main orderOut: nil];
+      RELEASE(panel);
+      return;
+    }
+  menuWindow = QuirkProbeFreshMenuWindow(&holder, 5);
+  RETAIN(holder);
+  [menuWindow setFrameTopLeftPoint: NSMakePoint(600, 460)];
+  [menuWindow orderFrontRegardless];
+  QuirkProbeDispatchEvents(0.3);
+
+  mainHandle = (HWND)[main windowHandle];
+  panelHandle = (HWND)[panel windowHandle];
+  menuHandle = (HWND)[menuWindow windowHandle];
+  owner = GetWindow(menuHandle, GW_OWNER);
+  if (owner != panelHandle)
+    {
+      [problems addObject: [NSString stringWithFormat: @"the menu is owned by %@",
+        owner == mainHandle ? @"the main window" : (owner == NULL ? @"nothing" : @"another window")]];
+    }
+  for (walk = GetWindow(panelHandle, GW_HWNDNEXT); walk != NULL; walk = GetWindow(walk, GW_HWNDNEXT))
+    {
+      if (walk == mainHandle)
+        {
+          panelAbove = YES;
+          break;
+        }
+    }
+  if (panelAbove == NO)
+    {
+      [problems addObject: @"the main window came in front of the key panel"];
+    }
+  [menuWindow orderOut: nil];
+  QuirkProbeDispatchEvents(0.2);
+  if (GetWindow(menuHandle, GW_OWNER) != NULL)
+    {
+      [problems addObject: @"hidden, the menu still has an owner"];
+    }
+  if ([problems count] == 0)
+    {
+      [self pass: @"popup-owned-by-key-window" detail:
+        @"a menu over a key panel is owned by the panel, which stays in front; hidden, it's owned by nothing"];
+    }
+  else
+    {
+      [self fail: @"popup-owned-by-key-window" detail: [problems componentsJoinedByString: @"; "]];
+    }
+  RELEASE(holder);
+  [panel orderOut: nil];
+  [main orderOut: nil];
+  RELEASE(panel);
+  QuirkProbeDispatchEvents(0.2);
+#else
+  [self skip: @"popup-owned-by-key-window" detail: @"Windows only"];
+#endif
+}
+
 /* A menu opening shows nothing before its fade begins: the "..." menu, a
    new window each time, showed opaque for a frame before it had drawn,
    then faded in (Dan, 2026-12-04). libs-gui makes a deferred window's
@@ -17674,6 +17764,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMotion)];
   [self runCheck: @selector(checkMenuOpensWithoutFlash)];
   [self runCheck: @selector(checkMenuShowsDrawn)];
+  [self runCheck: @selector(checkPopupOwnedByKeyWindow)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
   [self runCheck: @selector(checkThemeRoundTrip)];

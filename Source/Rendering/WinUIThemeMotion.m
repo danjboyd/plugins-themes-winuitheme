@@ -906,6 +906,11 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       originalIMP(self, _cmd, place, otherWin);
     }
+  if (place == NSWindowOut && WinUIThemeWindowFadesInWhenShown(window)
+      && [[GSTheme theme] isKindOfClass: [WinUITheme class]])
+    {
+      WinUIThemeWindowIntegrationDisownPopup(window);
+    }
   if (popup)
     {
       WinUIThemeWindowIntegrationMakePopup(window);
