@@ -98,6 +98,10 @@ jobs:
           # trellis-render runs on Windows only as the user TRELLIS_TEST_USER names,
           # since GNUstep writes to that user's registry. This runner is throwaway.
           export TRELLIS_TEST_USER="$USERNAME"
+          # Windows caps a window near the screen height (788 rows on these
+          # 1024x768 runners) and GNUstep doesn't notice, so trellis-render
+          # is told to capture renders in strips that fit.
+          export TRELLIS_RENDER_STRIP=700
           echo "GNUSTEP_HOME=$GNUSTEP_HOME HOMEDRIVE=$HOMEDRIVE HOMEPATH=$HOMEPATH"
           export PATH="$PWD/trellis/obj:$PATH"
           files="trellis/Tests/Markup/good/roles.trellis"
