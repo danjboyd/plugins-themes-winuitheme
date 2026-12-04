@@ -472,6 +472,14 @@ WinUIThemeLayoutToolbarInMenuBar(GSWindowDecorationView *decoration, NSWindow *w
     {
       menusWidth += WinUIThemeToolbarInMenuBarGap;
     }
+  /* The split on a whole pixel: gui 0.33 snaps views' edges to the
+     pixel grid, which at 125% isn't the point grid, and a split between
+     pixels put the first command a pixel inside the menus' end. */
+  {
+    CGFloat factor = WinUIThemeWindowFrameFactor(window);
+
+    menusWidth = ceil((NSMinX(row) + menusWidth) * factor - 0.001) / factor - NSMinX(row);
+  }
   toolbarWidth = MAX(NSWidth(row) - menusWidth - WinUIThemeToolbarInMenuBarEndInset,
                      MIN(NSWidth(row), WinUIThemeToolbarInMenuBarMinWidth));
   menusWidth = MAX(0.0, NSWidth(row) - toolbarWidth - WinUIThemeToolbarInMenuBarEndInset);
