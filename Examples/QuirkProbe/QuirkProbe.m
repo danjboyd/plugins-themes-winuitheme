@@ -953,6 +953,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkOverlayAutohide;
 - (void) checkFocusVisual;
 - (void) checkFocusRedisplayPerKey;
+- (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
 - (void) checkHairlineSnap;
 - (void) checkLineReaderControls;
@@ -12200,6 +12201,101 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* The ring whole round a control whose container fits it tightly: App
+   Starter's Cancel and Create app sit in Trellis's form-actions, a view
+   just their size, and its switch in a wrapper just the switch's. The
+   ring was clipped to the container: Cancel's showed only in the gap
+   beside Create app, and the switch's as a few dots at its corners. */
+- (void) checkFocusRingInTightContainer
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 520, 360, 80)
+                                     title: @"QuirkProbe Focus Container"];
+  NSView *actions = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(20, 24, 210, 32)]);
+  NSView *wrapper = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(270, 30, 40, 20)]);
+  NSButton *cancel = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(0, 0, 100, 32)]);
+  NSButton *create = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(110, 0, 100, 32)]);
+  NSSwitch *toggle = AUTORELEASE([[NSSwitch alloc] initWithFrame: NSMakeRect(0, 0, 40, 20)]);
+  NSView *views[2];
+  NSString *names[2] = { @"focus-ring-tight-container-button", @"focus-ring-tight-container-switch" };
+  NSInteger i;
+
+  [cancel setButtonType: NSMomentaryPushInButton];
+  [cancel setBezelStyle: NSRoundedBezelStyle];
+  [cancel setTitle: @"Cancel"];
+  [create setButtonType: NSMomentaryPushInButton];
+  [create setBezelStyle: NSRoundedBezelStyle];
+  [create setTitle: @"Create"];
+  [actions addSubview: cancel];
+  [actions addSubview: create];
+  [wrapper addSubview: toggle];
+  [[window contentView] addSubview: actions];
+  [[window contentView] addSubview: wrapper];
+  [create setNextKeyView: toggle];
+  [toggle setNextKeyView: cancel];
+  [cancel setNextKeyView: create];
+  [window makeKeyAndOrderFront: nil];
+  views[0] = cancel;
+  views[1] = toggle;
+
+  for (i = 0; i < 2; i++)
+    {
+      NSView *view = views[i];
+      NSView *before = (view == cancel) ? toggle : create;
+      NSInteger background, ring, cleared;
+      NSEvent *tab = nil;
+
+      if ([view acceptsFirstResponder] == NO)
+        {
+          [self skip: names[i] detail: [NSString stringWithFormat: @"a %@ takes no focus here",
+                                                                   NSStringFromClass([view class])]];
+          continue;
+        }
+      /* The pointer first, so the ring shows only from the Tab. */
+      QuirkProbeClickAt(window, NSMakePoint(350, 70));
+      [window makeFirstResponder: before];
+      [window display];
+      background = QuirkProbeBrightnessLeftOf(view);
+      tab = [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0 timestamp: 0
+                         windowNumber: [window windowNumber] context: nil characters: @"\t"
+          charactersIgnoringModifiers: @"\t" isARepeat: NO keyCode: 0x09];
+      [NSApp sendEvent: tab];
+      [window display];
+      [self saveView: [window contentView] named: names[i]];
+      /* 2px left of the control: outside its container. */
+      ring = QuirkProbeBrightnessLeftOf(view);
+      if ([window firstResponder] != view)
+        {
+          [self fail: names[i] detail: [NSString stringWithFormat: @"Tab didn't move focus to the %@",
+                                                                   NSStringFromClass([view class])]];
+        }
+      else if (llabs((long long)(ring - background)) < 150)
+        {
+          [self fail: names[i] detail: [NSString stringWithFormat:
+            @"after Tab, 2px left of the %@, outside its container, is %ld, the background %ld (of 765): "
+            @"the ring is clipped to the container", NSStringFromClass([view class]), (long)ring, (long)background]];
+        }
+      else
+        {
+          QuirkProbeClickAt(window, NSMakePoint(350, 70));
+          [window display];
+          cleared = QuirkProbeBrightnessLeftOf(view);
+          if (llabs((long long)(cleared - background)) > 6)
+            {
+              [self fail: names[i] detail: [NSString stringWithFormat:
+                @"the ring outside the container stayed after a click: %ld, the background %ld (of 765)",
+                (long)cleared, (long)background]];
+            }
+          else
+            {
+              [self pass: names[i] detail: [NSString stringWithFormat:
+                @"the %@'s ring shows outside its container after Tab (%ld, the background %ld) and goes on a click",
+                NSStringFromClass([view class]), (long)ring, (long)background]];
+            }
+        }
+    }
+  [window orderOut: nil];
+}
+
 /* A key redraws no focused view that has no ring (ObjcMarkdown #164): a
    text view, or a custom view that takes focus. The theme redisplayed
    each with its ring's margin on every key, a whole extra redraw of an
@@ -17121,6 +17217,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkOverlayAutohide)];
   [self runCheck: @selector(checkFocusVisual)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
+  [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
   [self runCheck: @selector(checkLineReaderControls)];
   [self runCheck: @selector(checkHairlineSnap)];
