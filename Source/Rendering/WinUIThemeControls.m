@@ -896,6 +896,64 @@ static char WinUIThemeProgressStateKey;
 
 @end
 
+/* A text field marked invalid: -setGSThemeStyle: @"invalid" (Trellis's
+   entry-row invalid=, a theme-neutral name like the buttons' "accent"),
+   drawn with SystemFillColorCritical along its bottom edge
+   (WinUIThemeDrawTextBoxChromeInState). Any other value, nil included,
+   is a plain field. */
+static char WinUIThemeTextFieldStyleKey;
+
+@implementation NSTextField (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
+/* The same for a multi-line TextBox: a text view (Trellis's <textarea>). */
+@implementation NSTextView (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+  [[self enclosingScrollView] setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
+BOOL
+WinUIThemeTextFieldIsInvalid(NSView *view)
+{
+  if ([view isKindOfClass: [NSScrollView class]])
+    {
+      view = [(NSScrollView *)view documentView];
+    }
+  return ([view isKindOfClass: [NSTextField class]] || [view isKindOfClass: [NSTextView class]])
+    && [objc_getAssociatedObject(view, &WinUIThemeTextFieldStyleKey) isEqualToString: @"invalid"];
+}
+
 /* An accent button without a default button's Return (ScreenshotTool's
    Copy, ScreenshotTool#221): -setGSThemeStyle: @"accent" on a button or
    its cell, a theme-neutral name the Adwaita theme also implements (its
@@ -1875,17 +1933,25 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
      the full rect; centring them on one line showed only their first line,
      e.g. an NSAlert's informative text. Only when the frame has room for a
      second line: a one-line label that's too long stays centred. Cells drawn
-     by table and header views stay single-line. */
+     by table and header views stay single-line. A line is measured in the
+     label's own font: the editor font's was taller than a smaller label's
+     (a 12pt description wrapped to 2 x 17 = 34pt failed a 2 x 19 test),
+     so the label was centred and drew only its first line. */
   if ([cell isBezeled] == NO && [cell isBordered] == NO
       && [[cell controlView] isKindOfClass: [NSTextField class]])
     {
       NSString *string = [cell stringValue];
+      NSFont *labelFont = [cell font];
+      CGFloat lineHeight = (labelFont != nil)
+        ? [@"Ag" sizeWithAttributes: [NSDictionary dictionaryWithObject: labelFont
+                                                                  forKey: NSFontAttributeName]].height
+        : titleSize.height;
       BOOL hasBreaks = ([string rangeOfCharacterFromSet:
                           [NSCharacterSet newlineCharacterSet]].location != NSNotFound);
       BOOL overflows = ([cell wraps]
                         && [[cell attributedStringValue] size].width > NSWidth(titleRect));
 
-      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * titleSize.height)
+      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * lineHeight - 1.0)
         {
           return titleRect;
         }

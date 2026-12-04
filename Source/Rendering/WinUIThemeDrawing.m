@@ -579,8 +579,12 @@ WinUIThemeUsesInputBorder(NSBorderType aType, NSView *view)
       return NO;
     }
 
+  /* A text view drawing a field's bezel around itself (Trellis's
+     <textarea>, TRTextArea) is a multi-line TextBox too; libs-gui's
+     default bezel drew a bright 3D border in dark. */
   if ([view isKindOfClass: [NSTextField class]]
-      || [view isKindOfClass: [NSComboBox class]])
+      || [view isKindOfClass: [NSComboBox class]]
+      || [view isKindOfClass: [NSTextView class]])
     {
       return YES;
     }
@@ -1452,6 +1456,14 @@ WinUIThemeDrawTextBoxChromeInState(WinUITheme *theme, NSRect frame, NSView *view
   if (focused)
     {
       bottomWidth = 2.0;
+    }
+  /* A field marked invalid (-setGSThemeStyle: @"invalid", as Trellis's
+     entry-row invalid= asks): the bottom edge in SystemFillColorCritical,
+     2px when focused, as WinUI's input validation draws it. High contrast
+     keeps its own colours. */
+  if (highContrast == NO && WinUIThemeTextFieldIsInvalid(view))
+    {
+      bottom = WinUIThemeStatusColor(theme, YES, enabled, bottom);
     }
 
   [fill set];

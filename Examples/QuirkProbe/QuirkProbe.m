@@ -941,6 +941,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkClientCaption;
 - (void) checkTitleBarHeader;
 - (void) checkFluentIcons;
+- (void) checkTextFieldInvalid;
+- (void) checkLiveAppearanceSwitch;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -987,6 +989,11 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) setGSThemeSubtitle: (NSString *)subtitle;
 - (NSString *) GSThemeSubtitle;
 - (BOOL) setGSThemeTitlebarAccessoryView: (NSView *)view;
+@end
+
+/* The theme's text field style (checkTextFieldInvalid). */
+@interface NSTextField (QuirkProbeTextFieldStyle)
+- (void) setGSThemeStyle: (NSString *)style;
 @end
 
 /* Popover panels for checkPopoverFlyout: one marked for the theme, as
@@ -10136,6 +10143,217 @@ QuirkProbeFontAdvancesWhole(NSFont *font)
     }
 }
 
+/* The user's "Choose your app mode" (HKCU AppsUseLightTheme): read, and
+   written only by checkLiveAppearanceSwitch on a CI runner. */
+static const wchar_t *QuirkProbePersonalizeKey =
+  L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
+
+static BOOL
+QuirkProbeReadAppsUseLightTheme(DWORD *value)
+{
+  DWORD size = sizeof(DWORD);
+
+  return RegGetValueW(HKEY_CURRENT_USER, QuirkProbePersonalizeKey, L"AppsUseLightTheme",
+                      RRF_RT_REG_DWORD, NULL, value, &size) == ERROR_SUCCESS;
+}
+
+static BOOL
+QuirkProbeWriteAppsUseLightTheme(DWORD value)
+{
+  return RegSetKeyValueW(HKEY_CURRENT_USER, QuirkProbePersonalizeKey, L"AppsUseLightTheme",
+                         REG_DWORD, &value, sizeof(value)) == ERROR_SUCCESS;
+}
+
+/* This process's WinUIThemeSettingsListener window (the theme's hidden
+   top-level window that hears Windows' broadcasts), or NULL. */
+static HWND
+QuirkProbeSettingsListener(void)
+{
+  HWND hwnd = NULL;
+
+  while ((hwnd = FindWindowExW(NULL, hwnd, L"WinUIThemeSettingsListener", NULL)) != NULL)
+    {
+      DWORD pid = 0;
+
+      GetWindowThreadProcessId(hwnd, &pid);
+      if (pid == GetCurrentProcessId())
+        {
+          return hwnd;
+        }
+    }
+  return NULL;
+}
+
+/* Sends the listener what Windows broadcasts when the app mode changes,
+   then lets the theme's 0.1 s refresh run. */
+static void
+QuirkProbeSignalImmersiveColorSet(HWND listener)
+{
+  SendMessageW(listener, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
+  [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.6]];
+}
+
+static CGFloat
+QuirkProbeWindowBrightness(void)
+{
+  NSColor *color = [[NSColor windowBackgroundColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+
+  return (color != nil)
+    ? ([color redComponent] + [color greenComponent] + [color blueComponent]) / 3.0 : -1.0;
+}
+
+/* A window's background pixel, as drawn, 0..1 (or -1). */
+static CGFloat
+QuirkProbeViewPixelBrightness(NSView *view)
+{
+  NSBitmapImageRep *rep;
+  NSColor *pixel;
+
+  [view display];
+  rep = QuirkProbeRender(view);
+  pixel = [[rep colorAtX: 4 y: 4] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  return (pixel != nil)
+    ? ([pixel redComponent] + [pixel greenComponent] + [pixel blueComponent]) / 3.0 : -1.0;
+}
+
+/* The theme follows Windows' app mode live (#46): flipping
+   AppsUseLightTheme and sending WM_SETTINGCHANGE "ImmersiveColorSet" turns
+   an open window dark, and back, with no relaunch. It writes the user's
+   registry, so it runs only on a CI runner (GITHUB_ACTIONS=true), never on
+   a shared machine, and restores the value; and only in a configuration
+   that doesn't pin the scheme (--mode, high contrast), the probe's
+   "system" configuration. */
+- (void) checkLiveAppearanceSwitch
+{
+  const char *ci = getenv("GITHUB_ACTIONS");
+  HWND listener;
+  DWORD original = 1;
+  BOOL hadValue;
+  NSWindow *window;
+  CGFloat startColour, startPixel, darkColour, darkPixel, backColour, backPixel;
+  NSString *detail;
+
+  if (ci == NULL || strcmp(ci, "true") != 0)
+    {
+      [self skip: @"live-appearance-switch" detail: @"writes HKCU AppsUseLightTheme, so it runs only on a CI runner"];
+      return;
+    }
+  if (QuirkProbeHasArgument(@"--mode", nil) || QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"live-appearance-switch" detail: @"the scheme is pinned (--mode or high contrast); the system configuration runs it"];
+      return;
+    }
+  listener = QuirkProbeSettingsListener();
+  if (listener == NULL)
+    {
+      [self fail: @"live-appearance-switch" detail: @"no WinUIThemeSettingsListener window in this process"];
+      return;
+    }
+  hadValue = QuirkProbeReadAppsUseLightTheme(&original);
+
+  /* Light first, whatever the runner had. */
+  QuirkProbeWriteAppsUseLightTheme(1);
+  QuirkProbeSignalImmersiveColorSet(listener);
+  window = [self windowWithFrame: NSMakeRect(420, 300, 200, 80) title: @"QuirkProbe Live Appearance"];
+  [window orderFront: nil];
+  startColour = QuirkProbeWindowBrightness();
+  startPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  QuirkProbeWriteAppsUseLightTheme(0);
+  QuirkProbeSignalImmersiveColorSet(listener);
+  darkColour = QuirkProbeWindowBrightness();
+  darkPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  QuirkProbeWriteAppsUseLightTheme(1);
+  QuirkProbeSignalImmersiveColorSet(listener);
+  backColour = QuirkProbeWindowBrightness();
+  backPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  /* Put the runner's own value back. */
+  if (hadValue)
+    {
+      QuirkProbeWriteAppsUseLightTheme(original);
+    }
+  else
+    {
+      RegDeleteKeyValueW(HKEY_CURRENT_USER, QuirkProbePersonalizeKey, L"AppsUseLightTheme");
+    }
+  QuirkProbeSignalImmersiveColorSet(listener);
+  [window orderOut: nil];
+
+  detail = [NSString stringWithFormat:
+    @"window colour / pixel: light %.2f / %.2f, dark %.2f / %.2f, light again %.2f / %.2f",
+    startColour, startPixel, darkColour, darkPixel, backColour, backPixel];
+  if (startColour > 0.7 && startPixel > 0.7 && darkColour >= 0.0 && darkColour < 0.3
+      && darkPixel >= 0.0 && darkPixel < 0.3 && backColour > 0.7 && backPixel > 0.7)
+    {
+      [self pass: @"live-appearance-switch" detail: detail];
+    }
+  else
+    {
+      [self fail: @"live-appearance-switch" detail: detail];
+    }
+}
+
+/* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
+   invalid=) draws its bottom edge in SystemFillColorCritical: the same
+   field, plain and invalid, differs only along its foot; and any other
+   value is a plain field again. Skipped in high contrast, which keeps its
+   own colours. */
+- (void) checkTextFieldInvalid
+{
+  NSWindow *window;
+  NSTextField *field;
+  NSBitmapImageRep *plain, *invalid, *reset;
+  NSRect box = NSZeroRect, resetBox = NSZeroRect;
+  NSInteger changed, after;
+  NSString *detail;
+
+  if ([NSTextField instancesRespondToSelector: @selector(setGSThemeStyle:)] == NO)
+    {
+      [self fail: @"textfield-invalid-style" detail: @"NSTextField doesn't answer -setGSThemeStyle:"];
+      return;
+    }
+  if (QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"textfield-invalid-style" detail: @"high contrast keeps its own colours"];
+      return;
+    }
+  window = [self windowWithFrame: NSMakeRect(420, 300, 280, 80) title: @"QuirkProbe Invalid Field"];
+  field = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 24, 240, 32)]);
+  [field setStringValue: @"InvoiceTracker"];
+  [[window contentView] addSubview: field];
+  [window orderFront: nil];
+  [window display];
+  [field display];
+  plain = QuirkProbeRender(field);
+  [(id)field setGSThemeStyle: @"invalid"];
+  [field display];
+  invalid = QuirkProbeRender(field);
+  [(id)field setGSThemeStyle: @"accent"];
+  [field display];
+  reset = QuirkProbeRender(field);
+  [(id)field setGSThemeStyle: @"invalid"];
+  [field display];
+  [self saveView: field named: @"textfield-invalid"];
+  changed = (plain != nil && invalid != nil) ? QuirkProbeSampleDiff(plain, invalid, &box) : -1;
+  after = (plain != nil && reset != nil) ? QuirkProbeSampleDiff(plain, reset, &resetBox) : -1;
+  detail = [NSString stringWithFormat: @"invalid changes %ld px in %@ (field 240x32); another style changes %ld px",
+                                       (long)changed, NSStringFromRect(box), (long)after];
+  /* "accent" isn't a text field style, so the field is plain again: a few
+     pixels of redraw noise (seen 4 in dark), far fewer than the edge. */
+  if (changed > 0 && NSHeight(box) <= 3.0 && after >= 0 && after * 10 < changed)
+    {
+      [self pass: @"textfield-invalid-style" detail: detail];
+    }
+  else
+    {
+      [self fail: @"textfield-invalid-style" detail: detail];
+    }
+  [field removeFromSuperview];
+  [window orderOut: nil];
+}
+
 /* GNOME symbolic names drawn with Segoe Fluent Icons (Resources/
    FluentIcons.plist): +imageNamed: gives the theme's glyph image, and a
    button showing it draws the glyph (ink where the bare button has none).
@@ -16653,6 +16871,14 @@ QuirkProbeFilterPatterns(NSArray *filters)
    the late-window checks already do. */
 - (void) runCheck: (SEL)check
 {
+  /* -ProbeOnly checkName runs only that check (the harness's "system"
+     configuration runs checkLiveAppearanceSwitch alone). */
+  NSString *only = [[NSUserDefaults standardUserDefaults] stringForKey: @"ProbeOnly"];
+
+  if ([only length] > 0 && [only isEqualToString: NSStringFromSelector(check)] == NO)
+    {
+      return;
+    }
   NS_DURING
     {
       [self performSelector: check];
@@ -16796,6 +17022,8 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkClientCaption)];
   [self runCheck: @selector(checkTitleBarHeader)];
   [self runCheck: @selector(checkFluentIcons)];
+  [self runCheck: @selector(checkTextFieldInvalid)];
+  [self runCheck: @selector(checkLiveAppearanceSwitch)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];

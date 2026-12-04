@@ -1,6 +1,7 @@
 {
   "list-add-symbolic" = "E710";
   "window-close-symbolic" = "E711";
+  "window-new-symbolic" = "E78B";
   "view-more-symbolic" = "E712";
   "view-more-horizontal-symbolic" = "E712";
   "emblem-system-symbolic" = "E713";
@@ -45,6 +46,8 @@
   "zoom-out-symbolic" = "E71F";
   "folder-download-symbolic" = "E896";
   "document-send-symbolic" = "E898";
+  "video-display-symbolic" = "E7F4";
+  "web-browser-symbolic" = "E774";
   "dialog-information-symbolic" = "E946";
   "dialog-warning-symbolic" = "E7BA";
 }

@@ -1,0 +1,51 @@
+<!-- App Starter's "Start a new app" window (Dan's WinUI 3 reference, gnustep-tools
+     chat #7786), written with the Trellis roles that exist today, so CI can
+     render it under WinUITheme next to the reference. Only the header row
+     (app icon, title, caption) is plain layout. -->
+<column>
+<page>
+  <row style="gap: 16px; align-items: center">
+    <label icon="list-add" style="width: 48px; height: 48px"/>
+    <column style="gap: 2px; flex-shrink: 1">
+      <label kind="title">Start a new app</label>
+      <label kind="caption" wraps="yes">Describe it in a few words. Your app's agent asks you for the rest.</label>
+    </column>
+  </row>
+
+  <group heading="About the app">
+    <entry-row label="Name" help="Letters and numbers, starting with a letter"
+               status="Available" status-kind="success"><field id="name" placeholder="InvoiceTracker"/></entry-row>
+    <entry-row label="What it does" help="At least 20 characters" count="0 / 500">
+      <textarea id="what" rows="3" placeholder="A few sentences: what it does and who uses it."/>
+    </entry-row>
+  </group>
+
+  <group heading="Setup">
+    <list-row title="Who it's for" subtitle="Their questions come to you">
+      <label slot="start" icon="system-users" style="width: 16px; height: 16px"/>
+      <person slot="end" name="Daniel Boyd" initials="DB" removable="yes">
+        <button slot="remove" kind="flat" icon="window-close" a11y-label="Remove"/>
+      </person>
+    </list-row>
+    <list-row title="Platforms" subtitle="Builds an installer for each">
+      <label slot="start" icon="video-display" style="width: 16px; height: 16px"/>
+      <popup slot="end" id="platforms" items="Windows and Linux, Windows, Linux" selected="Windows and Linux"/>
+    </list-row>
+    <switch-row title="Needs a web server" subtitle="An API, a browser front end or webhooks">
+      <label slot="start" icon="web-browser" style="width: 16px; height: 16px"/>
+      <switch id="web" state="no"/>
+    </switch-row>
+  </group>
+
+  <banner kind="info" title="What happens next"
+          text="A new agent starts on the fleet and opens a chat with you. It asks about the app, then shows you a mockup before writing any code."/>
+
+  <form-actions>
+    <row slot="hint" style="gap: 4px; align-items: center">
+      <kbd text="Ctrl"/><label kind="caption">+</label><kbd text="Enter"/><label kind="caption">to create</label>
+    </row>
+    <button kind="secondary" action="cancel:">Cancel</button>
+    <button kind="primary" action="create:">Create app</button>
+  </form-actions>
+</page>
+</column>

@@ -1,0 +1,8 @@
+<!-- The four InfoBar severities, with titles, for the pack's severity marks
+     (i, the Fluent CheckMark and Cancel glyphs, !). -->
+<column style="gap: 12px; padding: 24px; max-width: 560px">
+  <banner kind="info" title="Update" text="A new version is ready."/>
+  <banner kind="success" title="Saved" text="Your changes are on the server."/>
+  <banner kind="warning" title="Offline" text="Changes are kept until you reconnect."/>
+  <banner kind="error" title="Couldn't send" text="The server refused the message."/>
+</column>

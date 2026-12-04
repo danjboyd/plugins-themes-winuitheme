@@ -201,6 +201,8 @@ NSColor *WinUIThemeTextBoxFillColorOver(WinUITheme *theme, NSColor *surface, BOO
                                         CGFloat hovered, BOOL focused);
 NSColor *WinUIThemeTextBoxSurface(WinUITheme *theme, NSView *view);
 void WinUIThemeDrawTextBoxChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL enabled);
+/* Whether `view` is a text field marked -setGSThemeStyle: @"invalid". */
+BOOL WinUIThemeTextFieldIsInvalid(NSView *view);
 void WinUIThemeDrawTextBoxChromeInState(WinUITheme *theme, NSRect frame, NSView *view,
                                         BOOL enabled, CGFloat hovered, BOOL focused);
 void WinUIThemeResolveEntryColors(WinUITheme *theme,

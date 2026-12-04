@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: 6d8853800f6d91cb0cdfc0d6c9dc808b5d3c013e
+        default: 98a1949dfdabf930b1992ad6065cde927861ffb9
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '6d8853800f6d91cb0cdfc0d6c9dc808b5d3c013e' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '98a1949dfdabf930b1992ad6065cde927861ffb9' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -102,8 +102,10 @@ jobs:
           export PATH="$PWD/trellis/obj:$PATH"
           files="trellis/Tests/Markup/good/roles.trellis"
           for f in trellis/Tests/Markup/good/*.trellis; do
-            case "$(basename "$f")" in roles*|*dialog*|*toast*|*nav*|*header*) [ "$f" = trellis/Tests/Markup/good/roles.trellis ] || files="$files $f";; esac
+            case "$(basename "$f")" in roles*|*dialog*|*toast*|*nav*|*header*|app-starter*) [ "$f" = trellis/Tests/Markup/good/roles.trellis ] || files="$files $f";; esac
           done
+          # This repo's own screens (Tests/Trellis), e.g. App Starter's form.
+          for f in Tests/Trellis/*.trellis; do [ -e "$f" ] && files="$files $f"; done
           status=0
           for f in $files; do
             name=$(basename "$f" .trellis)
