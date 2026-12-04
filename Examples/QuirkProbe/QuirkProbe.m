@@ -16313,7 +16313,6 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
     {
       [parentWindow setFrameTopLeftPoint: NSMakePoint(620, 420)];
       [parentWindow orderFrontRegardless];
-      QuirkProbeDispatchEvents(0.2);
       if ([submenuWindow windowNumber] != 0)
         {
           [self pass: @"menu-submenu-windows-ahead" detail: @"a shown menu's submenu has its window before it opens"];
