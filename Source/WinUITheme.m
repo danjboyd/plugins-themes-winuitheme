@@ -45,6 +45,8 @@ static NSString *WinUIThemeRuntimeDefaultsDomain = @"WinUIThemeRuntimeDomain";
 - (BOOL) shouldUseWindowIntegration;
 - (void) windowNeedsMainMenu: (NSNotification *)notification;
 - (void) applicationDidFinishLaunching: (NSNotification *)notification;
+- (void) defaultsDidChange: (NSNotification *)notification;
+- (void) observeLiveSettingKeys: (BOOL)observe;
 - (void) addFont: (NSFont *)font
           forKey: (NSString *)key
      toDictionary: (NSMutableDictionary *)dictionary;
@@ -233,6 +235,7 @@ WinUIThemeRightTextAlignment(void)
                                            selector: @selector(defaultsDidChange:)
                                                name: NSUserDefaultsDidChangeNotification
                                              object: nil];
+  [self observeLiveSettingKeys: YES];
   WinUIThemeOverlayScrollersSettingChanged();
   WinUIThemeToolbarInMenuBarSetActive(YES);
   if ([self shouldUseWindowIntegration])
@@ -253,6 +256,7 @@ WinUIThemeRightTextAlignment(void)
   [center removeObserver: self name: NSWindowDidBecomeMainNotification object: nil];
   [center removeObserver: self name: NSApplicationDidFinishLaunchingNotification object: nil];
   [center removeObserver: self name: NSUserDefaultsDidChangeNotification object: nil];
+  [self observeLiveSettingKeys: NO];
   WinUIThemeToolbarInMenuBarSetActive(NO);
   WinUIThemeWindowIntegrationDeactivate();
   WinUIThemeFluentIconsDeactivate();
@@ -276,6 +280,60 @@ WinUIThemeRightTextAlignment(void)
     }
   WinUIThemeToolbarInMenuBarSettingChanged();
   WinUIThemeOverlayScrollersSettingChanged();
+}
+
+/* The keys of the settings above. Since gnustep-base 1.32 the app's own
+   -setObject:forKey: posts NSUserDefaultsDidChangeNotification only at
+   the next -synchronize (libs-base 936bdfd), so a change the app makes
+   in its own process reached open windows late, or never. A key-value
+   observer of each key hears of it at once, as on macOS. */
+static NSString *const WinUIThemeLiveSettingKeys[] = {
+  @"WinUIThemeOverlayScrollbars",
+  @"GSThemeToolbarInMenuBar",
+  @"WinUIThemeMenuStyle",
+};
+static char WinUIThemeLiveSettingContext;
+static BOOL WinUIThemeObservingLiveSettings = NO;
+
+- (void) observeLiveSettingKeys: (BOOL)observe
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSUInteger i;
+
+  if (observe == WinUIThemeObservingLiveSettings || defaults == nil)
+    {
+      return;
+    }
+  for (i = 0; i < sizeof(WinUIThemeLiveSettingKeys) / sizeof(WinUIThemeLiveSettingKeys[0]); i++)
+    {
+      if (observe)
+        {
+          [defaults addObserver: self
+                     forKeyPath: WinUIThemeLiveSettingKeys[i]
+                        options: 0
+                        context: &WinUIThemeLiveSettingContext];
+        }
+      else
+        {
+          [defaults removeObserver: self
+                        forKeyPath: WinUIThemeLiveSettingKeys[i]
+                           context: &WinUIThemeLiveSettingContext];
+        }
+    }
+  WinUIThemeObservingLiveSettings = observe;
+}
+
+- (void) observeValueForKeyPath: (NSString *)keyPath
+                       ofObject: (id)object
+                         change: (NSDictionary *)change
+                        context: (void *)context
+{
+  if (context != &WinUIThemeLiveSettingContext)
+    {
+      [super observeValueForKeyPath: keyPath ofObject: object change: change context: context];
+      return;
+    }
+  [self defaultsDidChange: nil];
 }
 
 /* Once the app's own launch code has run (it may build its menus then). */

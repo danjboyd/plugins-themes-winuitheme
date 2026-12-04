@@ -2064,21 +2064,44 @@ WinUIThemeScreenUnderPointer(void)
     {
       NSSize textSize = [text size];
       NSSize asked;
+      NSSize askedScaled;
+      CGFloat guiScale = [window userSpaceScaleFactor];
+      /* How much libs-gui scaled the text's room by: 1 before gui 0.33. */
+      CGFloat textScale = 0.0;
 
       /* As libs-gui measures it: wrapped at 300pt. */
       if (textSize.width > 300.0)
         {
           textSize = [text boundingRectWithSize: NSMakeSize(300.0, 1e7) options: 0].size;
         }
+      if (guiScale <= 0.0)
+        {
+          guiScale = 1.0;
+        }
       asked = NSMakeSize(textSize.width + WinUIThemeToolTipGNUstepFudge + WinUIThemeToolTipGNUstepMargin,
                          textSize.height + WinUIThemeToolTipGNUstepFudge + WinUIThemeToolTipGNUstepMargin);
+      /* gui 0.33 scales the text's room (not its 2pt margins) by the
+         panel's scale factor. */
+      askedScaled = NSMakeSize((textSize.width + WinUIThemeToolTipGNUstepFudge) * guiScale
+                                 + WinUIThemeToolTipGNUstepMargin,
+                               (textSize.height + WinUIThemeToolTipGNUstepFudge) * guiScale
+                                 + WinUIThemeToolTipGNUstepMargin);
+      if (fabs(NSWidth(frame) - asked.width) <= 1.0 && fabs(NSHeight(frame) - asked.height) <= 1.0)
+        {
+          textScale = 1.0;
+        }
+      else if (fabs(NSWidth(frame) - askedScaled.width) <= 1.0
+               && fabs(NSHeight(frame) - askedScaled.height) <= 1.0)
+        {
+          textScale = guiScale;
+        }
       NSScreen *pointerScreen = WinUIThemeScreenUnderPointer();
       /* The tip stays on the screen the pointer is on: the panel's own
          screen is where it last showed. */
       NSRect visible = [(pointerScreen != nil ? pointerScreen
                          : ([window screen] != nil ? [window screen] : [NSScreen mainScreen])) visibleFrame];
 
-      if (fabs(NSWidth(frame) - asked.width) <= 1.0 && fabs(NSHeight(frame) - asked.height) <= 1.0)
+      if (textScale > 0.0)
         {
           /* libs-gui places a new tip just off the pointer and keeps it on
              the main screen (the key window's), so a tip for a view on
@@ -2097,9 +2120,9 @@ WinUIThemeScreenUnderPointer(void)
              size is scaled too. */
           CGFloat scale = MAX(1.0, (pointerScreen != nil) ? [pointerScreen userSpaceScaleFactor]
                                                           : [window userSpaceScaleFactor]);
-          CGFloat width = (NSWidth(frame) - WinUIThemeToolTipGNUstepMargin
+          CGFloat width = ((NSWidth(frame) - WinUIThemeToolTipGNUstepMargin) / textScale
             + WinUIThemeToolTipPaddingLeft + WinUIThemeToolTipPaddingRight) * scale;
-          CGFloat height = (NSHeight(frame) - WinUIThemeToolTipGNUstepMargin
+          CGFloat height = ((NSHeight(frame) - WinUIThemeToolTipGNUstepMargin) / textScale
             + WinUIThemeToolTipPaddingTop + WinUIThemeToolTipPaddingBottom) * scale;
 
           WinUIThemeToolTipDrop = ceil(height) - NSHeight(frame);
