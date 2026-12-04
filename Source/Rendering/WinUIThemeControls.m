@@ -1060,6 +1060,15 @@ static char WinUIThemeButtonStyleKey;
   CGFloat hover = 0.0;
   NSColor *titleColor = nil;
 
+  /* gui draws a toggle turned on in the highlighted state, as if pressed:
+     the lighter pressed accent, with the pressed title. WinUI's checked
+     ToggleButton rests on the accent, and is pressed only under the
+     mouse. */
+  if (WinUIThemeButtonIsCheckedToggle(cell))
+    {
+      pressed = [cell isHighlighted];
+    }
+
   /* A pop-up button is WinUI's ComboBox: a button with a chevron (#40). */
   if (popupButton == NO && WinUIThemeUsesModernPushButton(style) == NO)
     {

@@ -504,6 +504,19 @@ WinUIThemeViewHasAccentButton(NSView *view, NSCell *except, NSUInteger depth)
 }
 
 BOOL
+WinUIThemeButtonIsCheckedToggle(NSCell *cell)
+{
+  NSButtonCell *button = (NSButtonCell *)cell;
+
+  return ([cell isKindOfClass: [NSButtonCell class]]
+          && [cell isKindOfClass: [NSPopUpButtonCell class]] == NO
+          && [button state] == NSOnState
+          && ([button showsStateBy] & (NSChangeBackgroundCellMask | NSChangeGrayCellMask)) != 0
+          && WinUIThemeButtonCellIsCheckbox(button) == NO
+          && WinUIThemeButtonCellIsRadio(button) == NO);
+}
+
+BOOL
 WinUIThemeButtonIsDefault(NSCell *cell)
 {
   NSString *keyEquivalent = nil;
@@ -512,6 +525,12 @@ WinUIThemeButtonIsDefault(NSCell *cell)
   if ([cell isKindOfClass: [NSButtonCell class]] == NO)
     {
       return NO;
+    }
+
+  /* A checked ToggleButton fills with the accent, as an accent button. */
+  if (WinUIThemeButtonIsCheckedToggle(cell))
+    {
+      return YES;
     }
 
   /* -setGSThemeStyle: @"accent" (WinUIThemeControls.m). */
