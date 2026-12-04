@@ -990,6 +990,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkScrollerStripNarrowsContent;
 - (void) checkWindowsTitles;
 - (void) checkMotion;
+- (void) checkMenuOpensWithoutFlash;
 - (void) checkPopoverFlyout;
 - (void) checkPopupWindows;
 - (void) checkPopupShadow: (NSWindow *)menuWindow;
@@ -16074,6 +16075,126 @@ QuirkProbeSwitchKnobSlides(NSView *view, NSString **detail)
     && fabs(endX - targetX) <= 1.0;
 }
 
+#ifdef _WIN32
+static NSString *
+QuirkProbeFlashTitle(NSInteger n)
+{
+  return [NSString stringWithFormat: @"Flash %ld", (long)n];
+}
+
+/* A new menu (Flash N) with two items, its window not yet made. */
+static NSWindow *
+QuirkProbeFreshMenuWindow(NSMenu **holder, NSInteger n)
+{
+  NSMenu *parent = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Flash Parent"]);
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: QuirkProbeFlashTitle(n)]);
+
+  [parent setSubmenu: menu forItem: [parent addItemWithTitle: @"Flash" action: NULL keyEquivalent: @""]];
+  [menu addItemWithTitle: @"First" action: NULL keyEquivalent: @""];
+  [menu addItemWithTitle: @"Second" action: NULL keyEquivalent: @""];
+  *holder = parent;
+  return [[menu menuRepresentation] window];
+}
+
+/* The window's alpha as Windows has it, 0-255; -1 when it has none. */
+static NSInteger
+QuirkProbeLayeredAlpha(NSWindow *window)
+{
+  HWND hwnd = (HWND)[window windowHandle];
+  BYTE alpha = 255;
+  DWORD flags = 0;
+
+  if (hwnd == NULL)
+    {
+      return -1;
+    }
+  if ((GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED) == 0)
+    {
+      return 255;
+    }
+  if (GetLayeredWindowAttributes(hwnd, NULL, &alpha, &flags) == FALSE || (flags & LWA_ALPHA) == 0)
+    {
+      return 255;
+    }
+  return alpha;
+}
+#endif
+
+/* A menu opening shows nothing before its fade begins: the "..." menu, a
+   new window each time, showed opaque for a frame before it had drawn,
+   then faded in (Dan, 2026-12-04). libs-gui makes a deferred window's
+   handle as it orders it in, without the alpha the fade had set. And
+   moving from one open menu straight to the next swaps them at once, as
+   Windows' menus do; fading the next one in left the space empty for
+   30-60 ms (workforce-winqa). */
+- (void) checkMenuOpensWithoutFlash
+{
+#ifdef _WIN32
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSMenu *holder = nil;
+  NSWindow *first = nil;
+  NSWindow *second = nil;
+  BOOL deferred;
+  NSInteger opening, swapped;
+
+  [defaults setBool: YES forKey: @"WinUIThemeAnimations"];
+  QuirkProbeDispatchEvents(0.4);
+  first = QuirkProbeFreshMenuWindow(&holder, 1);
+  if (first == nil)
+    {
+      [self skip: @"menu-opens-hidden" detail: @"no menu window"];
+      [self skip: @"menu-swap-at-once" detail: @"no menu window"];
+      [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
+      return;
+    }
+  RETAIN(holder);
+  deferred = ([first windowNumber] == 0);
+  [first setFrameTopLeftPoint: NSMakePoint(820, 420)];
+  [first orderFrontRegardless];
+  /* At once, before any frame of the fade. */
+  opening = QuirkProbeLayeredAlpha(first);
+  if (opening >= 0 && opening <= 32)
+    {
+      [self pass: @"menu-opens-hidden" detail: [NSString stringWithFormat:
+        @"a new menu's window (%@) has alpha %ld of 255 as it's ordered in",
+        deferred ? @"deferred" : @"made", (long)opening]];
+    }
+  else
+    {
+      [self fail: @"menu-opens-hidden" detail: [NSString stringWithFormat:
+        @"a new menu's window (%@) has alpha %ld of 255 as it's ordered in: it shows before its fade",
+        deferred ? @"deferred" : @"made", (long)opening]];
+    }
+  QuirkProbeDispatchEvents(0.3);
+
+  /* Straight from that menu to another: no fade. */
+  [first orderOut: nil];
+  RELEASE(holder);
+  second = QuirkProbeFreshMenuWindow(&holder, 2);
+  RETAIN(holder);
+  [second setFrameTopLeftPoint: NSMakePoint(820, 420)];
+  [second orderFrontRegardless];
+  swapped = QuirkProbeLayeredAlpha(second);
+  if (swapped >= 250)
+    {
+      [self pass: @"menu-swap-at-once" detail: [NSString stringWithFormat:
+        @"a menu opened as another closes has alpha %ld of 255 at once", (long)swapped]];
+    }
+  else
+    {
+      [self fail: @"menu-swap-at-once" detail: [NSString stringWithFormat:
+        @"a menu opened as another closes has alpha %ld of 255: it fades in from nothing", (long)swapped]];
+    }
+  [second orderOut: nil];
+  RELEASE(holder);
+  QuirkProbeDispatchEvents(0.3);
+  [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
+#else
+  [self skip: @"menu-opens-hidden" detail: @"Windows only"];
+  [self skip: @"menu-swap-at-once" detail: @"Windows only"];
+#endif
+}
+
 /* Motion (#105): a button's pointer-over fill fades in over WinUI's 83ms
    rather than jumping, and the theme's clock redraws it until it arrives;
    with animations off (Windows' "Animation effects", here the
@@ -17261,6 +17382,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkScrollerStripNarrowsContent)];
   [self runCheck: @selector(checkWindowsTitles)];
   [self runCheck: @selector(checkMotion)];
+  [self runCheck: @selector(checkMenuOpensWithoutFlash)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
   [self runCheck: @selector(checkThemeRoundTrip)];
