@@ -16186,6 +16186,9 @@ QuirkProbeFreshMenuWindow(NSMenu **holder, NSInteger n)
   [parent setSubmenu: menu forItem: [parent addItemWithTitle: @"Flash" action: NULL keyEquivalent: @""]];
   [menu addItemWithTitle: @"First" action: NULL keyEquivalent: @""];
   [menu addItemWithTitle: @"Second" action: NULL keyEquivalent: @""];
+  /* Sized as libs-gui sizes a menu it shows; its view is empty before. */
+  [menu sizeToFit];
+  [parent sizeToFit];
   *holder = parent;
   return [[menu menuRepresentation] window];
 }
@@ -16317,8 +16320,19 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
         }
       else
         {
-          [self fail: @"menu-submenu-windows-ahead" detail:
-            @"a shown menu's submenu has no window until it opens: Windows makes it mid-swap"];
+          Class maker = NSClassFromString(@"WinUIThemeMenuWindowMaker");
+          NSString *direct = @"the theme has no maker";
+
+          if (maker != Nil && [maker respondsToSelector: @selector(makeSubmenuWindowsOf:)])
+            {
+              [maker performSelector: @selector(makeSubmenuWindowsOf:) withObject: parentWindow];
+              direct = [submenuWindow windowNumber] != 0 ? @"made when asked directly: not scheduled"
+                                                         : @"not made even when asked directly";
+            }
+          [self fail: @"menu-submenu-windows-ahead" detail: [NSString stringWithFormat:
+            @"a shown menu's submenu has no window until it opens: Windows makes it mid-swap (%@; menu window %@visible, %lu subviews in its content)",
+            direct, [parentWindow isVisible] ? @"" : @"not ",
+            (unsigned long)[[[parentWindow contentView] subviews] count]]];
         }
       [parentWindow orderOut: nil];
       QuirkProbeDispatchEvents(0.2);
