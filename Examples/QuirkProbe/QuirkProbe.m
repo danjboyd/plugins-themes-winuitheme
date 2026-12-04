@@ -12855,6 +12855,51 @@ QuirkProbeLineRowsAt(NSBitmapImageRep *rep, NSInteger x, NSInteger top, NSIntege
         }
     }
 
+  /* As the window shows it after the run loop redraws what changed, not
+     a fresh drawing of the field: focus gained draws the accent, focus
+     lost takes it away (libs-gui redraws only the field editor; App
+     Starter's fields kept their underline as it was, workforce-winqa
+     2026-12-04). */
+  if (highContrast)
+    {
+      [self skip: @"textbox-focus-redraws" detail: @"high contrast's highlight may not be blue"];
+    }
+  else
+    {
+      NSInteger gained, lost;
+      NSBitmapImageRep *shown;
+
+      [window makeFirstResponder: field];
+      QuirkProbeDispatchEvents(0.15);
+      [field lockFocus];
+      shown = AUTORELEASE([[NSBitmapImageRep alloc] initWithFocusedViewRect: [field bounds]]);
+      [field unlockFocus];
+      QuirkProbePixel(shown, [shown pixelsWide] / 2, [shown pixelsHigh] - 1, &red, &green, &blue);
+      gained = (NSInteger)blue - (NSInteger)red;
+      [window makeFirstResponder: other];
+      QuirkProbeDispatchEvents(0.15);
+      [field lockFocus];
+      shown = AUTORELEASE([[NSBitmapImageRep alloc] initWithFocusedViewRect: [field bounds]]);
+      [field unlockFocus];
+      QuirkProbePixel(shown, [shown pixelsWide] / 2, [shown pixelsHigh] - 1, &red2, &green2, &blue2);
+      lost = (NSInteger)blue2 - (NSInteger)red2;
+      if (gained >= 40 && lost < 20)
+        {
+          [self pass: @"textbox-focus-redraws" detail: @"as shown, focus draws the accent underline and leaving takes it away"];
+        }
+      else
+        {
+          [self fail: @"textbox-focus-redraws" detail: [NSString stringWithFormat:
+            @"as shown, the bottom row focused is %lu,%lu,%lu%@ and after leaving %lu,%lu,%lu%@",
+            (unsigned long)red, (unsigned long)green, (unsigned long)blue,
+            gained >= 40 ? @"" : @" (no accent: the border wasn't redrawn)",
+            (unsigned long)red2, (unsigned long)green2, (unsigned long)blue2,
+            lost < 20 ? @"" : @" (still the accent)"]];
+        }
+      [window makeFirstResponder: window];
+      QuirkProbeDispatchEvents(0.15);
+    }
+
   /* Focused: the two bottom rows are the accent. */
   [window makeFirstResponder: field];
   [window display];
