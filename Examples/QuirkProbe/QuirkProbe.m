@@ -16299,9 +16299,26 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
 
   [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
   QuirkProbeDispatchEvents(0.2);
-  submenuWindow = QuirkProbeFreshMenuWindow(&holder, 3);
-  RETAIN(holder);
-  parentWindow = [(NSView *)[holder menuRepresentation] window];
+  /* A submenu (as the "..." menu's File is) with a submenu of its own:
+     shown outside a menu bar, a top-level menu's window doesn't stay
+     ordered in. */
+  {
+    NSMenu *top = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Top"]);
+    NSMenu *middle = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Middle"]);
+    NSMenu *leaf = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Leaf"]);
+
+    [top setSubmenu: middle forItem: [top addItemWithTitle: @"Middle" action: NULL keyEquivalent: @""]];
+    [middle setSubmenu: leaf forItem: [middle addItemWithTitle: @"Leaf" action: NULL keyEquivalent: @""]];
+    [middle addItemWithTitle: @"Plain" action: NULL keyEquivalent: @""];
+    [leaf addItemWithTitle: @"First" action: NULL keyEquivalent: @""];
+    [leaf sizeToFit];
+    [middle sizeToFit];
+    [top sizeToFit];
+    holder = top;
+    RETAIN(holder);
+    parentWindow = [(NSView *)[middle menuRepresentation] window];
+    submenuWindow = [(NSView *)[leaf menuRepresentation] window];
+  }
 
   /* Submenus made ahead. */
   if (parentWindow == nil || submenuWindow == nil || [submenuWindow windowNumber] != 0)
