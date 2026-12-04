@@ -769,18 +769,41 @@ static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
 @end
 
 @implementation WinUIThemeMenuWindowMaker
+/* The menu view in a menu's window: libs-gui adds it to the content view. */
++ (NSMenuView *) menuViewIn: (NSView *)view
+{
+  NSEnumerator *enumerator = nil;
+  NSView *subview = nil;
+
+  if ([view isKindOfClass: [NSMenuView class]])
+    {
+      return (NSMenuView *)view;
+    }
+  enumerator = [[view subviews] objectEnumerator];
+  while ((subview = [enumerator nextObject]) != nil)
+    {
+      NSMenuView *found = [self menuViewIn: subview];
+
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
 + (void) makeSubmenuWindowsOf: (NSWindow *)window
 {
-  NSView *view = [window contentView];
+  NSMenuView *view = [self menuViewIn: [window contentView]];
   NSMenu *menu = nil;
   NSEnumerator *enumerator = nil;
   NSMenuItem *item = nil;
 
-  if ([window isVisible] == NO || [view respondsToSelector: @selector(menu)] == NO)
+  if ([window isVisible] == NO || view == nil)
     {
       return;
     }
-  menu = [(NSMenuView *)view menu];
+  menu = [view menu];
   enumerator = [[menu itemArray] objectEnumerator];
   while ((item = [enumerator nextObject]) != nil)
     {
