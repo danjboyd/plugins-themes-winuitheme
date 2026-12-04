@@ -826,7 +826,18 @@ WinUIThemeMenuSessionKey(NSEvent *event)
   switch (key)
     {
       case 0x1b:
-        if (level >= 0)
+        /* The overflow menu a press on the "..." button opened: Escape
+           closes it and the session with it, as WinUI's CommandBar closes
+           its More flyout, the button back as it was (App Starter,
+           workforce-winqa 2026-12-04). A title's menu, or one opened from
+           the keyboard (Alt, F10), leaves its title selected for the
+           keys, as Windows' menu bar has it, until a second Escape. */
+        if (level == 0 && WinUIThemeSessionAccessKeys == NO
+            && innermost != nil && innermost == WinUIThemeSessionOverflow)
+          {
+            WinUIThemeEndMenuBarSession();
+          }
+        else if (level >= 0)
           {
             WinUIThemeCloseSessionMenus(level);
           }
