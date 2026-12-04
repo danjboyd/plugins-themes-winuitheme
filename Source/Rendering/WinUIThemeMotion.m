@@ -759,6 +759,47 @@ WinUIThemeWindowIsMenuPanel(NSWindow *window)
 static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
 static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
 
+/* The windows of a shown menu's submenus, made ahead (deferred, they'd be
+   made as each opens): moving from one to the next (File to Edit) then
+   shows a window that exists, not one Windows makes mid-swap, which on a
+   slow display left no menu at all for 2 frames (workforce-winqa
+   2026-12-04). */
+@interface WinUIThemeMenuWindowMaker : NSObject
++ (void) makeSubmenuWindowsOf: (NSWindow *)window;
+@end
+
+@implementation WinUIThemeMenuWindowMaker
++ (void) makeSubmenuWindowsOf: (NSWindow *)window
+{
+  NSView *view = [window contentView];
+  NSMenu *menu = nil;
+  NSEnumerator *enumerator = nil;
+  NSMenuItem *item = nil;
+
+  if ([window isVisible] == NO || [view respondsToSelector: @selector(menu)] == NO)
+    {
+      return;
+    }
+  menu = [(NSMenuView *)view menu];
+  enumerator = [[menu itemArray] objectEnumerator];
+  while ((item = [enumerator nextObject]) != nil)
+    {
+      NSWindow *submenuWindow = nil;
+
+      if ([item hasSubmenu] == NO)
+        {
+          continue;
+        }
+      submenuWindow = [(NSView *)[[item submenu] menuRepresentation] window];
+      if (submenuWindow != nil && [submenuWindow windowNumber] == 0
+          && [submenuWindow respondsToSelector: @selector(_initBackendWindow)])
+        {
+          [submenuWindow performSelector: @selector(_initBackendWindow)];
+        }
+    }
+}
+@end
+
 @implementation WinUITheme (Motion)
 
 typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
@@ -775,6 +816,8 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL popup = themed && WinUIThemeWindowFadesInWhenShown(window) && WinUIThemeWindowIsFlyout(window) == NO
     && WinUIThemeWindowIsComboListPanel(window) == NO;
   BOOL dialog = themed && WinUIThemeWindowIsDialog(window);
+  BOOL shown = NO;
+  BOOL hold = NO;
 
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
@@ -785,6 +828,8 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       BOOL swap = WinUIThemeWindowIsMenuPanel(window)
         && WinUIThemeMotionNow() - WinUIThemeLastMenuClosed < WinUIThemeMenuSwapWindow;
+
+      shown = (popup || dialog);
 
       /* A deferred window (each "..." menu is a new one) gets its handle
          only as libs-gui orders it in, and the alpha the fade starts at
@@ -802,12 +847,16 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
       WinUIThemeFlipContextMenu(window);
       if (swap)
         {
-          [window setAlphaValue: 1.0];
+          hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
         }
       else if (WinUIThemeWindowFadesInWhenShown(window))
         {
-          WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
-                               WinUIThemeWindowSlideOffset(window));
+          /* Animations off: no fade to hide the first frame. */
+          if (WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
+                                   WinUIThemeWindowSlideOffset(window)) == nil)
+            {
+              hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
+            }
         }
       else if (WinUIThemeWindowIsDialog(window))
         {
@@ -825,6 +874,11 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
     }
+  /* Held transparent until it has drawn on the screen. */
+  if (hold && [window windowNumber] != 0)
+    {
+      [window setAlphaValue: 0.0];
+    }
   if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, place, otherWin);
@@ -836,6 +890,28 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   else if (dialog)
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
+    }
+  /* What libs-gui drew before showing went to a hidden window, and
+     libs-back's WM_PAINT only marks it for the next pass of the run loop:
+     the window showed blank, in the menu's colour, for a frame
+     (workforce-winqa 2026-12-04). Drawn again now it's on the screen. */
+  if (shown && [window isVisible])
+    {
+      [window display];
+      [window flushWindow];
+    }
+  if (hold)
+    {
+      [window setAlphaValue: 1.0];
+    }
+  if (shown && popup && WinUIThemeWindowIsMenuPanel(window))
+    {
+      [WinUIThemeMenuWindowMaker performSelector: @selector(makeSubmenuWindowsOf:)
+                                      withObject: window
+                                      afterDelay: 0.0
+                                         inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
+                                                           NSEventTrackingRunLoopMode,
+                                                           NSModalPanelRunLoopMode, nil]];
     }
 }
 
