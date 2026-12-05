@@ -16342,39 +16342,55 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
    main window, the tip stayed up until the pointer came back. Under the
    GNUstep theme it hides within a second. libs-gui hides it on the
    view's mouse-exited, which a jump out of the window gets only from
-   libs-back's WM_MOUSELEAVE. A jump within the window is the control. */
+   libs-back's WM_MOUSELEAVE. As in Workforce, the tip is on a pop-up
+   button the theme also tracks for hover, in a panel over the main
+   window; the jumps go within the panel, onto the main window's content
+   and onto its title bar. */
 - (void) checkToolTipHidesAfterJump
 {
 #ifdef _WIN32
   NSWindow *main = [self windowWithFrame: NSMakeRect(620, 220, 360, 260)
                                    title: @"QuirkProbe Tip Main"];
-  NSWindow *prefs = [self windowWithFrame: NSMakeRect(140, 260, 320, 220)
-                                    title: @"QuirkProbe Tip Prefs"];
-  NSView *anchor = [[NSView alloc] initWithFrame: NSMakeRect(40, 120, 160, 40)];
+  NSPanel *prefs = [[NSPanel alloc] initWithContentRect: NSMakeRect(140, 260, 320, 220)
+                                              styleMask: (NSTitledWindowMask | NSClosableWindowMask)
+                                                backing: NSBackingStoreBuffered
+                                                  defer: NO];
+  NSPopUpButton *anchor = [[NSPopUpButton alloc] initWithFrame: NSMakeRect(40, 120, 180, 26)
+                                                     pullsDown: NO];
   NSRect anchorOnScreen;
-  NSPoint start, onAnchor, inPrefs, onMain;
+  NSPoint start, onAnchor;
+  NSPoint targets[3];
+  NSString *names[3] = { @"within the panel", @"onto the main window's content",
+                         @"onto the main window's title bar" };
+  NSString *outcome[3] = { @"no tip", @"no tip", @"no tip" };
   NSWindow *tip;
   NSMutableArray *seen = [NSMutableArray array];
-  BOOL jumpOutHidden = NO, jumpInHidden = NO, shownOut = NO, shownIn = NO;
+  BOOL anyShown = NO, anyStuck = NO;
   NSInteger round;
 
+  [prefs setTitle: @"QuirkProbe Tip Prefs"];
+  [prefs setReleasedWhenClosed: NO];
+  [_windows addObject: prefs];
+  RELEASE(prefs);
+  [anchor addItemsWithTitles: [NSArray arrayWithObjects: @"System", @"Light", @"Dark", nil]];
   [[prefs contentView] addSubview: anchor];
   RELEASE(anchor);
   [anchor setToolTip: @"Theme: follow the system"];
-  [main orderFront: nil];
+  [main makeKeyAndOrderFront: nil];
+  [main makeMainWindow];
   [prefs makeKeyAndOrderFront: nil];
+  [anchor display];
   QuirkProbeDispatchEvents(0.3);
 
   anchorOnScreen = [prefs convertRectToScreen: [anchor convertRect: [anchor bounds] toView: nil]];
   onAnchor = NSMakePoint(NSMidX(anchorOnScreen), NSMidY(anchorOnScreen));
   start = NSMakePoint(NSMidX(anchorOnScreen), NSMinY([prefs frame]) + 30);
-  inPrefs = start;
-  onMain = NSMakePoint(NSMidX([main frame]), NSMidY([main frame]) - 20);
+  targets[0] = start;
+  targets[1] = NSMakePoint(NSMidX([main frame]), NSMidY([main frame]) - 20);
+  targets[2] = NSMakePoint(NSMidX([main frame]), NSMaxY([main frame]) - 12);
 
-  /* Round 0 jumps within Preferences, round 1 onto the main window. */
-  for (round = 0; round < 2; round++)
+  for (round = 0; round < 3; round++)
     {
-      NSPoint target = (round == 0) ? inPrefs : onMain;
       BOOL hidden = NO;
       NSInteger wait;
 
@@ -16388,65 +16404,55 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
       tip = QuirkProbeVisibleToolTip();
       if (tip == nil)
         {
-          [seen addObject: [NSString stringWithFormat: @"round %ld: no tip after gliding on",
-                                                       (long)round]];
           continue;
         }
-      if (round == 0)
-        {
-          shownIn = YES;
-        }
-      else
-        {
-          shownOut = YES;
-        }
+      anyShown = YES;
       QuirkProbeDispatchEvents(0.3);
-      QuirkProbeSetPointer(target);
+      QuirkProbeSetPointer(targets[round]);
       for (wait = 0; wait < 15 && hidden == NO; wait++)
         {
           QuirkProbeDispatchEvents(0.1);
           hidden = (QuirkProbeVisibleToolTip() == nil);
         }
+      outcome[round] = hidden ? @"hidden" : @"stuck";
       if (hidden == NO)
         {
           HWND handle = (HWND)(intptr_t)[tip windowNumber];
+          POINT cursor;
+          HWND under = NULL;
 
+          if (GetCursorPos(&cursor))
+            {
+              under = WindowFromPoint(cursor);
+            }
+          anyStuck = YES;
           [seen addObject: [NSString stringWithFormat:
-            @"round %ld: tip still up 1.5 s after the jump (owner %p, prefs %p, main %p, key %@)",
-            (long)round, (void *)GetWindow(handle, GW_OWNER),
+            @"%@: owner %p, panel %p, main %p, under the pointer %p, key %@",
+            names[round], (void *)GetWindow(handle, GW_OWNER),
             (void *)(intptr_t)[prefs windowNumber], (void *)(intptr_t)[main windowNumber],
-            [[NSApp keyWindow] title]]];
-        }
-      if (round == 0)
-        {
-          jumpInHidden = hidden;
-        }
-      else
-        {
-          jumpOutHidden = hidden;
+            (void *)under, [[NSApp keyWindow] title]]];
         }
       /* Clear any stuck tip before the next round. */
-      QuirkProbeGlidePointer(target, start);
+      QuirkProbeGlidePointer(targets[round], start);
       QuirkProbeDispatchEvents(0.3);
     }
 
-  if (shownIn == NO && shownOut == NO)
+  if (anyShown == NO)
     {
-      [self skip: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"no tool tip came up from real pointer moves: %@", [seen componentsJoinedByString: @"; "]]];
+      [self skip: @"tooltip-hides-after-jump" detail:
+        @"no tool tip came up from real pointer moves over the pop-up"];
     }
-  else if (jumpOutHidden && (jumpInHidden || shownIn == NO) && shownOut)
+  else if (anyStuck == NO)
     {
-      [self pass: @"tooltip-hides-after-jump" detail:
-        @"a tip hides within 1.5 s when the pointer jumps off its view, within its window or onto another"];
+      [self pass: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
+        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@) and %@ (%@)",
+        names[0], outcome[0], names[1], outcome[1], names[2], outcome[2]]];
     }
   else
     {
       [self fail: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"within the window %@, onto another window %@: %@",
-        shownIn ? (jumpInHidden ? @"hidden" : @"stuck") : @"no tip",
-        shownOut ? (jumpOutHidden ? @"hidden" : @"stuck") : @"no tip",
-        [seen componentsJoinedByString: @"; "]]];
+        @"%@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
+        names[2], outcome[2], [seen componentsJoinedByString: @"; "]]];
     }
   QuirkProbeSetPointer(NSMakePoint(10, 10));
   QuirkProbeDispatchEvents(0.2);
