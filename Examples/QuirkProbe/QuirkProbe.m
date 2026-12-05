@@ -992,6 +992,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMotion;
 - (void) checkMenuOpensWithoutFlash;
 - (void) checkPopupOwnedByKeyWindow;
+- (void) checkToolTipHidesAfterJump;
 - (void) checkPopoverFlyout;
 - (void) checkPopupWindows;
 - (void) checkPopupShadow: (NSWindow *)menuWindow;
@@ -16303,6 +16304,160 @@ QuirkProbeLayeredAlpha(NSWindow *window)
 #endif
 }
 
+/* The visible tool tip window, or nil. */
+static NSWindow *
+QuirkProbeVisibleToolTip(void)
+{
+  Class tipClass = NSClassFromString(@"GSTTPanel");
+  NSEnumerator *enumerator = [[NSApp windows] objectEnumerator];
+  NSWindow *each;
+
+  while ((each = [enumerator nextObject]) != nil)
+    {
+      if (tipClass != Nil && [each isKindOfClass: tipClass] && [each isVisible])
+        {
+          return each;
+        }
+    }
+  return nil;
+}
+
+/* Glides the pointer to `to` in screen points, handling events on the way,
+   as a hand on the mouse does. */
+static void
+QuirkProbeGlidePointer(NSPoint from, NSPoint to)
+{
+  NSInteger step;
+
+  for (step = 1; step <= 8; step++)
+    {
+      QuirkProbeSetPointer(NSMakePoint(from.x + (to.x - from.x) * step / 8.0,
+                                       from.y + (to.y - from.y) * step / 8.0));
+      QuirkProbeDispatchEvents(0.04);
+    }
+}
+
+/* A tool tip hides when the pointer jumps straight off its view (Workforce
+   0.1.34, winqa): with one SetCursorPos from a Preferences pop-up onto the
+   main window, the tip stayed up until the pointer came back. Under the
+   GNUstep theme it hides within a second. libs-gui hides it on the
+   view's mouse-exited, which a jump out of the window gets only from
+   libs-back's WM_MOUSELEAVE. A jump within the window is the control. */
+- (void) checkToolTipHidesAfterJump
+{
+#ifdef _WIN32
+  NSWindow *main = [self windowWithFrame: NSMakeRect(620, 220, 360, 260)
+                                   title: @"QuirkProbe Tip Main"];
+  NSWindow *prefs = [self windowWithFrame: NSMakeRect(140, 260, 320, 220)
+                                    title: @"QuirkProbe Tip Prefs"];
+  NSView *anchor = [[NSView alloc] initWithFrame: NSMakeRect(40, 120, 160, 40)];
+  NSRect anchorOnScreen;
+  NSPoint start, onAnchor, inPrefs, onMain;
+  NSWindow *tip;
+  NSMutableArray *seen = [NSMutableArray array];
+  BOOL jumpOutHidden = NO, jumpInHidden = NO, shownOut = NO, shownIn = NO;
+  NSInteger round;
+
+  [[prefs contentView] addSubview: anchor];
+  RELEASE(anchor);
+  [anchor setToolTip: @"Theme: follow the system"];
+  [main orderFront: nil];
+  [prefs makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.3);
+
+  anchorOnScreen = [prefs convertRectToScreen: [anchor convertRect: [anchor bounds] toView: nil]];
+  onAnchor = NSMakePoint(NSMidX(anchorOnScreen), NSMidY(anchorOnScreen));
+  start = NSMakePoint(NSMidX(anchorOnScreen), NSMinY([prefs frame]) + 30);
+  inPrefs = start;
+  onMain = NSMakePoint(NSMidX([main frame]), NSMidY([main frame]) - 20);
+
+  /* Round 0 jumps within Preferences, round 1 onto the main window. */
+  for (round = 0; round < 2; round++)
+    {
+      NSPoint target = (round == 0) ? inPrefs : onMain;
+      BOOL hidden = NO;
+      NSInteger wait;
+
+      QuirkProbeSetPointer(start);
+      QuirkProbeDispatchEvents(0.3);
+      QuirkProbeGlidePointer(start, onAnchor);
+      for (wait = 0; wait < 15 && QuirkProbeVisibleToolTip() == nil; wait++)
+        {
+          QuirkProbeDispatchEvents(0.1);
+        }
+      tip = QuirkProbeVisibleToolTip();
+      if (tip == nil)
+        {
+          [seen addObject: [NSString stringWithFormat: @"round %ld: no tip after gliding on",
+                                                       (long)round]];
+          continue;
+        }
+      if (round == 0)
+        {
+          shownIn = YES;
+        }
+      else
+        {
+          shownOut = YES;
+        }
+      QuirkProbeDispatchEvents(0.3);
+      QuirkProbeSetPointer(target);
+      for (wait = 0; wait < 15 && hidden == NO; wait++)
+        {
+          QuirkProbeDispatchEvents(0.1);
+          hidden = (QuirkProbeVisibleToolTip() == nil);
+        }
+      if (hidden == NO)
+        {
+          HWND handle = (HWND)(intptr_t)[tip windowNumber];
+
+          [seen addObject: [NSString stringWithFormat:
+            @"round %ld: tip still up 1.5 s after the jump (owner %p, prefs %p, main %p, key %@)",
+            (long)round, (void *)GetWindow(handle, GW_OWNER),
+            (void *)(intptr_t)[prefs windowNumber], (void *)(intptr_t)[main windowNumber],
+            [[NSApp keyWindow] title]]];
+        }
+      if (round == 0)
+        {
+          jumpInHidden = hidden;
+        }
+      else
+        {
+          jumpOutHidden = hidden;
+        }
+      /* Clear any stuck tip before the next round. */
+      QuirkProbeGlidePointer(target, start);
+      QuirkProbeDispatchEvents(0.3);
+    }
+
+  if (shownIn == NO && shownOut == NO)
+    {
+      [self skip: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
+        @"no tool tip came up from real pointer moves: %@", [seen componentsJoinedByString: @"; "]]];
+    }
+  else if (jumpOutHidden && (jumpInHidden || shownIn == NO) && shownOut)
+    {
+      [self pass: @"tooltip-hides-after-jump" detail:
+        @"a tip hides within 1.5 s when the pointer jumps off its view, within its window or onto another"];
+    }
+  else
+    {
+      [self fail: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
+        @"within the window %@, onto another window %@: %@",
+        shownIn ? (jumpInHidden ? @"hidden" : @"stuck") : @"no tip",
+        shownOut ? (jumpOutHidden ? @"hidden" : @"stuck") : @"no tip",
+        [seen componentsJoinedByString: @"; "]]];
+    }
+  QuirkProbeSetPointer(NSMakePoint(10, 10));
+  QuirkProbeDispatchEvents(0.2);
+  [anchor setToolTip: nil];
+  [prefs orderOut: nil];
+  [main orderOut: nil];
+#else
+  [self skip: @"tooltip-hides-after-jump" detail: @"Windows only"];
+#endif
+}
+
 /* A menu opening shows nothing before its fade begins: the "..." menu, a
    new window each time, showed opaque for a frame before it had drawn,
    then faded in (Dan, 2026-12-04). libs-gui makes a deferred window's
@@ -17580,6 +17735,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMotion)];
   [self runCheck: @selector(checkMenuOpensWithoutFlash)];
   [self runCheck: @selector(checkPopupOwnedByKeyWindow)];
+  [self runCheck: @selector(checkToolTipHidesAfterJump)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
   [self runCheck: @selector(checkThemeRoundTrip)];
