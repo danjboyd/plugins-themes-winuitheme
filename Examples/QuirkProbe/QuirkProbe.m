@@ -60,6 +60,33 @@ QuirkProbeSetPointer(NSPoint point)
 #endif
 }
 
+/* The events waiting in the gui's queue (checkContextMenuEndsOnClose). */
+@interface GSDisplayServer (QuirkProbeQueue)
+- (BOOL) quirkProbeHasQueuedClose;
+- (NSUInteger) quirkProbeQueueCount;
+@end
+
+@implementation GSDisplayServer (QuirkProbeQueue)
+- (BOOL) quirkProbeHasQueuedClose
+{
+  NSEnumerator *e = [event_queue objectEnumerator];
+  NSEvent *event;
+
+  while ((event = [e nextObject]) != nil)
+    {
+      if ([event type] == NSAppKitDefined && [event subtype] == GSAppKitWindowClose)
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+- (NSUInteger) quirkProbeQueueCount
+{
+  return [event_queue count];
+}
+@end
+
 /* What a timer firing during menu tracking saw. */
 static NSString *QuirkProbeMenuSeen = nil;
 
@@ -4108,6 +4135,10 @@ static volatile unsigned long long QuirkProbeCloseSentAt = 0;
 static unsigned long long QuirkProbeMenuClosedAt = 0;
 static BOOL QuirkProbeMenuOpenedForClose = NO;
 static BOOL QuirkProbeCloseSeen = NO;
+static unsigned long long QuirkProbeCloseQueuedAt = 0;
+static NSUInteger QuirkProbeWatchTicks = 0;
+static NSUInteger QuirkProbeQueueMost = 0;
+
 
 #ifdef _WIN32
 static DWORD WINAPI
@@ -4143,9 +4174,18 @@ QuirkProbeContextMenuShowing(void)
 #ifdef _WIN32
   BOOL showing = QuirkProbeContextMenuShowing();
 
+  QuirkProbeWatchTicks++;
   if (QuirkProbeCloseSentAt == 0)
     {
       return;
+    }
+  if ([GSCurrentServer() quirkProbeQueueCount] > QuirkProbeQueueMost)
+    {
+      QuirkProbeQueueMost = [GSCurrentServer() quirkProbeQueueCount];
+    }
+  if (QuirkProbeCloseQueuedAt == 0 && [GSCurrentServer() quirkProbeHasQueuedClose])
+    {
+      QuirkProbeCloseQueuedAt = GetTickCount64();
     }
   if (QuirkProbeCloseSeen == NO)
     {
@@ -4210,6 +4250,9 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeMenuClosedAt = 0;
   QuirkProbeMenuOpenedForClose = NO;
   QuirkProbeCloseSeen = NO;
+  QuirkProbeCloseQueuedAt = 0;
+  QuirkProbeWatchTicks = 0;
+  QuirkProbeQueueMost = 0;
   watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
                                   userInfo: nil repeats: YES];
   rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
@@ -4254,9 +4297,13 @@ QuirkProbeContextMenuShowing(void)
   else
     {
       [self fail: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
-        @"WM_CLOSE while the menu tracked: menu %@, window %@",
+        @"WM_CLOSE while the menu tracked: menu %@, window %@ (the close %@; %lu watch ticks, queue up to %lu)",
         (waited < 0) ? @"never closed" : [NSString stringWithFormat: @"closed %.2f s later", waited],
-        windowClosed ? @"closed" : @"still open"]];
+        windowClosed ? @"closed" : @"still open",
+        QuirkProbeCloseQueuedAt ? [NSString stringWithFormat: @"queued %.2f s after posting",
+                                    (QuirkProbeCloseQueuedAt - QuirkProbeCloseSentAt) / 1000.0]
+                                : @"never seen queued while tracking",
+        (unsigned long)QuirkProbeWatchTicks, (unsigned long)QuirkProbeQueueMost]];
     }
 #else
   [self skip: @"context-menu-ends-on-close" detail: @"Windows only"];
