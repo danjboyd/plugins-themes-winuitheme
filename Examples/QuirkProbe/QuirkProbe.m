@@ -4138,6 +4138,7 @@ static BOOL QuirkProbeCloseSeen = NO;
 static unsigned long long QuirkProbeCloseQueuedAt = 0;
 static NSUInteger QuirkProbeWatchTicks = 0;
 static NSUInteger QuirkProbeQueueMost = 0;
+static unsigned long long QuirkProbeClosePendingAt = 0;
 
 
 #ifdef _WIN32
@@ -4182,6 +4183,15 @@ QuirkProbeContextMenuShowing(void)
   if ([GSCurrentServer() quirkProbeQueueCount] > QuirkProbeQueueMost)
     {
       QuirkProbeQueueMost = [GSCurrentServer() quirkProbeQueueCount];
+    }
+  if (QuirkProbeClosePendingAt == 0)
+    {
+      MSG pending;
+
+      if (PeekMessageW(&pending, NULL, WM_CLOSE, WM_CLOSE, PM_NOREMOVE))
+        {
+          QuirkProbeClosePendingAt = GetTickCount64();
+        }
     }
   if (QuirkProbeCloseQueuedAt == 0 && [GSCurrentServer() quirkProbeHasQueuedClose])
     {
@@ -4253,6 +4263,7 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseQueuedAt = 0;
   QuirkProbeWatchTicks = 0;
   QuirkProbeQueueMost = 0;
+  QuirkProbeClosePendingAt = 0;
   watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
                                   userInfo: nil repeats: YES];
   rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
@@ -4297,12 +4308,13 @@ QuirkProbeContextMenuShowing(void)
   else
     {
       [self fail: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
-        @"WM_CLOSE while the menu tracked: menu %@, window %@ (the close %@; %lu watch ticks, queue up to %lu)",
+        @"WM_CLOSE while the menu tracked: menu %@, window %@ (the close %@, %@ in Windows' queue; %lu watch ticks, queue up to %lu)",
         (waited < 0) ? @"never closed" : [NSString stringWithFormat: @"closed %.2f s later", waited],
         windowClosed ? @"closed" : @"still open",
         QuirkProbeCloseQueuedAt ? [NSString stringWithFormat: @"queued %.2f s after posting",
                                     (QuirkProbeCloseQueuedAt - QuirkProbeCloseSentAt) / 1000.0]
                                 : @"never seen queued while tracking",
+        QuirkProbeClosePendingAt ? @"seen waiting" : @"never seen waiting",
         (unsigned long)QuirkProbeWatchTicks, (unsigned long)QuirkProbeQueueMost]];
     }
 #else
