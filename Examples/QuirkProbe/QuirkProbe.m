@@ -991,6 +991,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkWindowsTitles;
 - (void) checkMotion;
 - (void) checkMenuOpensWithoutFlash;
+- (void) checkMenuShowsDrawn;
 - (void) checkPopupOwnedByKeyWindow;
 - (void) checkPopoverFlyout;
 - (void) checkPopupWindows;
@@ -16186,6 +16187,9 @@ QuirkProbeFreshMenuWindow(NSMenu **holder, NSInteger n)
   [parent setSubmenu: menu forItem: [parent addItemWithTitle: @"Flash" action: NULL keyEquivalent: @""]];
   [menu addItemWithTitle: @"First" action: NULL keyEquivalent: @""];
   [menu addItemWithTitle: @"Second" action: NULL keyEquivalent: @""];
+  /* Sized as libs-gui sizes a menu it shows; its view is empty before. */
+  [menu sizeToFit];
+  [parent sizeToFit];
   *holder = parent;
   return [[menu menuRepresentation] window];
 }
@@ -16212,7 +16216,187 @@ QuirkProbeLayeredAlpha(NSWindow *window)
     }
   return alpha;
 }
+
+/* The pixels on the screen, now, inside a window that differ from its
+   background (read near its right edge, halfway down): its ink. The
+   window is put on top without activating it; nothing in this thread
+   runs meanwhile, so a WM_PAINT pending isn't handled first. -1 when it
+   can't be read. */
+static NSInteger
+QuirkProbeWindowInkOnScreen(NSWindow *window)
+{
+  HWND hwnd = (HWND)[window windowHandle];
+  RECT rect;
+  HDC screen, memory;
+  HBITMAP bitmap;
+  BITMAPINFO info;
+  unsigned char *bits = NULL;
+  int width, height, x, y, background;
+  NSInteger ink = 0;
+
+  if (hwnd == NULL || GetWindowRect(hwnd, &rect) == FALSE)
+    {
+      return -1;
+    }
+  width = rect.right - rect.left;
+  height = rect.bottom - rect.top;
+  if (width < 16 || height < 16)
+    {
+      return -1;
+    }
+  SetWindowPos(hwnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  Sleep(120);
+  memset(&info, 0, sizeof(info));
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  screen = GetDC(NULL);
+  memory = CreateCompatibleDC(screen);
+  bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
+  SelectObject(memory, bitmap);
+  BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, SRCCOPY | CAPTUREBLT);
+  {
+    unsigned char *pixel = bits + 4 * ((height / 2) * width + (width - 6));
+
+    background = pixel[0] + pixel[1] + pixel[2];
+  }
+  for (y = 4; y < height - 4; y++)
+    {
+      for (x = 4; x < width - 4; x++)
+        {
+          unsigned char *pixel = bits + 4 * (y * width + x);
+
+          if (abs(pixel[0] + pixel[1] + pixel[2] - background) > 150)
+            {
+              ink++;
+            }
+        }
+    }
+  DeleteObject(bitmap);
+  DeleteDC(memory);
+  ReleaseDC(NULL, screen);
+  SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+  return ink;
+}
 #endif
+
+/* With animations off, as Windows' "Animation effects" off has them
+   (workforce-winqa's iep-winqa): a menu is on the screen drawn, its items
+   there, the moment it's shown; it showed one frame of a blank panel in
+   the menu's colour before (libs-gui drew it while hidden, and libs-back
+   repaints only on the next pass of the run loop). And a shown menu's
+   submenus have their windows made ahead, so moving to one doesn't wait
+   while Windows makes it: a swap left no menu for 2 frames. */
+- (void) checkMenuShowsDrawn
+{
+#ifdef _WIN32
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSMenu *holder = nil;
+  NSWindow *submenuWindow = nil;
+  NSWindow *parentWindow = nil;
+  NSInteger ink;
+
+  [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
+  QuirkProbeDispatchEvents(0.2);
+  /* A submenu (as the "..." menu's File is) with a submenu of its own:
+     shown outside a menu bar, a top-level menu's window doesn't stay
+     ordered in. */
+  {
+    NSMenu *top = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Top"]);
+    NSMenu *middle = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Middle"]);
+    NSMenu *leaf = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Ahead Leaf"]);
+
+    [top setSubmenu: middle forItem: [top addItemWithTitle: @"Middle" action: NULL keyEquivalent: @""]];
+    [middle setSubmenu: leaf forItem: [middle addItemWithTitle: @"Leaf" action: NULL keyEquivalent: @""]];
+    [middle addItemWithTitle: @"Plain" action: NULL keyEquivalent: @""];
+    [leaf addItemWithTitle: @"First" action: NULL keyEquivalent: @""];
+    [leaf sizeToFit];
+    [middle sizeToFit];
+    [top sizeToFit];
+    holder = top;
+    RETAIN(holder);
+    parentWindow = [(NSView *)[middle menuRepresentation] window];
+    submenuWindow = [(NSView *)[leaf menuRepresentation] window];
+  }
+
+  /* Submenus made ahead. */
+  if (parentWindow == nil || submenuWindow == nil || [submenuWindow windowNumber] != 0)
+    {
+      [self skip: @"menu-submenu-windows-ahead" detail: parentWindow == nil || submenuWindow == nil
+        ? @"no menu window" : @"the submenu's window was made already"];
+    }
+  else
+    {
+      [parentWindow setFrameTopLeftPoint: NSMakePoint(620, 420)];
+      [parentWindow orderFrontRegardless];
+      if ([submenuWindow windowNumber] != 0)
+        {
+          [self pass: @"menu-submenu-windows-ahead" detail: @"a shown menu's submenu has its window before it opens"];
+        }
+      else
+        {
+          Class maker = NSClassFromString(@"WinUIThemeMenuWindowMaker");
+          NSString *direct = @"the theme has no maker";
+
+          if (maker != Nil && [maker respondsToSelector: @selector(makeSubmenuWindowsOf:)])
+            {
+              [maker performSelector: @selector(makeSubmenuWindowsOf:) withObject: parentWindow];
+              direct = [submenuWindow windowNumber] != 0 ? @"made when asked directly: not scheduled"
+                                                         : @"not made even when asked directly";
+            }
+          [self fail: @"menu-submenu-windows-ahead" detail: [NSString stringWithFormat:
+            @"a shown menu's submenu has no window until it opens: Windows makes it mid-swap (%@; menu window %@visible, %lu subviews in its content)",
+            direct, [parentWindow isVisible] ? @"" : @"not ",
+            (unsigned long)[[[parentWindow contentView] subviews] count]]];
+        }
+      [parentWindow orderOut: nil];
+      QuirkProbeDispatchEvents(0.2);
+    }
+
+  /* Drawn the moment it's shown: a fresh menu, the run loop not run. */
+  {
+    NSMenu *freshHolder = nil;
+    NSWindow *fresh = QuirkProbeFreshMenuWindow(&freshHolder, 4);
+
+    RETAIN(freshHolder);
+    NSInteger alpha, settled;
+
+    [fresh setFrameTopLeftPoint: NSMakePoint(820, 420)];
+    [fresh orderFrontRegardless];
+    alpha = QuirkProbeLayeredAlpha(fresh);
+    ink = QuirkProbeWindowInkOnScreen(fresh);
+    /* The control: after the run loop has painted it. */
+    QuirkProbeDispatchEvents(0.3);
+    settled = QuirkProbeWindowInkOnScreen(fresh);
+    if (ink < 0 || settled < 20)
+      {
+        [self skip: @"menu-shows-drawn" detail: [NSString stringWithFormat:
+          @"the menu can't be read on the screen (%ld px of ink once painted)", (long)settled]];
+      }
+    else if (ink >= settled / 2)
+      {
+        [self pass: @"menu-shows-drawn" detail: [NSString stringWithFormat:
+          @"animations off, a menu is on the screen with its items as it's shown (%ld px of ink; %ld once painted)",
+          (long)ink, (long)settled]];
+      }
+    else
+      {
+        [self fail: @"menu-shows-drawn" detail: [NSString stringWithFormat:
+          @"animations off, a menu shows blank until the run loop repaints it (%ld px of ink as shown, alpha %ld; %ld once painted)",
+          (long)ink, (long)alpha, (long)settled]];
+      }
+    [fresh orderOut: nil];
+    RELEASE(freshHolder);
+  }
+  RELEASE(holder);
+  QuirkProbeDispatchEvents(0.2);
+#else
+  [self skip: @"menu-submenu-windows-ahead" detail: @"Windows only"];
+  [self skip: @"menu-shows-drawn" detail: @"Windows only"];
+#endif
+}
 
 /* A menu or tool tip shown over a key panel (Workforce's Preferences) is
    owned by that panel, not the main window: Windows raises an owned
@@ -17579,6 +17763,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkWindowsTitles)];
   [self runCheck: @selector(checkMotion)];
   [self runCheck: @selector(checkMenuOpensWithoutFlash)];
+  [self runCheck: @selector(checkMenuShowsDrawn)];
   [self runCheck: @selector(checkPopupOwnedByKeyWindow)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
