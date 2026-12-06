@@ -167,6 +167,21 @@ WinUIThemeAppIsForeground(void)
                                        inMode: NSEventTrackingRunLoopMode
                                       dequeue: NO];
 
+#ifdef _WIN32
+  /* A close still in Windows' own queue: the run loop doesn't always take
+     posted messages while a menu tracks. Dispatched, it becomes the
+     window-close event looked for next. */
+  {
+    MSG message;
+
+    if (WinUIThemeMenuDismissed == NO
+        && PeekMessageW(&message, NULL, WM_CLOSE, WM_CLOSE, PM_REMOVE))
+      {
+        TranslateMessage(&message);
+        DispatchMessageW(&message);
+      }
+  }
+#endif
   if (WinUIThemeMenuDismissed == NO
       && ([GSCurrentServer() winUIThemeHasQueuedWindowClose]
           || (WinUIThemeTrackingInForeground && WinUIThemeAppIsForeground() == NO)))
