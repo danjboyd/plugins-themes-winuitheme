@@ -4100,11 +4100,25 @@ static BOOL QuirkProbeContextItemChosen = NO;
 }
 
 /* While checkContextMenuEndsOnClose's menu tracks: WM_CLOSE to the window
-   at 0.6 s, then whether a menu is still open every 50 ms; a click away at
-   4 s ends tracking if nothing else did. */
-static NSTimeInterval QuirkProbeCloseSentAt = 0;
-static NSTimeInterval QuirkProbeMenuClosedAt = 0;
+   at 0.6 s from another thread, as the taskbar's comes from another
+   process, then whether a menu is still open every 50 ms; a click away at
+   4 s ends tracking if nothing else did. Times are GetTickCount64's, in
+   milliseconds. */
+static volatile unsigned long long QuirkProbeCloseSentAt = 0;
+static unsigned long long QuirkProbeMenuClosedAt = 0;
 static BOOL QuirkProbeMenuOpenedForClose = NO;
+static BOOL QuirkProbeCloseSeen = NO;
+
+#ifdef _WIN32
+static DWORD WINAPI
+QuirkProbeSendCloseLater(LPVOID handle)
+{
+  Sleep(600);
+  QuirkProbeCloseSentAt = GetTickCount64();
+  PostMessageW((HWND)handle, WM_CLOSE, 0, 0);
+  return 0;
+}
+#endif
 
 static BOOL
 QuirkProbeContextMenuShowing(void)
@@ -4124,23 +4138,25 @@ QuirkProbeContextMenuShowing(void)
   return NO;
 }
 
-- (void) sendCloseWhileTracking: (NSTimer *)timer
-{
-#ifdef _WIN32
-  NSWindow *window = [timer userInfo];
-
-  QuirkProbeMenuOpenedForClose = QuirkProbeContextMenuShowing();
-  QuirkProbeCloseSentAt = [NSDate timeIntervalSinceReferenceDate];
-  PostMessageW((HWND)(intptr_t)[window windowNumber], WM_CLOSE, 0, 0);
-#endif
-}
-
 - (void) watchMenuAfterClose: (NSTimer *)timer
 {
-  if (QuirkProbeCloseSentAt > 0 && QuirkProbeMenuClosedAt == 0 && QuirkProbeContextMenuShowing() == NO)
+#ifdef _WIN32
+  BOOL showing = QuirkProbeContextMenuShowing();
+
+  if (QuirkProbeCloseSentAt == 0)
     {
-      QuirkProbeMenuClosedAt = [NSDate timeIntervalSinceReferenceDate];
+      return;
     }
+  if (QuirkProbeCloseSeen == NO)
+    {
+      QuirkProbeCloseSeen = YES;
+      QuirkProbeMenuOpenedForClose = showing;
+    }
+  if (QuirkProbeMenuClosedAt == 0 && showing == NO)
+    {
+      QuirkProbeMenuClosedAt = GetTickCount64();
+    }
+#endif
 }
 
 - (void) clickAwayToEndTracking: (NSTimer *)timer
@@ -4171,7 +4187,8 @@ QuirkProbeContextMenuShowing(void)
   NSWindow *window = nil;
   NSTextView *view = nil;
   NSMenu *menu = nil;
-  NSTimer *closer, *watcher, *rescue;
+  NSTimer *watcher, *rescue;
+  HANDLE sender;
   NSTimeInterval waited;
   BOOL windowClosed;
   NSEvent *press;
@@ -4192,31 +4209,34 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseSentAt = 0;
   QuirkProbeMenuClosedAt = 0;
   QuirkProbeMenuOpenedForClose = NO;
-  closer = [NSTimer timerWithTimeInterval: 0.6 target: self selector: @selector(sendCloseWhileTracking:)
-                                 userInfo: window repeats: NO];
+  QuirkProbeCloseSeen = NO;
   watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
                                   userInfo: nil repeats: YES];
   rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
                                  userInfo: window repeats: NO];
-  [[NSRunLoop currentRunLoop] addTimer: closer forMode: NSEventTrackingRunLoopMode];
   [[NSRunLoop currentRunLoop] addTimer: watcher forMode: NSEventTrackingRunLoopMode];
   [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
   press = [NSEvent mouseEventWithType: NSRightMouseDown location: NSMakePoint(80, 80) modifierFlags: 0
                             timestamp: [[NSProcessInfo processInfo] systemUptime]
                          windowNumber: [window windowNumber] context: nil
                           eventNumber: 0 clickCount: 1 pressure: 1];
+  sender = CreateThread(NULL, 0, QuirkProbeSendCloseLater, (LPVOID)(intptr_t)[window windowNumber], 0, NULL);
   [NSMenu popUpContextMenu: menu withEvent: press forView: view];
   /* The close, queued behind the menu, goes on now. */
   QuirkProbeDispatchEvents(0.5);
-  [closer invalidate];
+  if (sender != NULL)
+    {
+      WaitForSingleObject(sender, 2000);
+      CloseHandle(sender);
+    }
   [watcher invalidate];
   [rescue invalidate];
   if (QuirkProbeMenuClosedAt == 0 && QuirkProbeCloseSentAt > 0 && QuirkProbeContextMenuShowing() == NO)
     {
       /* Closed after tracking ended, with no watcher left to see it. */
-      QuirkProbeMenuClosedAt = [NSDate timeIntervalSinceReferenceDate];
+      QuirkProbeMenuClosedAt = GetTickCount64();
     }
-  waited = (QuirkProbeMenuClosedAt > 0) ? QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt : -1;
+  waited = (QuirkProbeMenuClosedAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
   windowClosed = ([window isVisible] == NO);
   [view setMenu: nil];
   [window orderOut: nil];
