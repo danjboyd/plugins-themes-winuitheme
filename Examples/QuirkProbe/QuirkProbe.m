@@ -4162,8 +4162,8 @@ QuirkProbeContextMenuShowing(void)
    taskbar's Close, a session ending) closes the menu, then itself, as
    with a native menu (Workforce stress run: menu tracking takes only
    mouse events, so the close waited behind the menu and the app looked
-   hung). A real right-click opens the menu: with -ProbeMovesPointer YES
-   only. */
+   hung). The menu opens as a right-click's would, and tracks until
+   something ends it. */
 - (void) checkContextMenuEndsOnClose
 {
 #ifdef _WIN32
@@ -4174,12 +4174,9 @@ QuirkProbeContextMenuShowing(void)
   NSTimer *closer, *watcher, *rescue;
   NSTimeInterval waited;
   BOOL windowClosed;
+  NSEvent *press;
 
-  if ([defaults boolForKey: @"ProbeMovesPointer"] == NO)
-    {
-      [self skip: @"context-menu-ends-on-close" detail: @"real clicks: needs -ProbeMovesPointer YES"];
-      return;
-    }
+  (void)defaults;
   window = [self windowWithFrame: NSMakeRect(420, 300, 340, 220) title: @"QuirkProbe Close While Tracking"];
   view = AUTORELEASE([[NSTextView alloc] initWithFrame: [[window contentView] bounds]]);
   [[window contentView] addSubview: view];
@@ -4204,12 +4201,13 @@ QuirkProbeContextMenuShowing(void)
   [[NSRunLoop currentRunLoop] addTimer: closer forMode: NSEventTrackingRunLoopMode];
   [[NSRunLoop currentRunLoop] addTimer: watcher forMode: NSEventTrackingRunLoopMode];
   [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
-  QuirkProbeSetPointer([window convertBaseToScreen: NSMakePoint(80, 80)]);
-  QuirkProbeDispatchEvents(0.1);
-  mouse_event(MOUSEEVENTF_RIGHTDOWN, 0, 0, 0, 0);
-  Sleep(30);
-  mouse_event(MOUSEEVENTF_RIGHTUP, 0, 0, 0, 0);
-  QuirkProbeDispatchEvents(5.0);
+  press = [NSEvent mouseEventWithType: NSRightMouseDown location: NSMakePoint(80, 80) modifierFlags: 0
+                            timestamp: [[NSProcessInfo processInfo] systemUptime]
+                         windowNumber: [window windowNumber] context: nil
+                          eventNumber: 0 clickCount: 1 pressure: 1];
+  [NSMenu popUpContextMenu: menu withEvent: press forView: view];
+  /* The close, queued behind the menu, goes on now. */
+  QuirkProbeDispatchEvents(0.5);
   [closer invalidate];
   [watcher invalidate];
   [rescue invalidate];
