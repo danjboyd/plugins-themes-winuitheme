@@ -159,8 +159,13 @@ WinUIThemeAppIsForeground(void)
 
 + (void) closeMenuOnEscape: (NSTimer *)timer
 {
-  NSEvent *key = nil;
   NSMenu *menu = [timer userInfo];
+  /* Looking for a key also takes the window system's waiting messages
+     into the queue, a close among them. */
+  NSEvent *key = [NSApp nextEventMatchingMask: NSKeyDownMask
+                                    untilDate: [NSDate distantPast]
+                                       inMode: NSEventTrackingRunLoopMode
+                                      dequeue: NO];
 
   if (WinUIThemeMenuDismissed == NO
       && ([GSCurrentServer() winUIThemeHasQueuedWindowClose]
@@ -171,10 +176,6 @@ WinUIThemeAppIsForeground(void)
       [timer invalidate];
       return;
     }
-  key = [NSApp nextEventMatchingMask: NSKeyDownMask
-                           untilDate: [NSDate distantPast]
-                              inMode: NSEventTrackingRunLoopMode
-                             dequeue: NO];
   if (key == nil
       || [[key charactersIgnoringModifiers] isEqualToString:
            [NSString stringWithFormat: @"%C", (unichar)0x1b]] == NO)
