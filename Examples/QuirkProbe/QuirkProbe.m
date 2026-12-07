@@ -60,6 +60,7 @@ QuirkProbeSetPointer(NSPoint point)
 #endif
 }
 
+
 /* What a timer firing during menu tracking saw. */
 static NSString *QuirkProbeMenuSeen = nil;
 
@@ -908,6 +909,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkDefaultButtons;
 - (void) checkPopUpClick;
 - (void) checkContextMenuClick;
+- (void) checkContextMenuEndsOnClose;
+- (void) checkContextMenuEscape;
 - (void) checkHoverUnderPointer;
 - (void) checkWindowsMenuConventions;
 - (void) checkAccentColor;
@@ -4097,6 +4100,247 @@ static BOOL QuirkProbeContextItemChosen = NO;
         [NSString stringWithFormat: @"0.6s after each of 5 real right-clicks: %@; %@",
                   [seen componentsJoinedByString: @", "], chosen ? @"an item was picked" : @"nothing picked"]];
     }
+}
+
+/* While checkContextMenuEndsOnClose's menu tracks: WM_CLOSE to the window
+   at 0.6 s from another thread, as the taskbar's comes from another
+   process, then whether a menu is still open every 50 ms; a click away at
+   4 s ends tracking if nothing else did. Times are GetTickCount64's, in
+   milliseconds. */
+static volatile unsigned long long QuirkProbeCloseSentAt = 0;
+static unsigned long long QuirkProbeMenuClosedAt = 0;
+static BOOL QuirkProbeMenuOpenedForClose = NO;
+
+#ifdef _WIN32
+static DWORD WINAPI
+QuirkProbeSendCloseLater(LPVOID handle)
+{
+  Sleep(600);
+  QuirkProbeCloseSentAt = GetTickCount64();
+  PostMessageW((HWND)handle, WM_CLOSE, 0, 0);
+  return 0;
+}
+#endif
+
+static BOOL
+QuirkProbeContextMenuShowing(void)
+{
+  NSEnumerator *e = [[NSApp windows] objectEnumerator];
+  NSWindow *each;
+
+  while ((each = [e nextObject]) != nil)
+    {
+      if ([each isVisible] && [each respondsToSelector: @selector(_menu)]
+          && [[each performSelector: @selector(_menu)] supermenu] == nil
+          && [each performSelector: @selector(_menu)] != [NSApp mainMenu])
+        {
+          return YES;
+        }
+    }
+  return NO;
+}
+
+- (void) watchMenuAfterClose: (NSTimer *)timer
+{
+#ifdef _WIN32
+  BOOL showing = QuirkProbeContextMenuShowing();
+
+  /* Open before the close is sent: the theme may close it before the
+     next look. */
+  if (QuirkProbeCloseSentAt == 0)
+    {
+      if (showing)
+        {
+          QuirkProbeMenuOpenedForClose = YES;
+        }
+      return;
+    }
+  if (QuirkProbeMenuClosedAt == 0 && showing == NO)
+    {
+      QuirkProbeMenuClosedAt = GetTickCount64();
+    }
+#endif
+}
+
+- (void) clickAwayToEndTracking: (NSTimer *)timer
+{
+  NSWindow *window = [timer userInfo];
+  NSPoint away = NSMakePoint(NSWidth([window frame]) - 20, 20);
+
+  [NSApp postEvent: [NSEvent mouseEventWithType: NSLeftMouseDown location: away modifierFlags: 0
+                                      timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                    eventNumber: 0 clickCount: 1 pressure: 1]
+           atStart: NO];
+  [NSApp postEvent: [NSEvent mouseEventWithType: NSLeftMouseUp location: away modifierFlags: 0
+                                      timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                    eventNumber: 0 clickCount: 1 pressure: 0]
+           atStart: NO];
+}
+
+- (void) pressEscapeWhileTracking: (NSTimer *)timer
+{
+  NSWindow *window = [timer userInfo];
+  NSString *escape = [NSString stringWithFormat: @"%C", (unichar)0x1b];
+
+  QuirkProbeMenuOpenedForClose = QuirkProbeContextMenuShowing();
+  QuirkProbeCloseSentAt = GetTickCount64();
+  [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: escape charactersIgnoringModifiers: escape
+                                    isARepeat: NO keyCode: 0x1b]
+           atStart: NO];
+}
+
+/* Escape closes a context menu, as on Windows (the theme's tracking timer
+   looks for it; checkContextMenuEndsOnClose's close is found the same
+   way). */
+- (void) checkContextMenuEscape
+{
+#ifdef _WIN32
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 340, 220) title: @"QuirkProbe Escape While Tracking"];
+  NSTextView *view = AUTORELEASE([[NSTextView alloc] initWithFrame: [[window contentView] bounds]]);
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Context"]);
+  NSTimer *escape, *watcher, *rescue;
+  NSEvent *press;
+  double waited;
+
+  [[window contentView] addSubview: view];
+  [[menu addItemWithTitle: @"Cut" action: @selector(contextItemChosen:) keyEquivalent: @""] setTarget: self];
+  [view setMenu: menu];
+  [window makeFirstResponder: view];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.3);
+  QuirkProbeCloseSentAt = 0;
+  QuirkProbeMenuClosedAt = 0;
+  QuirkProbeMenuOpenedForClose = NO;
+  escape = [NSTimer timerWithTimeInterval: 0.6 target: self selector: @selector(pressEscapeWhileTracking:)
+                                 userInfo: window repeats: NO];
+  watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
+                                  userInfo: nil repeats: YES];
+  rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
+                                 userInfo: window repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: escape forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: watcher forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
+  press = [NSEvent mouseEventWithType: NSRightMouseDown location: NSMakePoint(80, 80) modifierFlags: 0
+                            timestamp: [[NSProcessInfo processInfo] systemUptime]
+                         windowNumber: [window windowNumber] context: nil
+                          eventNumber: 0 clickCount: 1 pressure: 1];
+  [NSMenu popUpContextMenu: menu withEvent: press forView: view];
+  [escape invalidate];
+  [watcher invalidate];
+  [rescue invalidate];
+  if (QuirkProbeMenuClosedAt == 0 && QuirkProbeCloseSentAt > 0)
+    {
+      QuirkProbeMenuClosedAt = GetTickCount64();
+    }
+  waited = (QuirkProbeCloseSentAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
+  [view setMenu: nil];
+  [window orderOut: nil];
+  if (QuirkProbeCloseSentAt == 0 || QuirkProbeMenuOpenedForClose == NO)
+    {
+      [self fail: @"context-menu-escape" detail: @"no context menu opened"];
+    }
+  else if (waited < 1.0)
+    {
+      [self pass: @"context-menu-escape" detail: [NSString stringWithFormat:
+        @"Escape closed the context menu %.2f s later", waited]];
+    }
+  else
+    {
+      [self fail: @"context-menu-escape" detail: [NSString stringWithFormat:
+        @"the context menu stayed %.2f s after Escape", waited]];
+    }
+#else
+  [self skip: @"context-menu-escape" detail: @"Windows only"];
+#endif
+}
+
+/* A window asked to close while its context menu tracks (WM_CLOSE: the
+   taskbar's Close, a session ending) closes the menu, as a native menu
+   does (Workforce stress run: libs-gui's tracking hands the close to its
+   window and tracks on, so the app looked hung). The menu opens as a
+   right-click's would, and tracks until something ends it. */
+- (void) checkContextMenuEndsOnClose
+{
+#ifdef _WIN32
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSWindow *window = nil;
+  NSTextView *view = nil;
+  NSMenu *menu = nil;
+  NSTimer *watcher, *rescue;
+  HANDLE sender;
+  NSTimeInterval waited;
+  BOOL windowClosed;
+  NSEvent *press;
+
+  (void)defaults;
+  window = [self windowWithFrame: NSMakeRect(420, 300, 340, 220) title: @"QuirkProbe Close While Tracking"];
+  view = AUTORELEASE([[NSTextView alloc] initWithFrame: [[window contentView] bounds]]);
+  [[window contentView] addSubview: view];
+  menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Context"]);
+  [[menu addItemWithTitle: @"Cut" action: @selector(contextItemChosen:) keyEquivalent: @""] setTarget: self];
+  [[menu addItemWithTitle: @"Copy" action: @selector(contextItemChosen:) keyEquivalent: @""] setTarget: self];
+  [view setMenu: menu];
+  [window makeFirstResponder: view];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.3);
+
+  QuirkProbeCloseSentAt = 0;
+  QuirkProbeMenuClosedAt = 0;
+  QuirkProbeMenuOpenedForClose = NO;
+  watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
+                                  userInfo: nil repeats: YES];
+  rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
+                                 userInfo: window repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: watcher forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
+  press = [NSEvent mouseEventWithType: NSRightMouseDown location: NSMakePoint(80, 80) modifierFlags: 0
+                            timestamp: [[NSProcessInfo processInfo] systemUptime]
+                         windowNumber: [window windowNumber] context: nil
+                          eventNumber: 0 clickCount: 1 pressure: 1];
+  sender = CreateThread(NULL, 0, QuirkProbeSendCloseLater, (LPVOID)(intptr_t)[window windowNumber], 0, NULL);
+  [NSMenu popUpContextMenu: menu withEvent: press forView: view];
+  QuirkProbeDispatchEvents(0.5);
+  if (sender != NULL)
+    {
+      WaitForSingleObject(sender, 2000);
+      CloseHandle(sender);
+    }
+  [watcher invalidate];
+  [rescue invalidate];
+  if (QuirkProbeMenuClosedAt == 0 && QuirkProbeCloseSentAt > 0 && QuirkProbeContextMenuShowing() == NO)
+    {
+      /* Closed after tracking ended, with no watcher left to see it. */
+      QuirkProbeMenuClosedAt = GetTickCount64();
+    }
+  waited = (QuirkProbeMenuClosedAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
+  windowClosed = ([window isVisible] == NO);
+  [view setMenu: nil];
+  [window orderOut: nil];
+
+  if (QuirkProbeCloseSentAt == 0 || QuirkProbeMenuOpenedForClose == NO)
+    {
+      [self fail: @"context-menu-ends-on-close" detail:
+        @"the right-click opened no context menu to close"];
+    }
+  else if (waited >= 0 && waited < 1.0 && windowClosed)
+    {
+      [self pass: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
+        @"WM_CLOSE while the menu tracked: menu closed %.2f s later, then the window", waited]];
+    }
+  else
+    {
+      [self fail: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
+        @"WM_CLOSE while the menu tracked: menu %@, window %@",
+        (waited < 0) ? @"never closed" : [NSString stringWithFormat: @"closed %.2f s later", waited],
+        windowClosed ? @"closed" : @"still open"]];
+    }
+#else
+  [self skip: @"context-menu-ends-on-close" detail: @"Windows only"];
+#endif
 }
 
 /* The context menu's item with a submenu, clicked for real while the menu
@@ -18273,6 +18517,8 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMica)];
   [self runCheck: @selector(checkPopUpClick)];
   [self runCheck: @selector(checkContextMenuClick)];
+  [self runCheck: @selector(checkContextMenuEndsOnClose)];
+  [self runCheck: @selector(checkContextMenuEscape)];
   [self runCheck: @selector(checkHoverUnderPointer)];
   [self runCheck: @selector(checkFileDialogFilters)];
   [self runCheck: @selector(checkScrollerStripNarrowsContent)];
