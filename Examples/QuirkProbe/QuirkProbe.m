@@ -992,6 +992,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMotion;
 - (void) checkMenuOpensWithoutFlash;
 - (void) checkMenuShowsDrawn;
+- (void) checkMenuSwapStaysDrawn;
 - (void) checkPopupOwnedByKeyWindow;
 - (void) checkPopoverFlyout;
 - (void) checkPopupWindows;
@@ -16282,6 +16283,383 @@ QuirkProbeWindowInkOnScreen(NSWindow *window)
 }
 #endif
 
+/* Sampling the screen while the "..." menu's submenus swap: a thread of
+   its own reads, every few ms, the pixels of each window of this process
+   that wasn't on the screen before the menu opened (other than the "..."
+   menu itself), as Windows composes them. A drawn submenu has ink (its
+   titles); a window on the screen with none is a blank panel; no such
+   window at all is a gap with no submenu. */
+#ifdef _WIN32
+#define QUIRKPROBE_SWAP_EXCLUDED 64
+static HWND QuirkProbeSwapExcluded[QUIRKPROBE_SWAP_EXCLUDED];
+static volatile LONG QuirkProbeSwapExcludedCount = 0;
+static volatile LONG QuirkProbeSwapStop = 0;
+/* 0: not counting; otherwise the step under way (1-based). */
+static volatile LONG QuirkProbeSwapStep = 0;
+static volatile LONG QuirkProbeSwapSamples = 0;
+static volatile LONG QuirkProbeSwapDrawn = 0;
+static volatile LONG QuirkProbeSwapBlank = 0;
+static volatile LONG QuirkProbeSwapAbsent = 0;
+/* Per step: blank and absent samples. */
+static volatile LONG QuirkProbeSwapStepBlank[32];
+static volatile LONG QuirkProbeSwapStepAbsent[32];
+
+typedef struct
+{
+  HWND windows[8];
+  int count;
+} QuirkProbeSwapWindows;
+
+static WINBOOL CALLBACK
+QuirkProbeSwapCollect(HWND hwnd, LPARAM data)
+{
+  QuirkProbeSwapWindows *found = (QuirkProbeSwapWindows *)data;
+  DWORD pid = 0;
+  RECT rect;
+  LONG i;
+
+  if (IsWindowVisible(hwnd) == FALSE)
+    {
+      return TRUE;
+    }
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid != GetCurrentProcessId())
+    {
+      return TRUE;
+    }
+  for (i = 0; i < QuirkProbeSwapExcludedCount; i++)
+    {
+      if (QuirkProbeSwapExcluded[i] == hwnd)
+        {
+          return TRUE;
+        }
+    }
+  if (GetWindowRect(hwnd, &rect) == FALSE
+      || (rect.right - rect.left) < 40 || (rect.bottom - rect.top) < 40)
+    {
+      return TRUE;
+    }
+  if (found->count < 8)
+    {
+      found->windows[found->count++] = hwnd;
+    }
+  return TRUE;
+}
+
+/* The ink of a window as it is on the screen now; -1 if unreadable. */
+static NSInteger
+QuirkProbeSwapInk(HWND hwnd)
+{
+  RECT rect;
+  HDC screen, memory;
+  HBITMAP bitmap;
+  BITMAPINFO info;
+  unsigned char *bits = NULL;
+  int width, height, x, y, background;
+  NSInteger ink = 0;
+
+  if (GetWindowRect(hwnd, &rect) == FALSE)
+    {
+      return -1;
+    }
+  width = rect.right - rect.left;
+  height = rect.bottom - rect.top;
+  memset(&info, 0, sizeof(info));
+  info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+  info.bmiHeader.biWidth = width;
+  info.bmiHeader.biHeight = -height;
+  info.bmiHeader.biPlanes = 1;
+  info.bmiHeader.biBitCount = 32;
+  screen = GetDC(NULL);
+  memory = CreateCompatibleDC(screen);
+  bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
+  if (bitmap == NULL || bits == NULL)
+    {
+      DeleteDC(memory);
+      ReleaseDC(NULL, screen);
+      return -1;
+    }
+  SelectObject(memory, bitmap);
+  BitBlt(memory, 0, 0, width, height, screen, rect.left, rect.top, SRCCOPY | CAPTUREBLT);
+  {
+    unsigned char *pixel = bits + 4 * ((height / 2) * width + (width - 6));
+
+    background = pixel[0] + pixel[1] + pixel[2];
+  }
+  for (y = 4; y < height - 4; y += 1)
+    {
+      for (x = 4; x < width - 4; x += 1)
+        {
+          unsigned char *pixel = bits + 4 * (y * width + x);
+
+          if (abs(pixel[0] + pixel[1] + pixel[2] - background) > 150)
+            {
+              ink++;
+            }
+        }
+    }
+  DeleteObject(bitmap);
+  DeleteDC(memory);
+  ReleaseDC(NULL, screen);
+  return ink;
+}
+
+static DWORD WINAPI
+QuirkProbeSwapSampler(LPVOID unused)
+{
+  (void)unused;
+  while (QuirkProbeSwapStop == 0)
+    {
+      LONG step = QuirkProbeSwapStep;
+      QuirkProbeSwapWindows found;
+      BOOL drawn = NO;
+      int i;
+
+      if (step <= 0)
+        {
+          Sleep(1);
+          continue;
+        }
+      found.count = 0;
+      EnumWindows(QuirkProbeSwapCollect, (LPARAM)&found);
+      for (i = 0; i < found.count && drawn == NO; i++)
+        {
+          if (QuirkProbeSwapInk(found.windows[i]) >= 30)
+            {
+              drawn = YES;
+            }
+        }
+      if (step != QuirkProbeSwapStep)
+        {
+          continue;
+        }
+      InterlockedIncrement(&QuirkProbeSwapSamples);
+      if (drawn)
+        {
+          InterlockedIncrement(&QuirkProbeSwapDrawn);
+        }
+      else if (found.count > 0)
+        {
+          InterlockedIncrement(&QuirkProbeSwapBlank);
+          if (step < 32)
+            {
+              InterlockedIncrement(&QuirkProbeSwapStepBlank[step]);
+            }
+        }
+      else
+        {
+          InterlockedIncrement(&QuirkProbeSwapAbsent);
+          if (step < 32)
+            {
+              InterlockedIncrement(&QuirkProbeSwapStepAbsent[step]);
+            }
+        }
+    }
+  return 0;
+}
+
+static WINBOOL CALLBACK
+QuirkProbeSwapExclude(HWND hwnd, LPARAM unused)
+{
+  DWORD pid = 0;
+
+  (void)unused;
+  GetWindowThreadProcessId(hwnd, &pid);
+  if (pid == GetCurrentProcessId() && IsWindowVisible(hwnd)
+      && QuirkProbeSwapExcludedCount < QUIRKPROBE_SWAP_EXCLUDED)
+    {
+      QuirkProbeSwapExcluded[QuirkProbeSwapExcludedCount++] = hwnd;
+    }
+  return TRUE;
+}
+#endif
+
+/* A mouse event posted to a window, at a point in its base coordinates. */
+static void
+QuirkProbePostMouse(NSEventType type, NSWindow *window, NSPoint point)
+{
+  [NSApp postEvent: [NSEvent mouseEventWithType: type location: point modifierFlags: 0
+                                      timestamp: [[NSProcessInfo processInfo] systemUptime]
+                                   windowNumber: [window windowNumber] context: nil
+                                    eventNumber: 0 clickCount: 1
+                                       pressure: (type == NSLeftMouseDown) ? 1 : 0]
+           atStart: NO];
+}
+
+/* The middle of item `index` of an open menu, in its window. */
+static NSPoint
+QuirkProbeMenuItemPoint(NSMenu *menu, NSInteger index)
+{
+  NSMenuView *view = (NSMenuView *)[menu menuRepresentation];
+  NSRect item = [view convertRect: [view rectOfItemAtIndex: index] toView: nil];
+
+  return NSMakePoint(NSMidX(item), NSMidY(item));
+}
+
+/* Moving between the "..." menu's submenus, and clicking an item whose
+   submenu is open, with animations off: a submenu is on the screen drawn
+   all along. Windows swaps them at once. In Workforce one frame showed a
+   blank panel where a submenu was already drawn (a click on its item
+   closed and reopened it), or no submenu between two (the old one hid
+   before the new one had drawn): workforce-winqa, 2026-12-07, 14 of 60
+   opens and most moves. The screen is read every few ms meanwhile. */
+- (void) checkMenuSwapStaysDrawn
+{
+#ifdef _WIN32
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"QuirkProbe"]);
+  NSString *titles[3] = { @"File", @"Edit", @"View" };
+  NSWindow *window = nil;
+  NSMenuView *bar = nil;
+  NSMenu *overflow = nil;
+  NSWindow *overflowWindow = nil;
+  NSRect stop;
+  HANDLE sampler = NULL;
+  NSMutableArray *steps = [NSMutableArray array];
+  NSMutableArray *bad = [NSMutableArray array];
+  NSInteger i, round;
+  LONG step = 0;
+
+  if ([defaults boolForKey: @"ProbeMovesPointer"] == NO && getenv("GITHUB_ACTIONS") == NULL)
+    {
+      [self skip: @"menu-swap-stays-drawn" detail: @"reads the screen while menus open: CI, or -ProbeMovesPointer YES"];
+      return;
+    }
+  for (i = 0; i < 3; i++)
+    {
+      NSMenu *submenu = AUTORELEASE([[NSMenu alloc] initWithTitle: titles[i]]);
+      NSInteger item;
+
+      for (item = 0; item < 7; item++)
+        {
+          [submenu addItemWithTitle: [NSString stringWithFormat: @"%@ command number %ld", titles[i], (long)item + 1]
+                             action: NULL keyEquivalent: @""];
+        }
+      [menu setSubmenu: submenu forItem: [menu addItemWithTitle: titles[i] action: NULL keyEquivalent: @""]];
+    }
+  [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
+  [defaults setObject: @"more" forKey: @"WinUIThemeMenuStyle"];
+  [center postNotificationName: NSUserDefaultsDidChangeNotification object: defaults];
+  window = [self windowWithFrame: NSMakeRect(200, 200, 640, 420) title: @"QuirkProbe Menu Swap"];
+  [window setMenu: menu];
+  [window makeKeyAndOrderFront: nil];
+  [center postNotificationName: NSWindowDidBecomeKeyNotification object: window];
+  QuirkProbeDispatchEvents(0.3);
+  [window display];
+  bar = (NSMenuView *)QuirkProbeFindViewOfClass([[window contentView] superview], [NSMenuView class]);
+  stop = (bar != nil && [bar respondsToSelector: @selector(winUIThemeOverflowRect)])
+    ? [(id)bar winUIThemeOverflowRect] : NSZeroRect;
+  if (bar == nil || NSIsEmptyRect(stop))
+    {
+      [self fail: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
+        @"no \"...\" button to open (menu bar %@)", bar]];
+      goto done;
+    }
+
+  QuirkProbeSwapExcludedCount = 0;
+  EnumWindows(QuirkProbeSwapExclude, 0);
+  stop = [bar convertRect: stop toView: nil];
+  QuirkProbePostMouse(NSLeftMouseDown, window, NSMakePoint(NSMidX(stop), NSMidY(stop)));
+  QuirkProbePostMouse(NSLeftMouseUp, window, NSMakePoint(NSMidX(stop), NSMidY(stop)));
+  QuirkProbeDispatchEvents(0.4);
+  overflow = [[(id)bar winUIThemeSessionMenus] count] > 0
+    ? [[(id)bar winUIThemeSessionMenus] objectAtIndex: 0] : nil;
+  overflowWindow = [(NSView *)[overflow menuRepresentation] window];
+  if (overflow == nil || overflowWindow == nil || [overflowWindow isVisible] == NO
+      || [overflow numberOfItems] < 3)
+    {
+      [self fail: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
+        @"the \"...\" press opened no menu (%lu open)", (unsigned long)[[(id)bar winUIThemeSessionMenus] count]]];
+      goto done;
+    }
+  if (QuirkProbeSwapExcludedCount < QUIRKPROBE_SWAP_EXCLUDED)
+    {
+      QuirkProbeSwapExcluded[QuirkProbeSwapExcludedCount++] = (HWND)[overflowWindow windowHandle];
+    }
+  /* File's submenu opens first, not counted. */
+  QuirkProbePostMouse(NSMouseMoved, overflowWindow, QuirkProbeMenuItemPoint(overflow, 0));
+  QuirkProbeDispatchEvents(0.5);
+
+  QuirkProbeSwapStop = 0;
+  QuirkProbeSwapSamples = QuirkProbeSwapDrawn = QuirkProbeSwapBlank = QuirkProbeSwapAbsent = 0;
+  memset((void *)QuirkProbeSwapStepBlank, 0, sizeof(QuirkProbeSwapStepBlank));
+  memset((void *)QuirkProbeSwapStepAbsent, 0, sizeof(QuirkProbeSwapStepAbsent));
+  sampler = CreateThread(NULL, 0, QuirkProbeSwapSampler, NULL, 0, NULL);
+  for (round = 0; round < 3; round++)
+    {
+      NSInteger order[3] = { 1, 2, 0 };
+
+      for (i = 0; i < 3 && step < 30; i++)
+        {
+          NSPoint point = QuirkProbeMenuItemPoint(overflow, order[i]);
+
+          [steps addObject: [NSString stringWithFormat: @"move to %@", titles[order[i]]]];
+          QuirkProbeSwapStep = ++step;
+          QuirkProbePostMouse(NSMouseMoved, overflowWindow, point);
+          QuirkProbeDispatchEvents(0.35);
+          [steps addObject: [NSString stringWithFormat: @"click %@, its submenu open", titles[order[i]]]];
+          QuirkProbeSwapStep = ++step;
+          QuirkProbePostMouse(NSLeftMouseDown, overflowWindow, point);
+          QuirkProbeDispatchEvents(0.1);
+          QuirkProbePostMouse(NSLeftMouseUp, overflowWindow, point);
+          QuirkProbeDispatchEvents(0.3);
+        }
+    }
+  QuirkProbeSwapStep = 0;
+  QuirkProbeSwapStop = 1;
+  if (sampler != NULL)
+    {
+      WaitForSingleObject(sampler, 2000);
+      CloseHandle(sampler);
+    }
+  for (i = 1; i <= step && i < 32; i++)
+    {
+      if (QuirkProbeSwapStepBlank[i] > 0 || QuirkProbeSwapStepAbsent[i] > 0)
+        {
+          [bad addObject: [NSString stringWithFormat: @"%@ (blank %ld, none %ld)",
+                                    [steps objectAtIndex: i - 1],
+                                    (long)QuirkProbeSwapStepBlank[i], (long)QuirkProbeSwapStepAbsent[i]]];
+        }
+    }
+  if (QuirkProbeSwapSamples < 50 || QuirkProbeSwapDrawn == 0)
+    {
+      [self fail: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
+        @"too little read: %ld samples, %ld drawn", (long)QuirkProbeSwapSamples, (long)QuirkProbeSwapDrawn]];
+    }
+  else if ([bad count] == 0)
+    {
+      [self pass: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
+        @"%ld steps (moves between File, Edit and View; clicks on an open submenu's item): a submenu drawn in all %ld screen reads",
+        (long)step, (long)QuirkProbeSwapSamples]];
+    }
+  else
+    {
+      [self fail: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
+        @"of %ld screen reads, %ld showed a blank submenu and %ld no submenu: %@",
+        (long)QuirkProbeSwapSamples, (long)QuirkProbeSwapBlank, (long)QuirkProbeSwapAbsent,
+        [bad componentsJoinedByString: @"; "]]];
+    }
+
+ done:
+  if (overflowWindow != nil && [overflowWindow isVisible])
+    {
+      /* A press on the "..." again closes its menus. */
+      QuirkProbePostMouse(NSLeftMouseDown, window, NSMakePoint(NSMidX(stop), NSMidY(stop)));
+      QuirkProbePostMouse(NSLeftMouseUp, window, NSMakePoint(NSMidX(stop), NSMidY(stop)));
+      QuirkProbeDispatchEvents(0.3);
+    }
+  [defaults removeObjectForKey: @"WinUIThemeMenuStyle"];
+  [defaults removeObjectForKey: @"WinUIThemeAnimations"];
+  [center postNotificationName: NSUserDefaultsDidChangeNotification object: defaults];
+  [window setMenu: nil];
+  [window orderOut: nil];
+  QuirkProbeDispatchEvents(0.2);
+#else
+  [self skip: @"menu-swap-stays-drawn" detail: @"Windows only"];
+#endif
+}
+
 /* With animations off, as Windows' "Animation effects" off has them
    (workforce-winqa's iep-winqa): a menu is on the screen drawn, its items
    there, the moment it's shown; it showed one frame of a blank panel in
@@ -17764,6 +18142,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMotion)];
   [self runCheck: @selector(checkMenuOpensWithoutFlash)];
   [self runCheck: @selector(checkMenuShowsDrawn)];
+  [self runCheck: @selector(checkMenuSwapStaysDrawn)];
   [self runCheck: @selector(checkPopupOwnedByKeyWindow)];
   [self runCheck: @selector(checkPopoverFlyout)];
   [self runCheck: @selector(checkPopupWindows)];
