@@ -760,13 +760,49 @@ static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
 static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
 
 /* While menus swap (WinUIThemeBeginMenuSwap): the menu windows closed,
-   still on the screen until the swap ends. Hidden first, the old submenu
-   left the space empty while the next one drew (a frame with no submenu
-   on most moves between File, Edit and View); and a click on an open
-   submenu's item, which closes and reopens it, showed it blank for a
-   frame (workforce-winqa, 2026-12-07). */
+   still on the screen, under the new one, until it is there too. Hidden
+   first, the old submenu left the space empty while the next one drew (a
+   frame with no submenu on most moves between File, Edit and View); and
+   a click on an open submenu's item, which closes and reopens it, showed
+   it blank for a frame (workforce-winqa, 2026-12-07). Hidden as the swap
+   ended, it still left the desktop empty for a frame: the desktop shows a
+   window 50-80 ms after it is shown, on CI's VM, and hides one sooner
+   (QuirkProbe menu-swap-stays-drawn). So the old one goes a little later,
+   or as soon as any menu closes otherwise. */
 static NSUInteger WinUIThemeMenuSwapDepth = 0;
 static NSMutableArray *WinUIThemeMenuSwapClosed = nil;
+static const NSTimeInterval WinUIThemeMenuSwapLinger = 0.15;
+
+static void
+WinUIThemeHideClosedMenus(void)
+{
+  NSArray *closed = WinUIThemeMenuSwapClosed;
+  NSEnumerator *enumerator = nil;
+  NSWindow *window = nil;
+
+  if (closed == nil || WinUIThemeMenuSwapDepth > 0)
+    {
+      return;
+    }
+  WinUIThemeMenuSwapClosed = nil;
+  enumerator = [closed objectEnumerator];
+  while ((window = [enumerator nextObject]) != nil)
+    {
+      [window orderOut: nil];
+    }
+  RELEASE(closed);
+}
+
+@interface WinUIThemeMenuSwapHider : NSObject
++ (void) hideClosedMenus: (id)unused;
+@end
+
+@implementation WinUIThemeMenuSwapHider
++ (void) hideClosedMenus: (id)unused
+{
+  WinUIThemeHideClosedMenus();
+}
+@end
 
 void
 WinUIThemeBeginMenuSwap(void)
@@ -777,22 +813,21 @@ WinUIThemeBeginMenuSwap(void)
 void
 WinUIThemeEndMenuSwap(void)
 {
-  NSArray *closed = nil;
-  NSEnumerator *enumerator = nil;
-  NSWindow *window = nil;
+  Class hider = [WinUIThemeMenuSwapHider class];
 
-  if (WinUIThemeMenuSwapDepth == 0 || --WinUIThemeMenuSwapDepth > 0)
+  if (WinUIThemeMenuSwapDepth == 0 || --WinUIThemeMenuSwapDepth > 0
+      || [WinUIThemeMenuSwapClosed count] == 0)
     {
       return;
     }
-  closed = WinUIThemeMenuSwapClosed;
-  WinUIThemeMenuSwapClosed = nil;
-  enumerator = [closed objectEnumerator];
-  while ((window = [enumerator nextObject]) != nil)
-    {
-      [window orderOut: nil];
-    }
-  RELEASE(closed);
+  [NSObject cancelPreviousPerformRequestsWithTarget: hider
+                                           selector: @selector(hideClosedMenus:)
+                                             object: nil];
+  [hider performSelector: @selector(hideClosedMenus:)
+              withObject: nil
+              afterDelay: WinUIThemeMenuSwapLinger
+                 inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
+                                   NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil]];
 }
 
 /* The windows of a shown menu's submenus, made ahead (deferred, they'd be
@@ -893,6 +928,13 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
               [WinUIThemeMenuSwapClosed addObject: window];
             }
           return;
+        }
+      /* A menu closing otherwise (the menus closing, a move onto an item
+         with no submenu): the ones left from a swap go now too. */
+      if (WinUIThemeMenuSwapClosed != nil)
+        {
+          [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
+          WinUIThemeHideClosedMenus();
         }
     }
   if (place != NSWindowOut && WinUIThemeMenuSwapClosed != nil)
