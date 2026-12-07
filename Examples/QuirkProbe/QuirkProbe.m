@@ -14693,10 +14693,16 @@ static BOOL QuirkProbeMenuItemPicked = NO;
     }
   QuirkProbeSendKey(window, QuirkProbeKeyString(NSRightArrowFunctionKey), NSFunctionKeyMask);
   menus = QuirkProbeSessionMenus(bar);
-  if ([menus count] != 1 || [menus objectAtIndex: 0] != editMenu
-      || [[[fileMenu menuRepresentation] window] isVisible])
+  if ([menus count] != 1 || [menus objectAtIndex: 0] != editMenu)
     {
       [problems addObject: @"Right didn't move to Edit"];
+    }
+  /* File's window stays a moment under Edit's, until the desktop shows
+     Edit's (menu-swap-stays-drawn), then goes. */
+  QuirkProbeDispatchEvents(0.3);
+  if ([[[fileMenu menuRepresentation] window] isVisible])
+    {
+      [problems addObject: @"after Right, File's menu stayed on the screen"];
     }
   QuirkProbeSendKey(window, escape, 0);
   menus = QuirkProbeSessionMenus(bar);
