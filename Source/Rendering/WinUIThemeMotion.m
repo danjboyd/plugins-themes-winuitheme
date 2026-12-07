@@ -759,6 +759,42 @@ WinUIThemeWindowIsMenuPanel(NSWindow *window)
 static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
 static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
 
+/* While menus swap (WinUIThemeBeginMenuSwap): the menu windows closed,
+   still on the screen until the swap ends. Hidden first, the old submenu
+   left the space empty while the next one drew (a frame with no submenu
+   on most moves between File, Edit and View); and a click on an open
+   submenu's item, which closes and reopens it, showed it blank for a
+   frame (workforce-winqa, 2026-12-07). */
+static NSUInteger WinUIThemeMenuSwapDepth = 0;
+static NSMutableArray *WinUIThemeMenuSwapClosed = nil;
+
+void
+WinUIThemeBeginMenuSwap(void)
+{
+  WinUIThemeMenuSwapDepth++;
+}
+
+void
+WinUIThemeEndMenuSwap(void)
+{
+  NSArray *closed = nil;
+  NSEnumerator *enumerator = nil;
+  NSWindow *window = nil;
+
+  if (WinUIThemeMenuSwapDepth == 0 || --WinUIThemeMenuSwapDepth > 0)
+    {
+      return;
+    }
+  closed = WinUIThemeMenuSwapClosed;
+  WinUIThemeMenuSwapClosed = nil;
+  enumerator = [closed objectEnumerator];
+  while ((window = [enumerator nextObject]) != nil)
+    {
+      [window orderOut: nil];
+    }
+  RELEASE(closed);
+}
+
 /* The windows of a shown menu's submenus, made ahead (deferred, they'd be
    made as each opens): moving from one to the next (File to Edit) then
    shows a window that exists, not one Windows makes mid-swap, which on a
@@ -845,6 +881,23 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
       WinUIThemeLastMenuClosed = WinUIThemeMotionNow();
+      if (WinUIThemeMenuSwapDepth > 0)
+        {
+          if (WinUIThemeMenuSwapClosed == nil)
+            {
+              WinUIThemeMenuSwapClosed = [[NSMutableArray alloc] init];
+            }
+          if ([WinUIThemeMenuSwapClosed indexOfObjectIdenticalTo: window] == NSNotFound)
+            {
+              [WinUIThemeMenuSwapClosed addObject: window];
+            }
+          return;
+        }
+    }
+  if (place != NSWindowOut && WinUIThemeMenuSwapClosed != nil)
+    {
+      /* Opened again in the swap: it stays. */
+      [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
     }
   if (place != NSWindowOut && [window isVisible] == NO
       && [[GSTheme theme] isKindOfClass: [WinUITheme class]])

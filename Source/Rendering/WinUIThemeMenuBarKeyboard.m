@@ -569,9 +569,29 @@ WinUIThemeHighlightFirst(NSMenu *menu)
   WinUIThemeMoveInMenu(menu, 1);
 }
 
-/* Selects the bar's stop `index` and, with `open`, opens its menu. */
+static void WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst);
+
+/* Selects the bar's stop `index` and, with `open`, opens its menu. The
+   menu it replaces leaves the screen as the new one is on it. */
 static void
 WinUIThemeSelectBarStop(NSInteger index, BOOL open, BOOL highlightFirst)
+{
+  WinUIThemeBeginMenuSwap();
+  NS_DURING
+    {
+      WinUIThemeSelectBarStopInSwap(index, open, highlightFirst);
+    }
+  NS_HANDLER
+    {
+      WinUIThemeEndMenuSwap();
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeEndMenuSwap();
+}
+
+static void
+WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst)
 {
   NSMenuView *bar = WinUIThemeSessionBar;
   NSMenu *barMenu = [bar menu];
@@ -648,7 +668,10 @@ WinUIThemeSelectBarStop(NSInteger index, BOOL open, BOOL highlightFirst)
     }
 }
 
-/* Opens the submenu of item `index` in the open menu at `level`. */
+/* Opens the submenu of item `index` in the open menu at `level`. Already
+   open (a click on its item, which a move onto it opened), it stays as it
+   is: closed and opened again, it showed blank for a frame. The submenu
+   it replaces leaves the screen as the new one is on it. */
 static void
 WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFirst)
 {
@@ -656,19 +679,41 @@ WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFi
   NSMenuView *view = [menu menuRepresentation];
   NSMenu *submenu = [(NSMenuItem *)[menu itemAtIndex: index] submenu];
 
-  WinUIThemeCloseSessionMenus(level + 1);
-  [view setHighlightedItemIndex: index];
-  if (submenu == nil)
+  if (submenu != nil && level + 1 < [WinUIThemeSessionMenus count]
+      && [WinUIThemeSessionMenus objectAtIndex: level + 1] == submenu
+      && [[(NSView *)[submenu menuRepresentation] window] isVisible])
     {
+      WinUIThemeCloseSessionMenus(level + 2);
+      [view setHighlightedItemIndex: index];
+      if (highlightFirst)
+        {
+          WinUIThemeHighlightFirst(submenu);
+        }
       return;
     }
-  [view attachSubmenuForItemAtIndex: index];
-  [[[submenu menuRepresentation] window] setAcceptsMouseMovedEvents: YES];
-  [WinUIThemeSessionMenus addObject: submenu];
-  if (highlightFirst)
+  WinUIThemeBeginMenuSwap();
+  NS_DURING
     {
-      WinUIThemeHighlightFirst(submenu);
+      WinUIThemeCloseSessionMenus(level + 1);
+      [view setHighlightedItemIndex: index];
+      if (submenu != nil)
+        {
+          [view attachSubmenuForItemAtIndex: index];
+          [[[submenu menuRepresentation] window] setAcceptsMouseMovedEvents: YES];
+          [WinUIThemeSessionMenus addObject: submenu];
+          if (highlightFirst)
+            {
+              WinUIThemeHighlightFirst(submenu);
+            }
+        }
     }
+  NS_HANDLER
+    {
+      WinUIThemeEndMenuSwap();
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeEndMenuSwap();
 }
 
 /* Picks item `index` of the open menu at `level`: opens its submenu, or

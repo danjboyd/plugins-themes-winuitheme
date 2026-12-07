@@ -91,6 +91,12 @@ CGFloat WinUIThemeToggleAmount(NSView *view, BOOL on);
 CGFloat WinUIThemeCheckAmount(NSView *view, BOOL checked);
 void WinUIThemeFadeInWindow(NSWindow *window, NSTimeInterval duration);
 BOOL WinUIThemeWindowIsFadingIn(NSWindow *window);
+/* Around closing one menu and opening the next (WinUIThemeMotion.m): a
+   menu window closed in between stays on the screen until the end, so
+   there's never a frame with neither, and one opened again in between
+   never leaves. */
+void WinUIThemeBeginMenuSwap(void);
+void WinUIThemeEndMenuSwap(void);
 
 /* Text size changes reaching open windows (#105, WinUIThemeTextScale.m):
    the theme's font sizes before a reload, and after it every open
