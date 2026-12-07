@@ -16312,13 +16312,64 @@ typedef struct
 /* When the step under way began (GetTickCount64), and what the first
    blank reads saw, for the report. */
 static volatile unsigned long long QuirkProbeSwapStepAt = 0;
-static char QuirkProbeSwapNotes[1600];
+static char QuirkProbeSwapNotes[2400];
+/* The colour (0xRRGGBB) the last ink read took for the background. */
+static unsigned QuirkProbeSwapLastBackground = 0;
+/* When each window was first seen on the screen in a read. */
+static HWND QuirkProbeSwapSeenWindows[64];
+static unsigned long long QuirkProbeSwapSeenAt[64];
+static int QuirkProbeSwapSeenCount = 0;
+
+static unsigned long long
+QuirkProbeSwapFirstSeen(HWND hwnd)
+{
+  int i;
+
+  for (i = 0; i < QuirkProbeSwapSeenCount; i++)
+    {
+      if (QuirkProbeSwapSeenWindows[i] == hwnd)
+        {
+          return QuirkProbeSwapSeenAt[i];
+        }
+    }
+  if (QuirkProbeSwapSeenCount < 64)
+    {
+      QuirkProbeSwapSeenWindows[QuirkProbeSwapSeenCount] = hwnd;
+      QuirkProbeSwapSeenAt[QuirkProbeSwapSeenCount++] = GetTickCount64();
+    }
+  return GetTickCount64();
+}
+
+/* Forgets the windows no longer on the screen: seen again, they count
+   from then. */
+static void
+QuirkProbeSwapForgetHidden(HWND *shown, int count)
+{
+  int i, j, kept = 0;
+
+  for (i = 0; i < QuirkProbeSwapSeenCount; i++)
+    {
+      for (j = 0; j < count; j++)
+        {
+          if (shown[j] == QuirkProbeSwapSeenWindows[i])
+            {
+              QuirkProbeSwapSeenWindows[kept] = QuirkProbeSwapSeenWindows[i];
+              QuirkProbeSwapSeenAt[kept++] = QuirkProbeSwapSeenAt[i];
+              break;
+            }
+        }
+    }
+  QuirkProbeSwapSeenCount = kept;
+}
+
+static NSInteger QuirkProbeSwapInk(HWND hwnd);
 static int QuirkProbeSwapNoteCount = 0;
 
 /* One blank read: each window's ink, whether DWM cloaks it, its layered
    alpha and its place. */
 static void
-QuirkProbeSwapNote(LONG step, QuirkProbeSwapWindows *found, NSInteger *inks)
+QuirkProbeSwapNote(LONG step, QuirkProbeSwapWindows *found, NSInteger *inks, unsigned *backgrounds,
+                   unsigned long long *seen)
 {
   typedef HRESULT (WINAPI *GetAttributeIMP)(HWND, DWORD, PVOID, DWORD);
   static GetAttributeIMP getAttribute = NULL;
@@ -16358,11 +16409,21 @@ QuirkProbeSwapNote(LONG step, QuirkProbeSwapWindows *found, NSInteger *inks)
           GetLayeredWindowAttributes(hwnd, NULL, &alpha, &flags);
         }
       GetWindowRect(hwnd, &rect);
-      used += snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used,
-                       " w%d ink %ld cloak %lu alpha %u%s at %ld,%ld %ldx%ld", i, (long)inks[i],
-                       (unsigned long)cloaked, (unsigned)alpha, (flags & LWA_ALPHA) ? "" : "(no LWA)",
-                       (long)rect.left, (long)rect.top, (long)(rect.right - rect.left),
-                       (long)(rect.bottom - rect.top));
+      {
+        NSInteger again;
+        unsigned againBackground;
+
+        Sleep(10);
+        again = QuirkProbeSwapInk(hwnd);
+        againBackground = QuirkProbeSwapLastBackground;
+        used += snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used,
+                         " w%d ink %ld on #%06x, shown %llums, 10ms later ink %ld on #%06x; cloak %lu alpha %u%s at %ld,%ld %ldx%ld",
+                         i, (long)inks[i], backgrounds[i], GetTickCount64() - seen[i],
+                         (long)again, againBackground,
+                         (unsigned long)cloaked, (unsigned)alpha, (flags & LWA_ALPHA) ? "" : "(no LWA)",
+                         (long)rect.left, (long)rect.top, (long)(rect.right - rect.left),
+                         (long)(rect.bottom - rect.top));
+      }
     }
   snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used, "]");
 }
@@ -16442,6 +16503,7 @@ QuirkProbeSwapInk(HWND hwnd)
     unsigned char *pixel = bits + 4 * ((height / 2) * width + (width - 6));
 
     background = pixel[0] + pixel[1] + pixel[2];
+    QuirkProbeSwapLastBackground = (pixel[2] << 16) | (pixel[1] << 8) | pixel[0];
   }
   for (y = 4; y < height - 4; y += 1)
     {
@@ -16471,6 +16533,8 @@ QuirkProbeSwapSampler(LPVOID unused)
       QuirkProbeSwapWindows found;
       BOOL drawn = NO;
       NSInteger inks[8];
+      unsigned backgrounds[8];
+      unsigned long long seen[8];
       int i;
 
       if (step <= 0)
@@ -16480,9 +16544,12 @@ QuirkProbeSwapSampler(LPVOID unused)
         }
       found.count = 0;
       EnumWindows(QuirkProbeSwapCollect, (LPARAM)&found);
+      QuirkProbeSwapForgetHidden(found.windows, found.count);
       for (i = 0; i < found.count; i++)
         {
+          seen[i] = QuirkProbeSwapFirstSeen(found.windows[i]);
           inks[i] = QuirkProbeSwapInk(found.windows[i]);
+          backgrounds[i] = QuirkProbeSwapLastBackground;
           if (inks[i] >= 30)
             {
               drawn = YES;
@@ -16500,7 +16567,7 @@ QuirkProbeSwapSampler(LPVOID unused)
       else if (found.count > 0)
         {
           InterlockedIncrement(&QuirkProbeSwapBlank);
-          QuirkProbeSwapNote(step, &found, inks);
+          QuirkProbeSwapNote(step, &found, inks, backgrounds, seen);
           if (step < 32)
             {
               InterlockedIncrement(&QuirkProbeSwapStepBlank[step]);
@@ -16647,6 +16714,7 @@ QuirkProbeMenuItemPoint(NSMenu *menu, NSInteger index)
   memset((void *)QuirkProbeSwapStepAbsent, 0, sizeof(QuirkProbeSwapStepAbsent));
   QuirkProbeSwapNotes[0] = 0;
   QuirkProbeSwapNoteCount = 0;
+  QuirkProbeSwapSeenCount = 0;
   sampler = CreateThread(NULL, 0, QuirkProbeSwapSampler, NULL, 0, NULL);
   for (round = 0; round < 3; round++)
     {
