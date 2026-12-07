@@ -4109,7 +4109,6 @@ static BOOL QuirkProbeContextItemChosen = NO;
 static volatile unsigned long long QuirkProbeCloseSentAt = 0;
 static unsigned long long QuirkProbeMenuClosedAt = 0;
 static BOOL QuirkProbeMenuOpenedForClose = NO;
-static BOOL QuirkProbeCloseSeen = NO;
 
 #ifdef _WIN32
 static DWORD WINAPI
@@ -4145,14 +4144,15 @@ QuirkProbeContextMenuShowing(void)
 #ifdef _WIN32
   BOOL showing = QuirkProbeContextMenuShowing();
 
+  /* Open before the close is sent: the theme may close it before the
+     next look. */
   if (QuirkProbeCloseSentAt == 0)
     {
+      if (showing)
+        {
+          QuirkProbeMenuOpenedForClose = YES;
+        }
       return;
-    }
-  if (QuirkProbeCloseSeen == NO)
-    {
-      QuirkProbeCloseSeen = YES;
-      QuirkProbeMenuOpenedForClose = showing;
     }
   if (QuirkProbeMenuClosedAt == 0 && showing == NO)
     {
@@ -4213,7 +4213,6 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseSentAt = 0;
   QuirkProbeMenuClosedAt = 0;
   QuirkProbeMenuOpenedForClose = NO;
-  QuirkProbeCloseSeen = YES;
   escape = [NSTimer timerWithTimeInterval: 0.6 target: self selector: @selector(pressEscapeWhileTracking:)
                                  userInfo: window repeats: NO];
   watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
@@ -4291,7 +4290,6 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseSentAt = 0;
   QuirkProbeMenuClosedAt = 0;
   QuirkProbeMenuOpenedForClose = NO;
-  QuirkProbeCloseSeen = NO;
   watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
                                   userInfo: nil repeats: YES];
   rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
