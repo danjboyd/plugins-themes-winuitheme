@@ -16303,12 +16303,69 @@ static volatile LONG QuirkProbeSwapAbsent = 0;
 /* Per step: blank and absent samples. */
 static volatile LONG QuirkProbeSwapStepBlank[32];
 static volatile LONG QuirkProbeSwapStepAbsent[32];
-
 typedef struct
 {
   HWND windows[8];
   int count;
 } QuirkProbeSwapWindows;
+
+/* When the step under way began (GetTickCount64), and what the first
+   blank reads saw, for the report. */
+static volatile unsigned long long QuirkProbeSwapStepAt = 0;
+static char QuirkProbeSwapNotes[1600];
+static int QuirkProbeSwapNoteCount = 0;
+
+/* One blank read: each window's ink, whether DWM cloaks it, its layered
+   alpha and its place. */
+static void
+QuirkProbeSwapNote(LONG step, QuirkProbeSwapWindows *found, NSInteger *inks)
+{
+  typedef HRESULT (WINAPI *GetAttributeIMP)(HWND, DWORD, PVOID, DWORD);
+  static GetAttributeIMP getAttribute = NULL;
+  static int looked = 0;
+  size_t used = strlen(QuirkProbeSwapNotes);
+  int i;
+
+  if (QuirkProbeSwapNoteCount >= 6 || used > sizeof(QuirkProbeSwapNotes) - 260)
+    {
+      return;
+    }
+  if (looked == 0)
+    {
+      HMODULE module = LoadLibraryW(L"dwmapi.dll");
+
+      getAttribute = module ? (GetAttributeIMP)GetProcAddress(module, "DwmGetWindowAttribute") : NULL;
+      looked = 1;
+    }
+  QuirkProbeSwapNoteCount++;
+  used += snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used,
+                   "%s[step %ld +%llums:", used ? " " : "", (long)step,
+                   GetTickCount64() - QuirkProbeSwapStepAt);
+  for (i = 0; i < found->count && used < sizeof(QuirkProbeSwapNotes) - 80; i++)
+    {
+      HWND hwnd = found->windows[i];
+      DWORD cloaked = 0;
+      BYTE alpha = 255;
+      DWORD flags = 0;
+      RECT rect;
+
+      if (getAttribute != NULL)
+        {
+          getAttribute(hwnd, 14 /* DWMWA_CLOAKED */, &cloaked, sizeof(cloaked));
+        }
+      if (GetWindowLongPtrW(hwnd, GWL_EXSTYLE) & WS_EX_LAYERED)
+        {
+          GetLayeredWindowAttributes(hwnd, NULL, &alpha, &flags);
+        }
+      GetWindowRect(hwnd, &rect);
+      used += snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used,
+                       " w%d ink %ld cloak %lu alpha %u%s at %ld,%ld %ldx%ld", i, (long)inks[i],
+                       (unsigned long)cloaked, (unsigned)alpha, (flags & LWA_ALPHA) ? "" : "(no LWA)",
+                       (long)rect.left, (long)rect.top, (long)(rect.right - rect.left),
+                       (long)(rect.bottom - rect.top));
+    }
+  snprintf(QuirkProbeSwapNotes + used, sizeof(QuirkProbeSwapNotes) - used, "]");
+}
 
 static WINBOOL CALLBACK
 QuirkProbeSwapCollect(HWND hwnd, LPARAM data)
@@ -16413,6 +16470,7 @@ QuirkProbeSwapSampler(LPVOID unused)
       LONG step = QuirkProbeSwapStep;
       QuirkProbeSwapWindows found;
       BOOL drawn = NO;
+      NSInteger inks[8];
       int i;
 
       if (step <= 0)
@@ -16422,9 +16480,10 @@ QuirkProbeSwapSampler(LPVOID unused)
         }
       found.count = 0;
       EnumWindows(QuirkProbeSwapCollect, (LPARAM)&found);
-      for (i = 0; i < found.count && drawn == NO; i++)
+      for (i = 0; i < found.count; i++)
         {
-          if (QuirkProbeSwapInk(found.windows[i]) >= 30)
+          inks[i] = QuirkProbeSwapInk(found.windows[i]);
+          if (inks[i] >= 30)
             {
               drawn = YES;
             }
@@ -16441,6 +16500,7 @@ QuirkProbeSwapSampler(LPVOID unused)
       else if (found.count > 0)
         {
           InterlockedIncrement(&QuirkProbeSwapBlank);
+          QuirkProbeSwapNote(step, &found, inks);
           if (step < 32)
             {
               InterlockedIncrement(&QuirkProbeSwapStepBlank[step]);
@@ -16585,6 +16645,8 @@ QuirkProbeMenuItemPoint(NSMenu *menu, NSInteger index)
   QuirkProbeSwapSamples = QuirkProbeSwapDrawn = QuirkProbeSwapBlank = QuirkProbeSwapAbsent = 0;
   memset((void *)QuirkProbeSwapStepBlank, 0, sizeof(QuirkProbeSwapStepBlank));
   memset((void *)QuirkProbeSwapStepAbsent, 0, sizeof(QuirkProbeSwapStepAbsent));
+  QuirkProbeSwapNotes[0] = 0;
+  QuirkProbeSwapNoteCount = 0;
   sampler = CreateThread(NULL, 0, QuirkProbeSwapSampler, NULL, 0, NULL);
   for (round = 0; round < 3; round++)
     {
@@ -16595,10 +16657,12 @@ QuirkProbeMenuItemPoint(NSMenu *menu, NSInteger index)
           NSPoint point = QuirkProbeMenuItemPoint(overflow, order[i]);
 
           [steps addObject: [NSString stringWithFormat: @"move to %@", titles[order[i]]]];
+          QuirkProbeSwapStepAt = GetTickCount64();
           QuirkProbeSwapStep = ++step;
           QuirkProbePostMouse(NSMouseMoved, overflowWindow, point);
           QuirkProbeDispatchEvents(0.35);
           [steps addObject: [NSString stringWithFormat: @"click %@, its submenu open", titles[order[i]]]];
+          QuirkProbeSwapStepAt = GetTickCount64();
           QuirkProbeSwapStep = ++step;
           QuirkProbePostMouse(NSLeftMouseDown, overflowWindow, point);
           QuirkProbeDispatchEvents(0.1);
@@ -16636,9 +16700,9 @@ QuirkProbeMenuItemPoint(NSMenu *menu, NSInteger index)
   else
     {
       [self fail: @"menu-swap-stays-drawn" detail: [NSString stringWithFormat:
-        @"of %ld screen reads, %ld showed a blank submenu and %ld no submenu: %@",
+        @"of %ld screen reads, %ld showed a blank submenu and %ld no submenu: %@. Blank reads: %s",
         (long)QuirkProbeSwapSamples, (long)QuirkProbeSwapBlank, (long)QuirkProbeSwapAbsent,
-        [bad componentsJoinedByString: @"; "]]];
+        [bad componentsJoinedByString: @"; "], QuirkProbeSwapNotes]];
     }
 
  done:
