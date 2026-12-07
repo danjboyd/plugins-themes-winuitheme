@@ -4373,6 +4373,20 @@ QuirkProbeContextMenuShowing(void)
       QuirkProbeMenuClosedAt = GetTickCount64();
     }
   waited = (QuirkProbeMenuClosedAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
+  {
+    HMODULE theme = GetModuleHandleW(L"WinUITheme.dll");
+    unsigned *debug = theme ? (unsigned *)GetProcAddress(theme, "WinUIThemeMenuCloseDebug") : NULL;
+
+    if (debug != NULL)
+      {
+        ASSIGN(QuirkProbeMenuSeen, ([NSString stringWithFormat: @"theme timer: %u ticks, %u saw a queued close, %u ended, %u dismissed",
+                                                debug[0], debug[1], debug[2], debug[3]]));
+      }
+    else
+      {
+        ASSIGN(QuirkProbeMenuSeen, @"theme timer: no debug counters");
+      }
+  }
   windowClosed = ([window isVisible] == NO);
   [view setMenu: nil];
   [window orderOut: nil];
@@ -4390,14 +4404,14 @@ QuirkProbeContextMenuShowing(void)
   else
     {
       [self fail: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
-        @"WM_CLOSE while the menu tracked: menu %@, window %@ (the close %@, %@ in Windows' queue; %lu watch ticks, queue up to %lu)",
+        @"WM_CLOSE while the menu tracked: menu %@, window %@ (the close %@, %@ in Windows' queue; %lu watch ticks, queue up to %lu; %@)",
         (waited < 0) ? @"never closed" : [NSString stringWithFormat: @"closed %.2f s later", waited],
         windowClosed ? @"closed" : @"still open",
         QuirkProbeCloseQueuedAt ? [NSString stringWithFormat: @"queued %.2f s after posting",
                                     (QuirkProbeCloseQueuedAt - QuirkProbeCloseSentAt) / 1000.0]
                                 : @"never seen queued while tracking",
         QuirkProbeClosePendingAt ? @"seen waiting" : @"never seen waiting",
-        (unsigned long)QuirkProbeWatchTicks, (unsigned long)QuirkProbeQueueMost]];
+        (unsigned long)QuirkProbeWatchTicks, (unsigned long)QuirkProbeQueueMost, QuirkProbeMenuSeen]];
     }
 #else
   [self skip: @"context-menu-ends-on-close" detail: @"Windows only"];

@@ -155,6 +155,9 @@ WinUIThemeAppIsForeground(void)
 #endif
 }
 
+/* Temporary, for QuirkProbe: ticks, ticks that saw a queued close, ends. */
+__declspec(dllexport) unsigned WinUIThemeMenuCloseDebug[4] = {0, 0, 0, 0};
+
 @implementation WinUIThemeMenuEscape
 
 + (void) closeMenuOnEscape: (NSTimer *)timer
@@ -182,10 +185,20 @@ WinUIThemeAppIsForeground(void)
       }
   }
 #endif
+  WinUIThemeMenuCloseDebug[0]++;
+  if ([GSCurrentServer() winUIThemeHasQueuedWindowClose])
+    {
+      WinUIThemeMenuCloseDebug[1]++;
+    }
+  if (WinUIThemeMenuDismissed)
+    {
+      WinUIThemeMenuCloseDebug[3]++;
+    }
   if (WinUIThemeMenuDismissed == NO
       && ([GSCurrentServer() winUIThemeHasQueuedWindowClose]
           || (WinUIThemeTrackingInForeground && WinUIThemeAppIsForeground() == NO)))
     {
+      WinUIThemeMenuCloseDebug[2]++;
       WinUIThemeEndMenuTracking(WinUIThemeTrackingRootView != nil
                                   ? [WinUIThemeTrackingRootView menu] : menu, 0);
       [timer invalidate];
