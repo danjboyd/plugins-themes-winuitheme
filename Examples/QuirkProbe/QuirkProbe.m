@@ -16359,10 +16359,11 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
                                                      pullsDown: NO];
   NSRect anchorOnScreen;
   NSPoint start, onAnchor;
-  NSPoint targets[3];
-  NSString *names[3] = { @"within the panel", @"onto the main window's content",
-                         @"onto the main window's title bar" };
-  NSString *outcome[3] = { @"no tip", @"no tip", @"no tip" };
+  NSPoint targets[4], starts[4];
+  NSString *names[4] = { @"within the panel", @"onto the main window's content",
+                         @"onto the main window's title bar",
+                         @"onto the main window's content, in from the panel's title bar" };
+  NSString *outcome[4] = { @"no tip", @"no tip", @"no tip", @"no tip" };
   NSWindow *tip;
   NSMutableArray *seen = [NSMutableArray array];
   BOOL anyShown = NO, anyStuck = NO;
@@ -16388,15 +16389,22 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
   targets[0] = start;
   targets[1] = NSMakePoint(NSMidX([main frame]), NSMidY([main frame]) - 20);
   targets[2] = NSMakePoint(NSMidX([main frame]), NSMaxY([main frame]) - 12);
+  /* Last, the pointer comes onto the pop-up over the panel's title bar,
+     as a hand coming down from above does: with the theme drawing the
+     caption (danjboyd/libs-back's carry), the client area was then never
+     tracked for leaving, and the jump left the tip up. */
+  targets[3] = targets[1];
+  starts[0] = starts[1] = starts[2] = start;
+  starts[3] = NSMakePoint(NSMidX(anchorOnScreen), NSMaxY([prefs frame]) - 12);
 
-  for (round = 0; round < 3; round++)
+  for (round = 0; round < 4; round++)
     {
       BOOL hidden = NO;
       NSInteger wait;
 
-      QuirkProbeSetPointer(start);
+      QuirkProbeSetPointer(starts[round]);
       QuirkProbeDispatchEvents(0.3);
-      QuirkProbeGlidePointer(start, onAnchor);
+      QuirkProbeGlidePointer(starts[round], onAnchor);
       for (wait = 0; wait < 15 && QuirkProbeVisibleToolTip() == nil; wait++)
         {
           QuirkProbeDispatchEvents(0.1);
@@ -16445,14 +16453,16 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
   else if (anyStuck == NO)
     {
       [self pass: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@) and %@ (%@)",
-        names[0], outcome[0], names[1], outcome[1], names[2], outcome[2]]];
+        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@), %@ (%@) and %@ (%@)",
+        names[0], outcome[0], names[1], outcome[1], names[2], outcome[2],
+        names[3], outcome[3]]];
     }
   else
     {
       [self fail: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"%@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
-        names[2], outcome[2], [seen componentsJoinedByString: @"; "]]];
+        @"%@ %@, %@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
+        names[2], outcome[2], names[3], outcome[3],
+        [seen componentsJoinedByString: @"; "]]];
     }
   QuirkProbeSetPointer(NSMakePoint(10, 10));
   QuirkProbeDispatchEvents(0.2);
