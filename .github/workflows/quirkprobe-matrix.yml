@@ -119,8 +119,7 @@ jobs:
             [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
             *) echo "::error::libs_back_ref must be a full 40-character commit SHA"; exit 1 ;;
           esac
-          test "$(tr -d "
-" < libs-back/.git/HEAD)" = "$REF"  # no git in this MSYS2; a SHA checkout is detached
+          grep -qx "$REF" libs-back/.git/HEAD  # no git in this MSYS2; a SHA checkout is detached
           pacman -S --noconfirm --needed mingw-w64-clang-x86_64-autotools mingw-w64-clang-x86_64-lld mingw-w64-clang-x86_64-cairo
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           cd libs-back
