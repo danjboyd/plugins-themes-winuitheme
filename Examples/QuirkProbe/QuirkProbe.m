@@ -936,6 +936,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkPopUpClick;
 - (void) checkContextMenuClick;
 - (void) checkContextMenuEndsOnClose;
+- (void) checkContextMenuEscape;
 - (void) checkHoverUnderPointer;
 - (void) checkWindowsMenuConventions;
 - (void) checkAccentColor;
@@ -4222,6 +4223,87 @@ QuirkProbeContextMenuShowing(void)
                                       timestamp: 0 windowNumber: [window windowNumber] context: nil
                                     eventNumber: 0 clickCount: 1 pressure: 0]
            atStart: NO];
+}
+
+- (void) pressEscapeWhileTracking: (NSTimer *)timer
+{
+  NSWindow *window = [timer userInfo];
+  NSString *escape = [NSString stringWithFormat: @"%C", (unichar)0x1b];
+
+  QuirkProbeMenuOpenedForClose = QuirkProbeContextMenuShowing();
+  QuirkProbeCloseSentAt = GetTickCount64();
+  [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: escape charactersIgnoringModifiers: escape
+                                    isARepeat: NO keyCode: 0x1b]
+           atStart: NO];
+}
+
+/* Escape closes a context menu, as on Windows (the theme's tracking timer
+   looks for it; checkContextMenuEndsOnClose's close is found the same
+   way). */
+- (void) checkContextMenuEscape
+{
+#ifdef _WIN32
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 340, 220) title: @"QuirkProbe Escape While Tracking"];
+  NSTextView *view = AUTORELEASE([[NSTextView alloc] initWithFrame: [[window contentView] bounds]]);
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Context"]);
+  NSTimer *escape, *watcher, *rescue;
+  NSEvent *press;
+  double waited;
+
+  [[window contentView] addSubview: view];
+  [[menu addItemWithTitle: @"Cut" action: @selector(contextItemChosen:) keyEquivalent: @""] setTarget: self];
+  [view setMenu: menu];
+  [window makeFirstResponder: view];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.3);
+  QuirkProbeCloseSentAt = 0;
+  QuirkProbeMenuClosedAt = 0;
+  QuirkProbeMenuOpenedForClose = NO;
+  QuirkProbeCloseSeen = YES;
+  escape = [NSTimer timerWithTimeInterval: 0.6 target: self selector: @selector(pressEscapeWhileTracking:)
+                                 userInfo: window repeats: NO];
+  watcher = [NSTimer timerWithTimeInterval: 0.05 target: self selector: @selector(watchMenuAfterClose:)
+                                  userInfo: nil repeats: YES];
+  rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
+                                 userInfo: window repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: escape forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: watcher forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
+  press = [NSEvent mouseEventWithType: NSRightMouseDown location: NSMakePoint(80, 80) modifierFlags: 0
+                            timestamp: [[NSProcessInfo processInfo] systemUptime]
+                         windowNumber: [window windowNumber] context: nil
+                          eventNumber: 0 clickCount: 1 pressure: 1];
+  [NSMenu popUpContextMenu: menu withEvent: press forView: view];
+  [escape invalidate];
+  [watcher invalidate];
+  [rescue invalidate];
+  if (QuirkProbeMenuClosedAt == 0 && QuirkProbeCloseSentAt > 0)
+    {
+      QuirkProbeMenuClosedAt = GetTickCount64();
+    }
+  waited = (QuirkProbeCloseSentAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
+  [view setMenu: nil];
+  [window orderOut: nil];
+  if (QuirkProbeCloseSentAt == 0 || QuirkProbeMenuOpenedForClose == NO)
+    {
+      [self fail: @"context-menu-escape" detail: @"no context menu opened"];
+    }
+  else if (waited < 1.0)
+    {
+      [self pass: @"context-menu-escape" detail: [NSString stringWithFormat:
+        @"Escape closed the context menu %.2f s later", waited]];
+    }
+  else
+    {
+      [self fail: @"context-menu-escape" detail: [NSString stringWithFormat:
+        @"the context menu stayed %.2f s after Escape", waited]];
+    }
+#else
+  [self skip: @"context-menu-escape" detail: @"Windows only"];
+#endif
 }
 
 /* A window asked to close while its context menu tracks (WM_CLOSE: the
@@ -17982,6 +18064,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkPopUpClick)];
   [self runCheck: @selector(checkContextMenuClick)];
   [self runCheck: @selector(checkContextMenuEndsOnClose)];
+  [self runCheck: @selector(checkContextMenuEscape)];
   [self runCheck: @selector(checkHoverUnderPointer)];
   [self runCheck: @selector(checkFileDialogFilters)];
   [self runCheck: @selector(checkScrollerStripNarrowsContent)];
