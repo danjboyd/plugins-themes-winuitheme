@@ -1939,3 +1939,24 @@ WinUIThemeWindowIntegrationFixCaptionBoxes(NSWindow *window)
   (void)window;
 #endif
 }
+
+BOOL
+WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked)
+{
+#ifdef _WIN32
+  HWND hwnd = WinUIThemeWindowHandle(window);
+  WinUIThemeDwmSetWindowAttributeFunc setAttribute = WinUIThemeDwmSetWindowAttributeProc();
+  /* Win32's 4-byte BOOL, as DWM reads it. */
+  WINBOOL value = cloaked ? TRUE : FALSE;
+
+  if (hwnd == NULL || setAttribute == NULL || IsWindow(hwnd) == FALSE)
+    {
+      return NO;
+    }
+  return SUCCEEDED(setAttribute(hwnd, 13 /* DWMWA_CLOAK */, &value, sizeof(value))) ? YES : NO;
+#else
+  (void)window;
+  (void)cloaked;
+  return NO;
+#endif
+}

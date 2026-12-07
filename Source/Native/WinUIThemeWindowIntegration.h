@@ -72,4 +72,9 @@ BOOL WinUIThemeWindowShowsMica(NSWindow *window);
    half a second later. */
 void WinUIThemeWindowIntegrationSuspendTransitions(NSWindow *window, NSWindow *other);
 
+/* Cloaks a window, or uncloaks it (DWMWA_CLOAK): cloaked, it is on the
+   screen as far as Windows and libs-back know, and paints, but the
+   desktop doesn't show it. NO when it can't be done. */
+BOOL WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked);
+
 #endif

@@ -877,6 +877,7 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL dialog = themed && WinUIThemeWindowIsDialog(window);
   BOOL shown = NO;
   BOOL hold = NO;
+  BOOL cloaked = NO;
 
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
@@ -950,10 +951,14 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
     }
-  /* Held transparent until it has drawn on the screen. */
+  /* Held out of sight until it has drawn on the screen: cloaked, so the
+     desktop shows nothing of it. Transparent instead (where it can't be
+     cloaked), it still showed for a frame as a faint blank panel, in a
+     move between submenus (QuirkProbe menu-swap-stays-drawn). */
   if (hold && [window windowNumber] != 0)
     {
-      [window setAlphaValue: 0.0];
+      cloaked = WinUIThemeWindowIntegrationCloak(window, YES);
+      [window setAlphaValue: cloaked ? 1.0 : 0.0];
     }
   if (originalIMP != NULL)
     {
@@ -981,7 +986,11 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
       [window display];
       [window flushWindow];
     }
-  if (hold)
+  if (cloaked)
+    {
+      WinUIThemeWindowIntegrationCloak(window, NO);
+    }
+  else if (hold)
     {
       [window setAlphaValue: 1.0];
     }
