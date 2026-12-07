@@ -759,6 +759,77 @@ WinUIThemeWindowIsMenuPanel(NSWindow *window)
 static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
 static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
 
+/* While menus swap (WinUIThemeBeginMenuSwap): the menu windows closed,
+   still on the screen, under the new one, until it is there too. Hidden
+   first, the old submenu left the space empty while the next one drew (a
+   frame with no submenu on most moves between File, Edit and View); and
+   a click on an open submenu's item, which closes and reopens it, showed
+   it blank for a frame (workforce-winqa, 2026-12-07). Hidden as the swap
+   ended, it still left the desktop empty for a frame: the desktop shows a
+   window 50-80 ms after it is shown, on CI's VM, and hides one sooner
+   (QuirkProbe menu-swap-stays-drawn). So the old one goes a little later,
+   or as soon as any menu closes otherwise. */
+static NSUInteger WinUIThemeMenuSwapDepth = 0;
+static NSMutableArray *WinUIThemeMenuSwapClosed = nil;
+static const NSTimeInterval WinUIThemeMenuSwapLinger = 0.15;
+
+static void
+WinUIThemeHideClosedMenus(void)
+{
+  NSArray *closed = WinUIThemeMenuSwapClosed;
+  NSEnumerator *enumerator = nil;
+  NSWindow *window = nil;
+
+  if (closed == nil || WinUIThemeMenuSwapDepth > 0)
+    {
+      return;
+    }
+  WinUIThemeMenuSwapClosed = nil;
+  enumerator = [closed objectEnumerator];
+  while ((window = [enumerator nextObject]) != nil)
+    {
+      [window orderOut: nil];
+    }
+  RELEASE(closed);
+}
+
+@interface WinUIThemeMenuSwapHider : NSObject
++ (void) hideClosedMenus: (id)unused;
+@end
+
+@implementation WinUIThemeMenuSwapHider
++ (void) hideClosedMenus: (id)unused
+{
+  WinUIThemeHideClosedMenus();
+}
+@end
+
+void
+WinUIThemeBeginMenuSwap(void)
+{
+  WinUIThemeMenuSwapDepth++;
+}
+
+void
+WinUIThemeEndMenuSwap(void)
+{
+  Class hider = [WinUIThemeMenuSwapHider class];
+
+  if (WinUIThemeMenuSwapDepth == 0 || --WinUIThemeMenuSwapDepth > 0
+      || [WinUIThemeMenuSwapClosed count] == 0)
+    {
+      return;
+    }
+  [NSObject cancelPreviousPerformRequestsWithTarget: hider
+                                           selector: @selector(hideClosedMenus:)
+                                             object: nil];
+  [hider performSelector: @selector(hideClosedMenus:)
+              withObject: nil
+              afterDelay: WinUIThemeMenuSwapLinger
+                 inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
+                                   NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil]];
+}
+
 /* The windows of a shown menu's submenus, made ahead (deferred, they'd be
    made as each opens): moving from one to the next (File to Edit) then
    shows a window that exists, not one Windows makes mid-swap, which on a
@@ -841,10 +912,35 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL dialog = themed && WinUIThemeWindowIsDialog(window);
   BOOL shown = NO;
   BOOL hold = NO;
+  BOOL cloaked = NO;
 
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
       WinUIThemeLastMenuClosed = WinUIThemeMotionNow();
+      if (WinUIThemeMenuSwapDepth > 0)
+        {
+          if (WinUIThemeMenuSwapClosed == nil)
+            {
+              WinUIThemeMenuSwapClosed = [[NSMutableArray alloc] init];
+            }
+          if ([WinUIThemeMenuSwapClosed indexOfObjectIdenticalTo: window] == NSNotFound)
+            {
+              [WinUIThemeMenuSwapClosed addObject: window];
+            }
+          return;
+        }
+      /* A menu closing otherwise (the menus closing, a move onto an item
+         with no submenu): the ones left from a swap go now too. */
+      if (WinUIThemeMenuSwapClosed != nil)
+        {
+          [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
+          WinUIThemeHideClosedMenus();
+        }
+    }
+  if (place != NSWindowOut && WinUIThemeMenuSwapClosed != nil)
+    {
+      /* Opened again in the swap: it stays. */
+      [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
     }
   if (place != NSWindowOut && [window isVisible] == NO
       && [[GSTheme theme] isKindOfClass: [WinUITheme class]])
@@ -897,10 +993,14 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
     }
-  /* Held transparent until it has drawn on the screen. */
+  /* Held out of sight until it has drawn on the screen: cloaked, so the
+     desktop shows nothing of it. Transparent instead (where it can't be
+     cloaked), it still showed for a frame as a faint blank panel, in a
+     move between submenus (QuirkProbe menu-swap-stays-drawn). */
   if (hold && [window windowNumber] != 0)
     {
-      [window setAlphaValue: 0.0];
+      cloaked = WinUIThemeWindowIntegrationCloak(window, YES);
+      [window setAlphaValue: cloaked ? 1.0 : 0.0];
     }
   if (originalIMP != NULL)
     {
@@ -928,7 +1028,11 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
       [window display];
       [window flushWindow];
     }
-  if (hold)
+  if (cloaked)
+    {
+      WinUIThemeWindowIntegrationCloak(window, NO);
+    }
+  else if (hold)
     {
       [window setAlphaValue: 1.0];
     }

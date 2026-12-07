@@ -332,10 +332,13 @@ static void
 WinUIThemeSetTransitionsDisabled(HWND hwnd, BOOL disabled)
 {
   WinUIThemeDwmSetWindowAttributeFunc setAttribute = WinUIThemeDwmSetWindowAttributeProc();
+  /* Win32's 4-byte BOOL: DWM refuses the attribute in Objective-C's
+     1-byte one, so the transitions were never turned off. */
+  WINBOOL value = disabled ? TRUE : FALSE;
 
   if (hwnd != NULL && setAttribute != NULL && IsWindow(hwnd))
     {
-      setAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &disabled, sizeof(disabled));
+      setAttribute(hwnd, DWMWA_TRANSITIONS_FORCEDISABLED, &value, sizeof(value));
     }
 }
 
@@ -1937,5 +1940,38 @@ WinUIThemeWindowIntegrationFixCaptionBoxes(NSWindow *window)
     }
 #else
   (void)window;
+#endif
+}
+
+BOOL
+WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked)
+{
+#ifdef _WIN32
+  HWND hwnd = WinUIThemeWindowHandle(window);
+  WinUIThemeDwmSetWindowAttributeFunc setAttribute = WinUIThemeDwmSetWindowAttributeProc();
+  /* Win32's 4-byte BOOL, as DWM reads it. */
+  WINBOOL value = cloaked ? TRUE : FALSE;
+
+  if (hwnd == NULL || setAttribute == NULL || IsWindow(hwnd) == FALSE)
+    {
+      return NO;
+    }
+  if (cloaked)
+    {
+      /* Shown at once when uncloaked, with no fade in from what it was
+         before it drew. */
+      WinUIThemeSetTransitionsDisabled(hwnd, YES);
+    }
+  else
+    {
+      /* What was drawn while cloaked reaches the window first: GDI
+         batches it. */
+      GdiFlush();
+    }
+  return SUCCEEDED(setAttribute(hwnd, 13 /* DWMWA_CLOAK */, &value, sizeof(value))) ? YES : NO;
+#else
+  (void)window;
+  (void)cloaked;
+  return NO;
 #endif
 }
