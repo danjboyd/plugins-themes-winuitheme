@@ -4186,6 +4186,11 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseSentAt = GetTickCount64();
   [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
                                     timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: @"x" charactersIgnoringModifiers: @"x"
+                                    isARepeat: NO keyCode: 'X']
+           atStart: NO];
+  [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
                                    characters: escape charactersIgnoringModifiers: escape
                                     isARepeat: NO keyCode: 0x1b]
            atStart: NO];
@@ -4193,7 +4198,7 @@ QuirkProbeContextMenuShowing(void)
 
 /* Escape closes a context menu, as on Windows (the theme's tracking timer
    looks for it; checkContextMenuEndsOnClose's close is found the same
-   way). */
+   way), also after another key, which the menu keeps from the window. */
 - (void) checkContextMenuEscape
 {
 #ifdef _WIN32
@@ -4203,6 +4208,7 @@ QuirkProbeContextMenuShowing(void)
   NSTimer *escape, *watcher, *rescue;
   NSEvent *press;
   double waited;
+  BOOL typed;
 
   [[window contentView] addSubview: view];
   [[menu addItemWithTitle: @"Cut" action: @selector(contextItemChosen:) keyEquivalent: @""] setTarget: self];
@@ -4236,21 +4242,26 @@ QuirkProbeContextMenuShowing(void)
       QuirkProbeMenuClosedAt = GetTickCount64();
     }
   waited = (QuirkProbeCloseSentAt > 0) ? (QuirkProbeMenuClosedAt - QuirkProbeCloseSentAt) / 1000.0 : -1;
+  [window makeKeyWindow];
+  QuirkProbeDispatchEvents(0.3);
+  typed = ([[view string] length] > 0);
   [view setMenu: nil];
   [window orderOut: nil];
   if (QuirkProbeCloseSentAt == 0 || QuirkProbeMenuOpenedForClose == NO)
     {
       [self fail: @"context-menu-escape" detail: @"no context menu opened"];
     }
-  else if (waited < 1.0)
+  else if (waited < 1.0 && typed == NO)
     {
       [self pass: @"context-menu-escape" detail: [NSString stringWithFormat:
-        @"Escape closed the context menu %.2f s later", waited]];
+        @"after another key, Escape closed the context menu %.2f s later; the key didn't reach the window",
+        waited]];
     }
   else
     {
       [self fail: @"context-menu-escape" detail: [NSString stringWithFormat:
-        @"the context menu stayed %.2f s after Escape", waited]];
+        @"a key, then Escape: the context menu closed %.2f s later; the key %@ the window", waited,
+        typed ? @"reached" : @"didn't reach"]];
     }
 #else
   [self skip: @"context-menu-escape" detail: @"Windows only"];
