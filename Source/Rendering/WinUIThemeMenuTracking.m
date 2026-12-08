@@ -121,8 +121,10 @@ WinUIThemeAppIsForeground(void)
 }
 
 /* Escape closes a menu, as on Windows. GNUstep's menu tracking ignores
-   keys, so a timer in the tracking mode looks for it. Other keys stay
-   queued for the window. The timer also closes the menus when the app
+   keys, so a timer in the tracking mode looks for it. Other keys pressed
+   meanwhile are dropped, as a native menu keeps them from the window: left
+   queued, one hid an Escape after it, and a Ctrl+Q quit the app once the
+   menu closed. The timer also closes the menus when the app
    loses the foreground. */
 @interface WinUIThemeMenuEscape : NSObject
 + (void) closeMenuOnEscape: (NSTimer *)timer;
@@ -143,23 +145,24 @@ WinUIThemeAppIsForeground(void)
       [timer invalidate];
       return;
     }
-  key = [NSApp nextEventMatchingMask: NSKeyDownMask
-                           untilDate: [NSDate distantPast]
-                              inMode: NSEventTrackingRunLoopMode
-                             dequeue: NO];
-
-  if (key == nil
-      || [[key charactersIgnoringModifiers] isEqualToString:
-           [NSString stringWithFormat: @"%C", (unichar)0x1b]] == NO)
+  /* The menu is on its way out: keys from here are the window's. */
+  if (WinUIThemeMenuDismissed)
     {
       return;
     }
-  [NSApp nextEventMatchingMask: NSKeyDownMask
-                     untilDate: [NSDate distantPast]
-                        inMode: NSEventTrackingRunLoopMode
-                       dequeue: YES];
-  WinUIThemeEndMenuTracking(menu, [key timestamp]);
-  [timer invalidate];
+  while ((key = [NSApp nextEventMatchingMask: NSKeyDownMask
+                                   untilDate: [NSDate distantPast]
+                                      inMode: NSEventTrackingRunLoopMode
+                                     dequeue: YES]) != nil)
+    {
+      if ([[key charactersIgnoringModifiers] isEqualToString:
+            [NSString stringWithFormat: @"%C", (unichar)0x1b]])
+        {
+          WinUIThemeEndMenuTracking(menu, [key timestamp]);
+          [timer invalidate];
+          return;
+        }
+    }
 }
 
 @end
