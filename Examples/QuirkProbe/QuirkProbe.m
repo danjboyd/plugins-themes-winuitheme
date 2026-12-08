@@ -910,6 +910,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkPopUpClick;
 - (void) checkContextMenuClick;
 - (void) checkContextMenuEndsOnClose;
+- (void) contextMenuEndsOnClose: (NSString *)probe;
+- (void) checkAltF4ClosesWindow;
 - (void) checkContextMenuEscape;
 - (void) checkHoverUnderPointer;
 - (void) checkWindowsMenuConventions;
@@ -4113,12 +4115,23 @@ static unsigned long long QuirkProbeMenuClosedAt = 0;
 static BOOL QuirkProbeMenuOpenedForClose = NO;
 
 #ifdef _WIN32
+/* Alt+F4's lParam: Alt down (bit 29), F4's scan code, one press. */
+#define QUIRKPROBE_ALT_F4 0x203E0001
+static BOOL QuirkProbeCloseWithAltF4 = NO;
+
 static DWORD WINAPI
 QuirkProbeSendCloseLater(LPVOID handle)
 {
   Sleep(600);
   QuirkProbeCloseSentAt = GetTickCount64();
-  PostMessageW((HWND)handle, WM_CLOSE, 0, 0);
+  if (QuirkProbeCloseWithAltF4)
+    {
+      PostMessageW((HWND)handle, WM_SYSKEYDOWN, VK_F4, QUIRKPROBE_ALT_F4);
+    }
+  else
+    {
+      PostMessageW((HWND)handle, WM_CLOSE, 0, 0);
+    }
   return 0;
 }
 #endif
@@ -4263,7 +4276,7 @@ QuirkProbeContextMenuShowing(void)
    does (Workforce stress run: libs-gui's tracking hands the close to its
    window and tracks on, so the app looked hung). The menu opens as a
    right-click's would, and tracks until something ends it. */
-- (void) checkContextMenuEndsOnClose
+- (void) contextMenuEndsOnClose: (NSString *)probe
 {
 #ifdef _WIN32
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
@@ -4324,24 +4337,109 @@ QuirkProbeContextMenuShowing(void)
 
   if (QuirkProbeCloseSentAt == 0 || QuirkProbeMenuOpenedForClose == NO)
     {
-      [self fail: @"context-menu-ends-on-close" detail:
+      [self fail: probe detail:
         @"the right-click opened no context menu to close"];
     }
   else if (waited >= 0 && waited < 1.0 && windowClosed)
     {
-      [self pass: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
-        @"WM_CLOSE while the menu tracked: menu closed %.2f s later, then the window", waited]];
+      [self pass: probe detail: [NSString stringWithFormat:
+        @"%@ while the menu tracked: menu closed %.2f s later, then the window",
+        QuirkProbeCloseWithAltF4 ? @"Alt+F4" : @"WM_CLOSE", waited]];
     }
   else
     {
-      [self fail: @"context-menu-ends-on-close" detail: [NSString stringWithFormat:
-        @"WM_CLOSE while the menu tracked: menu %@, window %@",
+      [self fail: probe detail: [NSString stringWithFormat:
+        @"%@ while the menu tracked: menu %@, window %@",
+        QuirkProbeCloseWithAltF4 ? @"Alt+F4" : @"WM_CLOSE",
         (waited < 0) ? @"never closed" : [NSString stringWithFormat: @"closed %.2f s later", waited],
         windowClosed ? @"closed" : @"still open"]];
     }
 #else
-  [self skip: @"context-menu-ends-on-close" detail: @"Windows only"];
+  [self skip: probe detail: @"Windows only"];
 #endif
+}
+
+/* Alt+F4 closes the window (Workforce, winqa: it never did). Windows does
+   it, when the back end passes the key on to DefWindowProcW. The key is
+   posted to the window as Windows posts it. F4 alone, and Alt+F4 on a
+   window without a close button, close nothing, and other Alt keys still
+   reach the app. Carried back end only: a stock libs-back keeps the key. */
+- (void) checkAltF4ClosesWindow
+{
+#ifdef _WIN32
+  NSWindow *window, *fixed;
+  NSMutableArray *problems = [NSMutableArray array];
+  NSEvent *key = nil;
+
+  if ([GSCurrentServer() respondsToSelector: @selector(clientDrawsCaptions)] == NO)
+    {
+      [self skip: @"alt-f4-closes-window" detail: @"the backend isn't the carried libs-back"];
+      [self skip: @"context-menu-ends-on-alt-f4" detail: @"the backend isn't the carried libs-back"];
+      return;
+    }
+  fixed = [[NSWindow alloc] initWithContentRect: NSMakeRect(200, 300, 200, 120)
+                                      styleMask: NSTitledWindowMask
+                                        backing: NSBackingStoreBuffered
+                                          defer: NO];
+  [fixed setReleasedWhenClosed: NO];
+  [fixed makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.3);
+  PostMessageW((HWND)(intptr_t)[fixed windowNumber], WM_SYSKEYDOWN, VK_F4, QUIRKPROBE_ALT_F4);
+  QuirkProbeDispatchEvents(0.5);
+  if ([fixed isVisible] == NO)
+    {
+      [problems addObject: @"Alt+F4 closed a window without a close button"];
+    }
+  [fixed orderOut: nil];
+  RELEASE(fixed);
+
+  window = [self windowWithFrame: NSMakeRect(420, 300, 340, 220) title: @"QuirkProbe Alt+F4"];
+  [window makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.3);
+  PostMessageW((HWND)(intptr_t)[window windowNumber], WM_KEYDOWN, VK_F4, 0x003E0001);
+  QuirkProbeDispatchEvents(0.5);
+  if ([window isVisible] == NO)
+    {
+      [problems addObject: @"F4 alone closed the window"];
+    }
+  PostMessageW((HWND)(intptr_t)[window windowNumber], WM_SYSKEYDOWN, 'E', 0x20120001);
+  key = [NSApp nextEventMatchingMask: NSKeyDownMask
+                           untilDate: [NSDate dateWithTimeIntervalSinceNow: 1.0]
+                              inMode: NSDefaultRunLoopMode
+                             dequeue: YES];
+  if ([[[key charactersIgnoringModifiers] lowercaseString] isEqualToString: @"e"] == NO)
+    {
+      [problems addObject: @"Alt+E didn't reach the app"];
+    }
+  PostMessageW((HWND)(intptr_t)[window windowNumber], WM_SYSKEYDOWN, VK_F4, QUIRKPROBE_ALT_F4);
+  QuirkProbeDispatchEvents(0.5);
+  if ([window isVisible])
+    {
+      [problems addObject: @"Alt+F4 left the window open"];
+    }
+  [window orderOut: nil];
+  if ([problems count] == 0)
+    {
+      [self pass: @"alt-f4-closes-window" detail:
+        @"Alt+F4 closes the window, F4 alone doesn't; without a close button it stays; Alt+E reaches the app"];
+    }
+  else
+    {
+      [self fail: @"alt-f4-closes-window" detail: [problems componentsJoinedByString: @"; "]];
+    }
+
+  QuirkProbeCloseWithAltF4 = YES;
+  [self contextMenuEndsOnClose: @"context-menu-ends-on-alt-f4"];
+  QuirkProbeCloseWithAltF4 = NO;
+#else
+  [self skip: @"alt-f4-closes-window" detail: @"Windows only"];
+  [self skip: @"context-menu-ends-on-alt-f4" detail: @"Windows only"];
+#endif
+}
+
+- (void) checkContextMenuEndsOnClose
+{
+  [self contextMenuEndsOnClose: @"context-menu-ends-on-close"];
 }
 
 /* The context menu's item with a submenu, clicked for real while the menu
@@ -18689,6 +18787,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkPopUpClick)];
   [self runCheck: @selector(checkContextMenuClick)];
   [self runCheck: @selector(checkContextMenuEndsOnClose)];
+  [self runCheck: @selector(checkAltF4ClosesWindow)];
   [self runCheck: @selector(checkContextMenuEscape)];
   [self runCheck: @selector(checkHoverUnderPointer)];
   [self runCheck: @selector(checkFileDialogFilters)];
