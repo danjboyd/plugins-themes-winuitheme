@@ -23,13 +23,18 @@ on:
         required: false
         default: ""
       backend:
-        description: "libs-back to run on: stock (MSYS2's) or carry (danjboyd/libs-back carry-0.32.0.5)"
+        description: "libs-back to run on: stock (MSYS2's), carry (danjboyd/libs-back carry-0.32.0.5), or carry-src (built from libs_back_ref)"
         required: false
         default: stock
         type: choice
         options:
           - stock
           - carry
+          - carry-src
+      libs_back_ref:
+        description: "carry-src only: danjboyd/libs-back full commit SHA to build and install over MSYS2's libs-back"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -93,6 +98,40 @@ jobs:
           curl -sSfL -o /tmp/back.pkg.tar.zst "$URL"
           echo "$SHA256  /tmp/back.pkg.tar.zst" | sha256sum -c -
           pacman -U --noconfirm /tmp/back.pkg.tar.zst
+
+      # backend=carry-src: a carry candidate not yet packaged, built from
+      # danjboyd/libs-back at an exact commit and installed over MSYS2's
+      # libs-back (no package, no release), as for the 0.33 carry.
+      - name: Check out libs-back (carry-src)
+        if: github.event.inputs.backend == 'carry-src'
+        uses: actions/checkout@v4
+        with:
+          repository: danjboyd/libs-back
+          ref: ${{ github.event.inputs.libs_back_ref }}
+          path: libs-back
+
+      - name: Build libs-back (carry-src)
+        if: github.event.inputs.backend == 'carry-src'
+        env:
+          REF: ${{ github.event.inputs.libs_back_ref }}
+        run: |
+          case "$REF" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::libs_back_ref must be a full 40-character commit SHA"; exit 1 ;;
+          esac
+          grep -qx "$REF" libs-back/.git/HEAD  # no git in this MSYS2; a SHA checkout is detached
+          pacman -S --noconfirm --needed mingw-w64-clang-x86_64-autotools mingw-w64-clang-x86_64-lld mingw-w64-clang-x86_64-cairo
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          cd libs-back
+          # As the carry's packaging/msys2/PKGBUILD builds it.
+          export LDFLAGS="-lc++"
+          ./configure --enable-graphics=cairo --prefix=/clang64 \
+            --build=x86_64-w64-mingw32 --host=x86_64-w64-mingw32 --target=x86_64-w64-mingw32 \
+            CC=/clang64/bin/clang CXX=/clang64/bin/clang++
+          make -j4 messages=yes CC=/clang64/bin/clang CXX=/clang64/bin/clang++ \
+            OBJCFLAGS="-U__block -D__block= -Wno-error=incompatible-pointer-types -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-format"
+          make install
+          echo "libs-back $REF installed over MSYS2's"
 
       - name: Toolchain
         run: |
