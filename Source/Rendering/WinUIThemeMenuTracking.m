@@ -102,7 +102,7 @@ WinUIThemeEndMenuTracking(NSMenu *menu, NSTimeInterval timestamp)
    when it is lost, as a native menu's do, not when it never had it. */
 static BOOL WinUIThemeTrackingInForeground = NO;
 
-static BOOL
+BOOL
 WinUIThemeAppIsForeground(void)
 {
 #ifdef _WIN32

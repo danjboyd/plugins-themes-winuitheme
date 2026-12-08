@@ -262,6 +262,8 @@ static NSMenu *WinUIThemeOverflowHolder = nil;
 static NSMenu *WinUIThemeSessionPressMenu = nil;
 static NSInteger WinUIThemeSessionPressIndex = -1;
 static BOOL WinUIThemeSessionBarTracksMoves = NO;
+/* Looks, while the session lasts, for the app losing the foreground. */
+static NSTimer *WinUIThemeSessionForegroundTimer = nil;
 
 /* Alt down with nothing else pressed since; Alt down at all. */
 static BOOL WinUIThemeAltAlone = NO;
@@ -285,12 +287,24 @@ static const NSTimeInterval WinUIThemeSubmenuAimDelay = 0.3;
 @interface WinUIThemeMenuBarSessionObserver : NSObject
 + (void) windowWillLeave: (NSNotification *)notification;
 + (void) hoverSettled: (id)unused;
++ (void) checkForeground: (NSTimer *)timer;
 @end
 
 @implementation WinUIThemeMenuBarSessionObserver
 + (void) windowWillLeave: (NSNotification *)notification
 {
   if ([notification object] == [WinUIThemeSessionBar window])
+    {
+      WinUIThemeEndMenuBarSession();
+    }
+}
+
+/* Another app came to the front: the menus close, as a native menu's do.
+   libs-back doesn't deactivate the app (w32_activate.m), so its window
+   stays key and nothing says so. */
++ (void) checkForeground: (NSTimer *)timer
+{
+  if (WinUIThemeAppIsForeground() == NO)
     {
       WinUIThemeEndMenuBarSession();
     }
@@ -476,6 +490,8 @@ WinUIThemeEndMenuBarSession(void)
     {
       return;
     }
+  [WinUIThemeSessionForegroundTimer invalidate];
+  DESTROY(WinUIThemeSessionForegroundTimer);
   WinUIThemeCloseSessionMenus(0);
   [bar setHighlightedItemIndex: -1];
   if (WinUIThemeSessionBarTracksMoves == NO)
@@ -530,6 +546,21 @@ WinUIThemeBeginMenuBarSession(NSMenuView *bar, BOOL accessKeys)
              selector: @selector(windowWillLeave:)
                  name: NSWindowDidResizeNotification
                object: window];
+  /* Not if it never had it, as in tests. */
+  if (WinUIThemeAppIsForeground())
+    {
+      NSRunLoop *loop = [NSRunLoop currentRunLoop];
+
+      WinUIThemeSessionForegroundTimer
+        = RETAIN([NSTimer timerWithTimeInterval: 0.1
+                                         target: [WinUIThemeMenuBarSessionObserver class]
+                                       selector: @selector(checkForeground:)
+                                       userInfo: nil
+                                        repeats: YES]);
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSDefaultRunLoopMode];
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSEventTrackingRunLoopMode];
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSModalPanelRunLoopMode];
+    }
   [bar setNeedsDisplay: YES];
 }
 

@@ -280,6 +280,9 @@ void WinUIThemeSyncBrowserColumn(NSScrollView *scrollView);
    GSThemePopoverPanel), drawn as a WinUI flyout (WinUIThemeFlyouts.m). */
 BOOL WinUIThemeWindowIsFlyout(NSWindow *window);
 
+/* Whether the foreground window is the app's (WinUIThemeMenuTracking.m). */
+BOOL WinUIThemeAppIsForeground(void);
+
 /* The menu bar from the keyboard (#78) and its overflow (#77),
    WinUIThemeMenuBarKeyboard.m. -[NSApplication sendEvent:] offers it each
    event first; YES when it took the event. */
