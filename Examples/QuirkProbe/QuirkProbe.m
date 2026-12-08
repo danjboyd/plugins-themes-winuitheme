@@ -1001,6 +1001,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkPopupWindows;
 - (void) checkPopupShadow: (NSWindow *)menuWindow;
 - (void) checkMenuBarKeyboard: (NSWindow *)window;
+- (void) checkMenuBarForeground: (NSWindow *)window;
 - (void) checkMenuBarOverflow: (NSWindow *)window;
 - (void) checkMenuStyleMore: (NSWindow *)window;
 - (void) checkFlyoutSubmenus: (NSArray *)menus window: (NSWindow *)window bar: (NSMenuView *)bar
@@ -14360,6 +14361,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
       [self saveView: [[_lateWindow contentView] superview] named: @"late-window"];
       [self checkMenuBarTitles: _lateWindow];
       [self checkMenuBarKeyboard: _lateWindow];
+      [self checkMenuBarForeground: _lateWindow];
       [self checkMenuBarOverflow: _lateWindow];
       [self checkMenuStyleMore: _lateWindow];
       [self checkWindowsMenuConventions];
@@ -15079,6 +15081,71 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       QuirkProbeSendKey(window, escape, 0);
     }
   [(helpMenu != nil ? helpMenu : fileMenu) removeItem: altItem];
+}
+
+/* Switching to another app closes the menu bar's open menus, as on Windows
+   (Workforce, winqa: the "..." menu stayed up over its window). libs-back
+   doesn't deactivate the app, so its window stays key. The desktop's window
+   is made the foreground, and the probe's put back after. */
+- (void) checkMenuBarForeground: (NSWindow *)window
+{
+#ifdef _WIN32
+  NSMenuView *bar = (NSMenuView *)QuirkProbeFindViewOfClass([[window contentView] superview],
+                                                            [NSMenuView class]);
+  NSMenu *fileMenu = QuirkProbeTopMenu(@"File");
+  HWND hwnd = (HWND)(intptr_t)[window windowNumber];
+  HWND shell = GetShellWindow();
+  HWND foreground;
+  DWORD process = 0;
+  BOOL open, stillOpen;
+
+  if (bar == nil || [bar isHorizontal] == NO || fileMenu == nil || shell == NULL
+      || [bar respondsToSelector: @selector(winUIThemeSessionMenus)] == NO)
+    {
+      [self skip: @"menu-bar-closes-on-app-switch" detail: @"no menu bar with File, or no desktop window"];
+      return;
+    }
+  [window makeKeyAndOrderFront: nil];
+  SetForegroundWindow(hwnd);
+  QuirkProbeDispatchEvents(0.3);
+  if (GetForegroundWindow() != hwnd || [window isKeyWindow] == NO)
+    {
+      [self skip: @"menu-bar-closes-on-app-switch" detail: @"the probe can't take the foreground"];
+      return;
+    }
+  QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
+  QuirkProbeSendKey(window, QuirkProbeKeyString(NSDownArrowFunctionKey), NSFunctionKeyMask);
+  QuirkProbeDispatchEvents(0.5);
+  open = ([QuirkProbeSessionMenus(bar) count] == 1 && [[[fileMenu menuRepresentation] window] isVisible]);
+  SetForegroundWindow(shell);
+  QuirkProbeDispatchEvents(0.6);
+  foreground = GetForegroundWindow();
+  GetWindowThreadProcessId(foreground, &process);
+  stillOpen = (QuirkProbeSessionMenus(bar) != nil || [[[fileMenu menuRepresentation] window] isVisible]);
+  QuirkProbeSendKey(window, QuirkProbeKeyString(0x1b), 0);
+  QuirkProbeSendKey(window, QuirkProbeKeyString(0x1b), 0);
+  SetForegroundWindow(hwnd);
+  [window makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.2);
+  if (open == NO)
+    {
+      [self fail: @"menu-bar-closes-on-app-switch" detail: @"File didn't open, or closed with the app in front"];
+    }
+  else if (foreground == NULL || process == GetCurrentProcessId())
+    {
+      [self skip: @"menu-bar-closes-on-app-switch" detail: @"the desktop can't take the foreground"];
+    }
+  else if (stillOpen)
+    {
+      [self fail: @"menu-bar-closes-on-app-switch" detail: @"File's menu stayed open 0.6 s after another app came to the front"];
+    }
+  else
+    {
+      [self pass: @"menu-bar-closes-on-app-switch" detail: @"File's menu closed when another app came to the front"];
+    }
+#else
+  [self skip: @"menu-bar-closes-on-app-switch" detail: @"Windows only"];
+#endif
 }
 
 /* A menu bar too narrow for its titles (issue #77): the titles that don't
