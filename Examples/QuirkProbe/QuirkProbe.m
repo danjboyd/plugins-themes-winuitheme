@@ -14898,7 +14898,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
   NSBitmapImageRep *held = nil;
   NSString *f10 = QuirkProbeKeyString(NSF10FunctionKey);
   NSString *escape = QuirkProbeKeyString(0x1b);
-  NSArray *ids = [NSArray arrayWithObjects: @"menu-bar-f10", @"menu-bar-alt-alone",
+  NSArray *ids = [NSArray arrayWithObjects: @"menu-bar-f10", @"menu-bar-alt-alone", @"menu-bar-altgr-release",
                           @"menu-bar-alt-letter", @"menu-bar-access-key-picks",
                           @"menu-bar-alt-equivalent-wins", @"menu-bar-access-keys-underlined", nil];
   NSEnumerator *enumerator = nil;
@@ -15019,6 +15019,26 @@ static BOOL QuirkProbeMenuItemPicked = NO;
   }
   RELEASE(before);
   RELEASE(held);
+
+  /* AltGr+Q (@ on a German keyboard): Windows sends AltGr as LCtrl+RAlt
+     and lets LCtrl go first, so the flags pass through Alt alone. That's
+     no Alt press: the bar stays as it was. */
+  QuirkProbeSendFlags(window, NSControlKeyMask);
+  QuirkProbeSendFlags(window, NSControlKeyMask | NSAlternateKeyMask);
+  QuirkProbeSendKey(window, @"@", NSControlKeyMask | NSAlternateKeyMask);
+  QuirkProbeSendFlags(window, NSAlternateKeyMask);
+  QuirkProbeSendFlags(window, 0);
+  menus = QuirkProbeSessionMenus(bar);
+  if (menus == nil && [bar highlightedItemIndex] == -1)
+    {
+      [self pass: @"menu-bar-altgr-release" detail: @"AltGr pressed and released, Ctrl let go first, leaves the bar"];
+    }
+  else
+    {
+      [self fail: @"menu-bar-altgr-release" detail: [NSString stringWithFormat:
+        @"session %@, title %ld selected", menus ? @"on" : @"off", (long)[bar highlightedItemIndex]]];
+      QuirkProbeSendKey(window, escape, 0);
+    }
 
   /* Alt+E. */
   QuirkProbeSendFlags(window, NSAlternateKeyMask);
