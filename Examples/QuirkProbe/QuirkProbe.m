@@ -15194,6 +15194,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       [self skip: @"menu-bar-overflow-keyboard" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-escape" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-keyboard-escape" detail: @"the window has no menu bar"];
+      [self skip: @"menu-bar-overflow-frees-windows" detail: @"the window has no menu bar"];
       return;
     }
   if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO)
@@ -15395,6 +15396,77 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       [self skip: @"menu-bar-overflow-keyboard" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
       [self skip: @"menu-bar-overflow-keyboard-escape" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
     }
+
+  /* Opening the button's menu and a submenu of it, and closing them, 20
+     times, leaves no Windows objects behind. Its menu is a copy of the
+     folded titles, made each time; in Invito Agent Workforce each opening
+     left 10 GDI and 5 USER objects (workforce-winqa, 2026-12-09), towards
+     Windows' limit of 10,000 a process. */
+#ifdef _WIN32
+  if (folded >= 0 && [window isKeyWindow])
+    {
+      DWORD gdi[2];
+      DWORD user[2];
+      NSUInteger round;
+      NSUInteger opened = 0;
+
+      for (round = 0; round < 22; round++)
+        {
+          NSAutoreleasePool *pool = [NSAutoreleasePool new];
+
+          /* The first 2 rounds make what stays made: the bar's own menus'
+             windows, the theme's caches. */
+          if (round == 2)
+            {
+              gdi[0] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+              user[0] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+            }
+          QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
+          QuirkProbeSendKey(window, QuirkProbeKeyString(NSLeftArrowFunctionKey), NSFunctionKeyMask);
+          QuirkProbeSendKey(window, QuirkProbeKeyString(NSDownArrowFunctionKey), NSFunctionKeyMask);
+          QuirkProbeSendKey(window, QuirkProbeKeyString(NSRightArrowFunctionKey), NSFunctionKeyMask);
+          QuirkProbeDispatchEvents(0.05);
+          if ([QuirkProbeSessionMenus(bar) count] >= 1)
+            {
+              opened++;
+            }
+          QuirkProbeSendKey(window, escape, 0);
+          QuirkProbeSendKey(window, escape, 0);
+          QuirkProbeSendKey(window, escape, 0);
+          if (QuirkProbeSessionMenus(bar) != nil)
+            {
+              QuirkProbeSendKey(window, escape, 0);
+            }
+          QuirkProbeDispatchEvents(0.2);
+          RELEASE(pool);
+        }
+      gdi[1] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+      user[1] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+      if (opened < 22)
+        {
+          [self fail: @"menu-bar-overflow-frees-windows" detail: [NSString stringWithFormat:
+            @"the button's menu opened %lu times of 22", (unsigned long)opened]];
+        }
+      else if (gdi[1] > gdi[0] + 10 || user[1] > user[0] + 10)
+        {
+          [self fail: @"menu-bar-overflow-frees-windows" detail: [NSString stringWithFormat:
+            @"20 openings: GDI objects %lu to %lu, USER objects %lu to %lu",
+            (unsigned long)gdi[0], (unsigned long)gdi[1], (unsigned long)user[0], (unsigned long)user[1]]];
+        }
+      else
+        {
+          [self pass: @"menu-bar-overflow-frees-windows" detail: [NSString stringWithFormat:
+            @"20 openings: GDI objects %lu to %lu, USER objects %lu to %lu",
+            (unsigned long)gdi[0], (unsigned long)gdi[1], (unsigned long)user[0], (unsigned long)user[1]]];
+        }
+    }
+  else
+    {
+      [self skip: @"menu-bar-overflow-frees-windows" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
+    }
+#else
+  [self skip: @"menu-bar-overflow-frees-windows" detail: @"Windows only"];
+#endif
 
   [window setFrame: saved display: YES];
   QuirkProbeDispatchEvents(0.2);

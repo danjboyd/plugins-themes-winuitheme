@@ -66,6 +66,43 @@ const CGFloat WinUIThemeMenuBarOverflowButtonWidth = 40.0;
 - (BOOL) _ownedByPopUp;
 @end
 
+@interface NSWindow (WinUIThemeMenuBarKeyboardPrivate)
+- (void) _terminateBackendWindow;
+@end
+
+/* The overflow button's menu is a copy of the folded titles, made at each
+   opening, with copies of their submenus. Something in libs-gui keeps the
+   copies' windows once the theme lets them go: each opening left its
+   Windows windows behind, with their DCs and bitmaps (10 GDI and 5 USER
+   objects in Invito Agent Workforce, workforce-winqa 2026-12-09; Windows
+   allows a process 10,000). So the copies' windows give their Windows
+   windows up as they're hidden (one-shot), and those made ahead for
+   submenus that never showed go as the copy is let go. */
+static void
+WinUIThemeOverflowCopyWindows(NSMenu *menu, BOOL release)
+{
+  NSWindow *window = [(NSView *)[menu menuRepresentation] window];
+  NSEnumerator *enumerator = [[menu itemArray] objectEnumerator];
+  NSMenuItem *item = nil;
+
+  if (release == NO)
+    {
+      [window setOneShot: YES];
+    }
+  else if (window != nil && [window isVisible] == NO && [window windowNumber] != 0
+           && [window respondsToSelector: @selector(_terminateBackendWindow)])
+    {
+      [window _terminateBackendWindow];
+    }
+  while ((item = [enumerator nextObject]) != nil)
+    {
+      if ([item hasSubmenu])
+        {
+          WinUIThemeOverflowCopyWindows([item submenu], release);
+        }
+    }
+}
+
 static BOOL
 WinUIThemeIsWindowMenuBar(NSMenuView *view)
 {
@@ -463,6 +500,7 @@ WinUIThemeCloseSessionMenus(NSUInteger level)
     {
       [[WinUIThemeSessionOverflow menuRepresentation] detachSubmenu];
       [WinUIThemeSessionOverflow close];
+      WinUIThemeOverflowCopyWindows(WinUIThemeSessionOverflow, YES);
       DESTROY(WinUIThemeSessionOverflow);
       [bar setNeedsDisplay: YES];
     }
@@ -661,6 +699,7 @@ WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst)
               WinUIThemeOverflowHolder = [[NSMenu alloc] initWithTitle: @""];
             }
           [overflow setSupermenu: WinUIThemeOverflowHolder];
+          WinUIThemeOverflowCopyWindows(overflow, NO);
           [overflow update];
           [overflow sizeToFit];
           overflowView = [overflow menuRepresentation];
