@@ -15195,6 +15195,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       [self skip: @"menu-bar-overflow-escape" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-keyboard-escape" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-frees-windows" detail: @"the window has no menu bar"];
+      [self skip: @"menu-bar-overflow-frees-menus" detail: @"the window has no menu bar"];
       return;
     }
   if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO)
@@ -15409,6 +15410,18 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       DWORD user[2];
       NSUInteger round;
       NSUInteger opened = 0;
+      /* The menus, items, views and panels alive, by class, at round 2 and
+         at the end: the copies the button's menu is made of each time
+         should all go when it closes. */
+      Class counted[4];
+      int live[2][4];
+      NSUInteger c;
+      BOOL wasCounting = GSDebugAllocationActive(YES);
+
+      counted[0] = [NSMenu class];
+      counted[1] = [NSMenuItem class];
+      counted[2] = [NSMenuView class];
+      counted[3] = NSClassFromString(@"NSMenuPanel");
 
       for (round = 0; round < 22; round++)
         {
@@ -15420,6 +15433,10 @@ static BOOL QuirkProbeMenuItemPicked = NO;
             {
               gdi[0] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
               user[0] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+              for (c = 0; c < 4; c++)
+                {
+                  live[0][c] = counted[c] != Nil ? GSDebugAllocationCount(counted[c]) : 0;
+                }
             }
           QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
           QuirkProbeSendKey(window, QuirkProbeKeyString(NSLeftArrowFunctionKey), NSFunctionKeyMask);
@@ -15442,6 +15459,31 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         }
       gdi[1] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
       user[1] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+      for (c = 0; c < 4; c++)
+        {
+          live[1][c] = counted[c] != Nil ? GSDebugAllocationCount(counted[c]) : 0;
+        }
+      GSDebugAllocationActive(wasCounting);
+      {
+        NSString *counts = [NSString stringWithFormat:
+          @"20 openings, alive: NSMenu %d to %d, NSMenuItem %d to %d, NSMenuView %d to %d, NSMenuPanel %d to %d",
+          live[0][0], live[1][0], live[0][1], live[1][1], live[0][2], live[1][2], live[0][3], live[1][3]];
+
+        if (opened < 22)
+          {
+            [self fail: @"menu-bar-overflow-frees-menus" detail: [NSString stringWithFormat:
+              @"the button's menu opened %lu times of 22", (unsigned long)opened]];
+          }
+        else if (live[1][0] > live[0][0] + 5 || live[1][2] > live[0][2] + 5
+                 || live[1][3] > live[0][3] + 5)
+          {
+            [self fail: @"menu-bar-overflow-frees-menus" detail: counts];
+          }
+        else
+          {
+            [self pass: @"menu-bar-overflow-frees-menus" detail: counts];
+          }
+      }
       if (opened < 22)
         {
           [self fail: @"menu-bar-overflow-frees-windows" detail: [NSString stringWithFormat:
@@ -15463,9 +15505,11 @@ static BOOL QuirkProbeMenuItemPicked = NO;
   else
     {
       [self skip: @"menu-bar-overflow-frees-windows" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
+      [self skip: @"menu-bar-overflow-frees-menus" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
     }
 #else
   [self skip: @"menu-bar-overflow-frees-windows" detail: @"Windows only"];
+  [self skip: @"menu-bar-overflow-frees-menus" detail: @"Windows only"];
 #endif
 
   [window setFrame: saved display: YES];
