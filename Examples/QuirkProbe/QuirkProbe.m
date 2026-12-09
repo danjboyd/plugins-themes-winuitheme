@@ -15508,7 +15508,9 @@ static BOOL QuirkProbeMenuItemPicked = NO;
          supermenu; updated and sized; its window shown and the menu
          closed; shown and only its window ordered out; shown and closed
          with GNUstep's own theme in place of WinUITheme for the step, to
-         tell libs-gui's part from the theme's. The copy's retain count
+         tell libs-gui's part from the theme's (run 48431738275: GNUstep's
+         frees them, WinUITheme's doesn't); shown and closed with the
+         theme's animations off, to tell its motion from its drawing. The copy's retain count
          after its last showing says how many hold it. Measured, not
          judged: the numbers say where to look. */
       {
@@ -15518,10 +15520,15 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         NSMutableArray *grew = [NSMutableArray array];
         NSUInteger stage;
 
-        for (stage = 0; stage < 6; stage++)
+        for (stage = 0; stage < 7; stage++)
           {
             int menus = GSDebugAllocationCount([NSMenu class]);
             int panels = GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel"));
+            int items = GSDebugAllocationCount([NSMenuItem class]);
+            int cells = GSDebugAllocationCount([NSMenuItemCell class]);
+            int views = GSDebugAllocationCount([NSMenuView class]);
+            NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+            id animations = nil;
             NSUInteger time;
             NSUInteger held = 0;
             GSTheme *was = nil;
@@ -15530,6 +15537,11 @@ static BOOL QuirkProbeMenuItemPicked = NO;
               {
                 was = RETAIN([GSTheme theme]);
                 [GSTheme setTheme: nil];
+              }
+            if (stage == 6)
+              {
+                animations = RETAIN([defaults objectForKey: @"WinUIThemeAnimations"]);
+                [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
               }
 
             for (time = 0; time < 10; time++)
@@ -15582,12 +15594,29 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                 RELEASE(was);
                 QuirkProbeDispatchEvents(0.1);
               }
-            [grew addObject: [NSString stringWithFormat: @"%@ NSMenu +%d, NSMenuPanel +%d%@",
+            if (stage == 6)
+              {
+                if (animations != nil)
+                  {
+                    [defaults setObject: animations forKey: @"WinUIThemeAnimations"];
+                  }
+                else
+                  {
+                    [defaults removeObjectForKey: @"WinUIThemeAnimations"];
+                  }
+                RELEASE(animations);
+              }
+            [grew addObject: [NSString stringWithFormat:
+              @"%@ NSMenu +%d, NSMenuPanel +%d, NSMenuItem +%d, NSMenuItemCell +%d, NSMenuView +%d%@",
               (stage == 0 ? @"made" : stage == 1 ? @"filled" : stage == 2 ? @"updated"
                : stage == 3 ? @"shown and closed" : stage == 4 ? @"shown, window ordered out"
-               : @"shown and closed, GNUstep theme"),
+               : stage == 5 ? @"shown and closed, GNUstep theme"
+               : @"shown and closed, animations off"),
               GSDebugAllocationCount([NSMenu class]) - menus,
               GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels,
+              GSDebugAllocationCount([NSMenuItem class]) - items,
+              GSDebugAllocationCount([NSMenuItemCell class]) - cells,
+              GSDebugAllocationCount([NSMenuView class]) - views,
               (stage >= 3 ? [NSString stringWithFormat: @", retain count before release %lu",
                 (unsigned long)held] : @"")]];
           }
