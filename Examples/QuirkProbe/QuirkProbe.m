@@ -914,6 +914,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) contextMenuEndsOnClose: (NSString *)probe;
 - (void) checkAltF4ClosesWindow;
 - (void) checkIMEAtCaret;
+- (void) checkWheelScrollsLines;
 - (void) checkContextMenuEscape;
 - (void) checkHoverUnderPointer;
 - (void) checkWindowsMenuConventions;
@@ -4607,6 +4608,75 @@ static NSMenu *QuirkProbeTopMenu(NSString *title);
   [window orderOut: nil];
 #else
   [self skip: @"ime-at-caret" detail: @"Windows only"];
+#endif
+}
+
+/* A wheel notch scrolls as many lines as Windows' mouse settings say (3
+   unless changed), as in Windows' own apps (Workforce, winqa: scrolling
+   felt a third as fast). A notch down is posted to the window over a
+   scroll view whose line is 10 points. Carried back end only. */
+- (void) checkWheelScrollsLines
+{
+#ifdef _WIN32
+  NSWindow *window = nil;
+  NSScrollView *scroll = nil;
+  NSView *document = nil;
+  NSRect box;
+  UINT lines = 0;
+  CGFloat before;
+  CGFloat moved;
+  CGFloat expected;
+  int height = GetSystemMetrics(SM_CYSCREEN);
+  HWND hwnd;
+
+  if ([GSCurrentServer() respondsToSelector: @selector(clientDrawsCaptions)] == NO)
+    {
+      [self skip: @"wheel-scrolls-lines" detail: @"the backend isn't the carried libs-back"];
+      return;
+    }
+  if (SystemParametersInfoW(SPI_GETWHEELSCROLLLINES, 0, &lines, 0) == FALSE
+      || lines < 2 || lines == WHEEL_PAGESCROLL)
+    {
+      [self skip: @"wheel-scrolls-lines" detail: [NSString stringWithFormat:
+        @"Windows scrolls %lu lines a notch here, which can't tell", (unsigned long)lines]];
+      return;
+    }
+  window = [self windowWithFrame: NSMakeRect(420, 300, 300, 300) title: @"QuirkProbe Wheel"];
+  scroll = AUTORELEASE([[NSScrollView alloc] initWithFrame: NSMakeRect(20, 20, 260, 260)]);
+  document = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(0, 0, 240, 3000)]);
+  [scroll setHasVerticalScroller: YES];
+  [scroll setDocumentView: document];
+  [scroll setLineScroll: 10];
+  [[window contentView] addSubview: scroll];
+  [window makeKeyAndOrderFront: nil];
+  [[scroll contentView] scrollToPoint: NSMakePoint(0, 1500)];
+  [scroll reflectScrolledClipView: [scroll contentView]];
+  [window display];
+  QuirkProbeDispatchEvents(0.2);
+  before = [[scroll contentView] bounds].origin.y;
+
+  box = [scroll convertRect: [scroll bounds] toView: nil];
+  box.origin = [window convertBaseToScreen: box.origin];
+  hwnd = (HWND)(intptr_t)[window windowNumber];
+  PostMessageW(hwnd, WM_MOUSEWHEEL, MAKEWPARAM(0, -WHEEL_DELTA),
+               MAKELPARAM((int)NSMidX(box), height - (int)NSMidY(box)));
+  QuirkProbeDispatchEvents(0.3);
+  moved = fabs([[scroll contentView] bounds].origin.y - before);
+  expected = 10.0 * lines;
+  if (fabs(moved - expected) <= 1.0)
+    {
+      [self pass: @"wheel-scrolls-lines" detail: [NSString stringWithFormat:
+        @"a notch scrolled %.0f points, %lu lines of 10", moved, (unsigned long)lines]];
+    }
+  else
+    {
+      [self fail: @"wheel-scrolls-lines" detail: [NSString stringWithFormat:
+        @"a notch scrolled %.0f points, not %lu lines of 10 (%.0f), as Windows' mouse settings say",
+        moved, (unsigned long)lines, expected]];
+    }
+  [window orderOut: nil];
+#else
+  [self skip: @"wheel-scrolls-lines" detail: @"Windows only"];
 #endif
 }
 
@@ -18962,6 +19032,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkContextMenuEndsOnClose)];
   [self runCheck: @selector(checkAltF4ClosesWindow)];
   [self runCheck: @selector(checkIMEAtCaret)];
+  [self runCheck: @selector(checkWheelScrollsLines)];
   [self runCheck: @selector(checkContextMenuEscape)];
   [self runCheck: @selector(checkHoverUnderPointer)];
   [self runCheck: @selector(checkFileDialogFilters)];
