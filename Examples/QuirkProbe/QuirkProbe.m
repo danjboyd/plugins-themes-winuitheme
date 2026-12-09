@@ -4359,6 +4359,11 @@ QuirkProbeContextMenuShowing(void)
 #endif
 }
 
+static void QuirkProbeSendKey(NSWindow *window, NSString *characters, NSUInteger flags);
+static NSString *QuirkProbeKeyString(unichar key);
+static NSArray *QuirkProbeSessionMenus(NSMenuView *bar);
+static NSMenu *QuirkProbeTopMenu(NSString *title);
+
 /* Alt+F4 closes the window (Workforce, winqa: it never did). Windows does
    it, when the back end passes the key on to DefWindowProcW. The key is
    posted to the window as Windows posts it. F4 alone, and Alt+F4 on a
@@ -4375,6 +4380,7 @@ QuirkProbeContextMenuShowing(void)
     {
       [self skip: @"alt-f4-closes-window" detail: @"the backend isn't the carried libs-back"];
       [self skip: @"context-menu-ends-on-alt-f4" detail: @"the backend isn't the carried libs-back"];
+      [self skip: @"menu-bar-ends-on-alt-f4" detail: @"the backend isn't the carried libs-back"];
       return;
     }
   fixed = [[NSWindow alloc] initWithContentRect: NSMakeRect(200, 300, 200, 120)
@@ -4431,9 +4437,62 @@ QuirkProbeContextMenuShowing(void)
   QuirkProbeCloseWithAltF4 = YES;
   [self contextMenuEndsOnClose: @"context-menu-ends-on-alt-f4"];
   QuirkProbeCloseWithAltF4 = NO;
+
+  /* With a menu bar menu open (the theme's own session, F10 and Down),
+     Alt+F4 closes the menu and the window, as it does a native menu's
+     (Workforce, winqa: with "..." and File open it did nothing). */
+  {
+    NSWindow *barWindow = [self windowWithFrame: NSMakeRect(420, 300, 420, 260) title: @"QuirkProbe Alt+F4 menu bar"];
+    NSMenuView *bar = nil;
+    NSMenu *fileMenu = QuirkProbeTopMenu(@"File");
+    NSWindow *fileWindow = [(NSView *)[fileMenu menuRepresentation] window];
+
+    [barWindow makeKeyAndOrderFront: nil];
+    QuirkProbeDispatchEvents(0.3);
+    bar = (NSMenuView *)QuirkProbeFindViewOfClass([[barWindow contentView] superview], [NSMenuView class]);
+    if (bar == nil || [bar isHorizontal] == NO || fileMenu == nil
+        || [bar respondsToSelector: @selector(winUIThemeSessionMenus)] == NO)
+      {
+        [self skip: @"menu-bar-ends-on-alt-f4" detail: @"the window has no theme menu bar with File"];
+      }
+    else
+      {
+        QuirkProbeSendKey(barWindow, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
+        QuirkProbeSendKey(barWindow, QuirkProbeKeyString(NSDownArrowFunctionKey), NSFunctionKeyMask);
+        QuirkProbeDispatchEvents(0.1);
+        if ([fileWindow isVisible] == NO)
+          {
+            [self fail: @"menu-bar-ends-on-alt-f4" detail: @"F10, Down didn't open File"];
+          }
+        else
+          {
+            PostMessageW((HWND)(intptr_t)[barWindow windowNumber], WM_SYSKEYDOWN, VK_F4, QUIRKPROBE_ALT_F4);
+            QuirkProbeDispatchEvents(0.6);
+            if ([barWindow isVisible] == NO && [fileWindow isVisible] == NO
+                && QuirkProbeSessionMenus(bar) == nil)
+              {
+                [self pass: @"menu-bar-ends-on-alt-f4" detail: @"Alt+F4 with File open closes the menu and the window"];
+              }
+            else
+              {
+                [self fail: @"menu-bar-ends-on-alt-f4" detail: [NSString stringWithFormat:
+                  @"Alt+F4 with File open: window %@, File %@, session %@",
+                  [barWindow isVisible] ? @"open" : @"closed", [fileWindow isVisible] ? @"open" : @"closed",
+                  QuirkProbeSessionMenus(bar) ? @"on" : @"off"]];
+              }
+          }
+        if (QuirkProbeSessionMenus(bar) != nil)
+          {
+            QuirkProbeSendKey(barWindow, QuirkProbeKeyString(0x1b), 0);
+            QuirkProbeSendKey(barWindow, QuirkProbeKeyString(0x1b), 0);
+          }
+      }
+    [barWindow orderOut: nil];
+  }
 #else
   [self skip: @"alt-f4-closes-window" detail: @"Windows only"];
   [self skip: @"context-menu-ends-on-alt-f4" detail: @"Windows only"];
+  [self skip: @"menu-bar-ends-on-alt-f4" detail: @"Windows only"];
 #endif
 }
 
