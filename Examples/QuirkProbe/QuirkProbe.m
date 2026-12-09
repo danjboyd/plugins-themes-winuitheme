@@ -15506,7 +15506,11 @@ static BOOL QuirkProbeMenuItemPicked = NO;
          same steps the theme takes, without the theme, each 10 times.
          A menu made and let go; with copies of the bar's items and a
          supermenu; updated and sized; its window shown and the menu
-         closed. Measured, not judged: the numbers say where to look. */
+         closed; shown and only its window ordered out; shown and closed
+         with GNUstep's own theme in place of WinUITheme for the step, to
+         tell libs-gui's part from the theme's. The copy's retain count
+         after its last showing says how many hold it. Measured, not
+         judged: the numbers say where to look. */
       {
         NSMenu *barMenu = [bar menu];
         NSMenu *holder = AUTORELEASE([[NSMenu alloc] initWithTitle: @""]);
@@ -15514,11 +15518,19 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         NSMutableArray *grew = [NSMutableArray array];
         NSUInteger stage;
 
-        for (stage = 0; stage < 4; stage++)
+        for (stage = 0; stage < 6; stage++)
           {
             int menus = GSDebugAllocationCount([NSMenu class]);
             int panels = GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel"));
             NSUInteger time;
+            NSUInteger held = 0;
+            GSTheme *was = nil;
+
+            if (stage == 5)
+              {
+                was = RETAIN([GSTheme theme]);
+                [GSTheme setTheme: nil];
+              }
 
             for (time = 0; time < 10; time++)
               {
@@ -15549,17 +15561,35 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                     [shown setFrameOrigin: NSMakePoint(200, 200)];
                     [shown orderFrontRegardless];
                     QuirkProbeDispatchEvents(0.05);
-                    [copy close];
+                    if (stage == 4)
+                      {
+                        [shown orderOut: nil];
+                      }
+                    else
+                      {
+                        [copy close];
+                      }
                     QuirkProbeDispatchEvents(0.05);
+                    held = [copy retainCount];
                   }
                 RELEASE(copy);
                 RELEASE(pool);
               }
             QuirkProbeDispatchEvents(0.1);
-            [grew addObject: [NSString stringWithFormat: @"%@ NSMenu +%d, NSMenuPanel +%d",
-              (stage == 0 ? @"made" : stage == 1 ? @"filled" : stage == 2 ? @"updated" : @"shown"),
+            if (stage == 5)
+              {
+                [GSTheme setTheme: was];
+                RELEASE(was);
+                QuirkProbeDispatchEvents(0.1);
+              }
+            [grew addObject: [NSString stringWithFormat: @"%@ NSMenu +%d, NSMenuPanel +%d%@",
+              (stage == 0 ? @"made" : stage == 1 ? @"filled" : stage == 2 ? @"updated"
+               : stage == 3 ? @"shown and closed" : stage == 4 ? @"shown, window ordered out"
+               : @"shown and closed, GNUstep theme"),
               GSDebugAllocationCount([NSMenu class]) - menus,
-              GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels]];
+              GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels,
+              (stage >= 3 ? [NSString stringWithFormat: @", retain count before release %lu",
+                (unsigned long)held] : @"")]];
           }
         GSDebugAllocationActive(counting);
         [self pass: @"menu-copy-stages" detail: [NSString stringWithFormat:
