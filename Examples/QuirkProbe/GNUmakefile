@@ -25,8 +25,8 @@ QuirkProbe_HEADER_FILES = \
 	QuirkProbe.h
 
 ADDITIONAL_LDFLAGS += -L/clang64/lib
-# GDI, for the checks that read the screen (mica-chrome)
-ADDITIONAL_GUI_LIBS += -lgdi32 -ladvapi32
+# GDI, for the checks that read the screen (mica-chrome); IMM, for ime-at-caret
+ADDITIONAL_GUI_LIBS += -lgdi32 -ladvapi32 -limm32
 ADDITIONAL_OBJCFLAGS += -Wno-import
 
 include $(GNUSTEP_MAKEFILES)/application.make

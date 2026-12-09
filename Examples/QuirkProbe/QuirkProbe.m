@@ -29,6 +29,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
+#include <imm.h>
 #endif
 
 static NSString *QuirkProbeImageItem = @"ImageItem";
@@ -912,6 +913,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkContextMenuEndsOnClose;
 - (void) contextMenuEndsOnClose: (NSString *)probe;
 - (void) checkAltF4ClosesWindow;
+- (void) checkIMEAtCaret;
 - (void) checkContextMenuEscape;
 - (void) checkHoverUnderPointer;
 - (void) checkWindowsMenuConventions;
@@ -4493,6 +4495,118 @@ static NSMenu *QuirkProbeTopMenu(NSString *title);
   [self skip: @"alt-f4-closes-window" detail: @"Windows only"];
   [self skip: @"context-menu-ends-on-alt-f4" detail: @"Windows only"];
   [self skip: @"menu-bar-ends-on-alt-f4" detail: @"Windows only"];
+#endif
+}
+
+/* A CJK IME's composition and candidate windows open at the caret of the
+   text view typed in (Workforce, winqa: they opened at the window's
+   top-left corner, over its toolbar). The back end tells the IME where
+   the caret is as a composition starts. A composition is started with the
+   caret at the start of a line of text, then at its end: the IME's
+   composition window is placed at a point each time, inside the text
+   view, and further right the second time. Carried back end only. */
+- (void) checkIMEAtCaret
+{
+#ifdef _WIN32
+  NSWindow *window = nil;
+  NSTextView *text = nil;
+  HWND hwnd;
+  COMPOSITIONFORM at[2];
+  NSRect box;
+  RECT client;
+  POINT corner[2];
+  NSUInteger i;
+  NSUInteger length;
+
+  if ([GSCurrentServer() respondsToSelector: @selector(clientDrawsCaptions)] == NO)
+    {
+      [self skip: @"ime-at-caret" detail: @"the backend isn't the carried libs-back"];
+      return;
+    }
+  window = [self windowWithFrame: NSMakeRect(420, 420, 360, 140) title: @"QuirkProbe IME"];
+  text = AUTORELEASE([[NSTextView alloc] initWithFrame: NSMakeRect(40, 40, 280, 40)]);
+  [text setEditable: YES];
+  [[window contentView] addSubview: text];
+  [window makeKeyAndOrderFront: nil];
+  [window makeFirstResponder: text];
+  [text insertText: @"QuirkProbe types here"];
+  [window display];
+  QuirkProbeDispatchEvents(0.2);
+  length = [[text string] length];
+  hwnd = (HWND)(intptr_t)[window windowNumber];
+
+  for (i = 0; i < 2; i++)
+    {
+      HIMC immc;
+      BOOL read = NO;
+
+      [text setSelectedRange: NSMakeRange(i == 0 ? 0 : length, 0)];
+      SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
+      memset(&at[i], 0, sizeof(at[i]));
+      immc = ImmGetContext(hwnd);
+      if (immc != NULL)
+        {
+          read = ImmGetCompositionWindow(immc, &at[i]);
+          ImmReleaseContext(hwnd, immc);
+        }
+      SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
+      if (read == NO)
+        {
+          [self skip: @"ime-at-caret" detail: @"the window has no input context"];
+          [window orderOut: nil];
+          return;
+        }
+    }
+
+  /* The text view's box, in the window's client coordinates. */
+  box = [text convertRect: [text bounds] toView: nil];
+  box.origin = [window convertBaseToScreen: box.origin];
+  {
+    int height = GetSystemMetrics(SM_CYSCREEN);
+
+    corner[0].x = box.origin.x;
+    corner[0].y = height - NSMaxY(box);
+    corner[1].x = NSMaxX(box);
+    corner[1].y = height - box.origin.y;
+  }
+  ScreenToClient(hwnd, &corner[0]);
+  ScreenToClient(hwnd, &corner[1]);
+  client.left = corner[0].x - 2;
+  client.top = corner[0].y - 2;
+  client.right = corner[1].x + 2;
+  client.bottom = corner[1].y + 2;
+
+  {
+    NSString *where = [NSString stringWithFormat:
+      @"at the start style %lu at (%ld, %ld), at the end style %lu at (%ld, %ld); the text view is (%ld, %ld)-(%ld, %ld)",
+      (unsigned long)at[0].dwStyle, (long)at[0].ptCurrentPos.x, (long)at[0].ptCurrentPos.y,
+      (unsigned long)at[1].dwStyle, (long)at[1].ptCurrentPos.x, (long)at[1].ptCurrentPos.y,
+      (long)client.left, (long)client.top, (long)client.right, (long)client.bottom];
+
+    if ((at[0].dwStyle & (CFS_POINT | CFS_FORCE_POSITION | CFS_RECT)) == 0
+        || (at[1].dwStyle & (CFS_POINT | CFS_FORCE_POSITION | CFS_RECT)) == 0)
+      {
+        [self fail: @"ime-at-caret" detail: [@"the IME's composition window is left where the IME puts it: "
+          stringByAppendingString: where]];
+      }
+    else if (PtInRect(&client, at[0].ptCurrentPos) == FALSE || PtInRect(&client, at[1].ptCurrentPos) == FALSE)
+      {
+        [self fail: @"ime-at-caret" detail: [@"the composition window is placed outside the text view: "
+          stringByAppendingString: where]];
+      }
+    else if (at[1].ptCurrentPos.x < at[0].ptCurrentPos.x + 40)
+      {
+        [self fail: @"ime-at-caret" detail: [@"the composition window doesn't follow the caret along the line: "
+          stringByAppendingString: where]];
+      }
+    else
+      {
+        [self pass: @"ime-at-caret" detail: where];
+      }
+  }
+  [window orderOut: nil];
+#else
+  [self skip: @"ime-at-caret" detail: @"Windows only"];
 #endif
 }
 
@@ -18847,6 +18961,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkContextMenuClick)];
   [self runCheck: @selector(checkContextMenuEndsOnClose)];
   [self runCheck: @selector(checkAltF4ClosesWindow)];
+  [self runCheck: @selector(checkIMEAtCaret)];
   [self runCheck: @selector(checkContextMenuEscape)];
   [self runCheck: @selector(checkHoverUnderPointer)];
   [self runCheck: @selector(checkFileDialogFilters)];
