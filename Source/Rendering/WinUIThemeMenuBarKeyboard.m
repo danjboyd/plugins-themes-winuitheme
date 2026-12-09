@@ -1190,6 +1190,15 @@ WinUIThemeMenuBarIdleEvent(NSEvent *event)
             {
               WinUIThemeAltAlone = NO;
             }
+          /* Alt down with another modifier is Alt held too, not alone: as
+             AltGr (Windows' LCtrl+RAlt) is let go, LCtrl goes first, and
+             the Alt left alone a moment isn't a press, so its release
+             doesn't select the bar (German: AltGr+Q, then Space, opened
+             the menu instead of typing a space). */
+          if (alt)
+            {
+              WinUIThemeAltHeld = YES;
+            }
           if (alt == NO)
             {
               WinUIThemeAltHeld = NO;
