@@ -15501,6 +15501,71 @@ static BOOL QuirkProbeMenuItemPicked = NO;
             @"20 openings: GDI objects %lu to %lu, USER objects %lu to %lu",
             (unsigned long)gdi[0], (unsigned long)gdi[1], (unsigned long)user[0], (unsigned long)user[1]]];
         }
+
+      /* Which step of making the button's menu leaves it alive: the
+         same steps the theme takes, without the theme, each 10 times.
+         A menu made and let go; with copies of the bar's items and a
+         supermenu; updated and sized; its window shown and the menu
+         closed. Measured, not judged: the numbers say where to look. */
+      {
+        NSMenu *barMenu = [bar menu];
+        NSMenu *holder = AUTORELEASE([[NSMenu alloc] initWithTitle: @""]);
+        BOOL counting = GSDebugAllocationActive(YES);
+        NSMutableArray *grew = [NSMutableArray array];
+        NSUInteger stage;
+
+        for (stage = 0; stage < 4; stage++)
+          {
+            int menus = GSDebugAllocationCount([NSMenu class]);
+            int panels = GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel"));
+            NSUInteger time;
+
+            for (time = 0; time < 10; time++)
+              {
+                NSAutoreleasePool *pool = [NSAutoreleasePool new];
+                NSMenu *copy = [[NSMenu alloc] initWithTitle: @""];
+                NSInteger item;
+
+                if (stage >= 1)
+                  {
+                    for (item = 0; item < [barMenu numberOfItems]; item++)
+                      {
+                        NSMenuItem *one = [(NSMenuItem *)[barMenu itemAtIndex: item] copy];
+
+                        [copy addItem: one];
+                        RELEASE(one);
+                      }
+                    [copy setSupermenu: holder];
+                  }
+                if (stage >= 2)
+                  {
+                    [copy update];
+                    [copy sizeToFit];
+                  }
+                if (stage >= 3)
+                  {
+                    NSWindow *shown = [[copy menuRepresentation] window];
+
+                    [shown setFrameOrigin: NSMakePoint(200, 200)];
+                    [shown orderFrontRegardless];
+                    QuirkProbeDispatchEvents(0.05);
+                    [copy close];
+                    QuirkProbeDispatchEvents(0.05);
+                  }
+                RELEASE(copy);
+                RELEASE(pool);
+              }
+            QuirkProbeDispatchEvents(0.1);
+            [grew addObject: [NSString stringWithFormat: @"%@ NSMenu +%d, NSMenuPanel +%d",
+              (stage == 0 ? @"made" : stage == 1 ? @"filled" : stage == 2 ? @"updated" : @"shown"),
+              GSDebugAllocationCount([NSMenu class]) - menus,
+              GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels]];
+          }
+        GSDebugAllocationActive(counting);
+        [self pass: @"menu-copy-stages" detail: [NSString stringWithFormat:
+          @"10 times each, left alive: %@ (the bar has %ld items)",
+          [grew componentsJoinedByString: @"; "], (long)[barMenu numberOfItems]]];
+      }
     }
   else
     {
