@@ -4518,6 +4518,8 @@ static NSMenu *QuirkProbeTopMenu(NSString *title);
   POINT corner[2];
   NSUInteger i;
   NSUInteger length;
+  HIMC made = NULL;
+  HIMC before = NULL;
 
   if ([GSCurrentServer() respondsToSelector: @selector(clientDrawsCaptions)] == NO)
     {
@@ -4535,11 +4537,30 @@ static NSMenu *QuirkProbeTopMenu(NSString *title);
   QuirkProbeDispatchEvents(0.2);
   length = [[text string] length];
   hwnd = (HWND)(intptr_t)[window windowNumber];
+  /* A machine with no IME installed (CI's) gives the window no input
+     context; it gets one of its own, as an IME would give it. */
+  {
+    HIMC existing = ImmGetContext(hwnd);
+
+    if (existing != NULL)
+      {
+        ImmReleaseContext(hwnd, existing);
+      }
+    else
+      {
+        made = ImmCreateContext();
+        if (made != NULL)
+          {
+            before = ImmAssociateContext(hwnd, made);
+          }
+      }
+  }
 
   for (i = 0; i < 2; i++)
     {
       HIMC immc;
       BOOL read = NO;
+      BOOL context = NO;
 
       [text setSelectedRange: NSMakeRange(i == 0 ? 0 : length, 0)];
       SendMessageW(hwnd, WM_IME_STARTCOMPOSITION, 0, 0);
@@ -4547,16 +4568,35 @@ static NSMenu *QuirkProbeTopMenu(NSString *title);
       immc = ImmGetContext(hwnd);
       if (immc != NULL)
         {
+          context = YES;
+          /* It fails where nothing set the composition window: the IME's
+             default place, style 0. */
           read = ImmGetCompositionWindow(immc, &at[i]);
+          if (read == NO)
+            {
+              memset(&at[i], 0, sizeof(at[i]));
+            }
           ImmReleaseContext(hwnd, immc);
         }
       SendMessageW(hwnd, WM_IME_ENDCOMPOSITION, 0, 0);
-      if (read == NO)
+      if (context == NO)
         {
-          [self skip: @"ime-at-caret" detail: @"the window has no input context"];
+          [self skip: @"ime-at-caret" detail: [NSString stringWithFormat:
+            @"the window has no input context, nor could it get one (IMM %s)",
+            GetSystemMetrics(SM_IMMENABLED) ? "on" : "off"]];
+          if (made != NULL)
+            {
+              ImmAssociateContext(hwnd, before);
+              ImmDestroyContext(made);
+            }
           [window orderOut: nil];
           return;
         }
+    }
+  if (made != NULL)
+    {
+      ImmAssociateContext(hwnd, before);
+      ImmDestroyContext(made);
     }
 
   /* The text view's box, in the window's client coordinates. */
