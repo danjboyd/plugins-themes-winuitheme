@@ -29,7 +29,7 @@
 <theme-tokens>--tr-radius-s: 2px; --tr-radius: 4px; --tr-radius-l: 8px;
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
-  --tr-danger: -tr-system(criticalColor, #c42b1c);
+  --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
   --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
 <!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
@@ -70,8 +70,8 @@
   .tr-tag-accent .tr-tag-label { color: var(--tr-accent); }
   .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
   .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }
-  .tr-tag-success { border-color: var(--tr-accent); }
-  .tr-tag-success .tr-tag-label { color: var(--tr-accent); }
+  .tr-tag-success { border-color: var(--tr-success-text); }
+  .tr-tag-success .tr-tag-label { color: var(--tr-success-text); }
   .tr-tag-error { border-color: var(--tr-danger); }
   .tr-tag-error .tr-tag-label { color: var(--tr-danger); }
 
@@ -105,14 +105,15 @@
   .tr-empty-state-text { color: var(--tr-muted); font-size: 12px; text-align: center; }
   .tr-empty-state-actions { gap: 8px; margin-top: 6px; }
 
-  /* banner: InfoBar, severity from kind; every button is shown. */
-  .tr-banner { align-items: center; gap: 10px; padding: 10px 12px; border-radius: 4px;
+  /* banner: InfoBar, severity from kind; every button is shown. As
+     InfoBar does, the buttons go under the message when both don't fit on
+     one line: the message keeps at least 160 px, so a long button can't
+     squeeze it into a column of letters (Trellis pack gallery, stress). */
+  .tr-banner { align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border-radius: 4px;
                background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  .tr-banner-text { flex-grow: 1; flex-shrink: 1; }
+  .tr-banner-text { flex: 1 1 160px; min-width: 160px; }
   /* InfoBar's Title: BodyStrong before the Message (hidden when empty). */
   .tr-banner-title { font-weight: bold; flex-shrink: 0; }
-  .tr-banner-warning .tr-banner-title { color: var(--tr-warning-text); }
-  .tr-banner-error .tr-banner-title { color: var(--tr-danger); }
   /* The severity mark: a 16 px filled circle in the severity's colour with
      its glyph in the text-on-colour, as InfoBar's icon. One mark per kind,
      shown by the banner's kind class. */
@@ -132,9 +133,7 @@
   .tr-banner-info { border-color: var(--tr-accent); }
   .tr-banner-success { border-color: var(--tr-success-text); }
   .tr-banner-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
-  .tr-banner-warning .tr-banner-text { color: var(--tr-warning-text); }
   .tr-banner-error { border-color: var(--tr-danger); }
-  .tr-banner-error .tr-banner-text { color: var(--tr-danger); }
 
   /* row-list and list-row: ListView items on cards, 4 px apart. */
   .tr-row-list { gap: 8px; }
@@ -152,6 +151,10 @@
      Trellis hides an empty start slot's box, margin and all. */
   .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; flex-shrink: 0; }
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
+  /* A Slider in a row's end slot is as wide as a SettingsCard's: with no
+     width of its own it got none, and drew as a vertical stub (Trellis pack
+     gallery, settings). */
+  .tr-list-row-end > slider { width: 200px; min-width: 120px; flex-shrink: 1; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
   .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; margin-left: 12px; }
