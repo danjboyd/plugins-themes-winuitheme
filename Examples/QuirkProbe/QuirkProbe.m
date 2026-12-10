@@ -2029,11 +2029,14 @@ objectValueForTableColumn: (NSTableColumn *)column
   GSDebugAllocationActive(wasActive);
   [window orderOut: nil];
 
+  /* GSDebugAllocation doesn't see NSException allocations on every build
+     of gnustep-base (MSYS2's counted none in CI, runs 48640989406 and
+     48640995488): there the check can't tell, and says so. */
   if (calibrated < 1)
     {
-      [self fail: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
-        @"can't count exceptions here: a missing key raised and counted %d NSException(s), expected 1 (the 100 sizes and draws counted %d)",
-        calibrated, after - before]];
+      [self skip: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
+        @"can't count exceptions here: a missing key raised and counted %d NSException(s), expected 1",
+        calibrated]];
     }
   else if (after == before)
     {
