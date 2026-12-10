@@ -1977,6 +1977,7 @@ objectValueForTableColumn: (NSTableColumn *)column
   BOOL wasActive = GSDebugAllocationActive(YES);
   int before = 0;
   int after = 0;
+  int calibrated = 0;
   int i = 0;
 
   [check setButtonType: NSSwitchButton];
@@ -1994,6 +1995,24 @@ objectValueForTableColumn: (NSTableColumn *)column
   [window orderFront: nil];
   [window display];
 
+  /* Calibration: one key gnustep-gui's NSButtonCell doesn't have, asked
+     for by key, must count as one NSException here, or a pass below
+     proves nothing. */
+  before = GSDebugAllocationTotal([NSException class]);
+  {
+    CREATE_AUTORELEASE_POOL(pool);
+
+    @try
+      {
+        [[check cell] valueForKey: @"_quirkProbeNoSuchKey"];
+      }
+    @catch (id exception)
+      {
+      }
+    RELEASE(pool);
+  }
+  calibrated = GSDebugAllocationTotal([NSException class]) - before;
+
   before = GSDebugAllocationTotal([NSException class]);
   for (i = 0; i < 100; i++)
     {
@@ -2010,16 +2029,23 @@ objectValueForTableColumn: (NSTableColumn *)column
   GSDebugAllocationActive(wasActive);
   [window orderOut: nil];
 
-  if (after == before)
+  if (calibrated < 1)
     {
-      [self pass: @"button-draws-raise-nothing" detail:
-        @"100 sizes and draws of a check box, a radio button and a push button made no NSException"];
+      [self fail: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
+        @"can't count exceptions here: a missing key raised and counted %d NSException(s), expected 1 (the 100 sizes and draws counted %d)",
+        calibrated, after - before]];
+    }
+  else if (after == before)
+    {
+      [self pass: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
+        @"100 sizes and draws of a check box, a radio button and a push button made no NSException (calibration: a missing key counted %d)",
+        calibrated]];
     }
   else
     {
       [self fail: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
-        @"100 sizes and draws of a check box, a radio button and a push button made %d NSException(s)",
-        after - before]];
+        @"100 sizes and draws of a check box, a radio button and a push button made %d NSException(s) (calibration: a missing key counted %d)",
+        after - before, calibrated]];
     }
 }
 
