@@ -15510,7 +15510,9 @@ static BOOL QuirkProbeMenuItemPicked = NO;
          with GNUstep's own theme in place of WinUITheme for the step, to
          tell libs-gui's part from the theme's (run 48431738275: GNUstep's
          frees them, WinUITheme's doesn't); shown and closed with the
-         theme's animations off, to tell its motion from its drawing. The copy's retain count
+         theme's animations off, to tell its motion from its drawing;
+         shown and closed, then its submenus' windows given up (the theme
+         makes them ahead as a menu shows), to tell whether those hold it. The copy's retain count
          after its last showing says how many hold it. Measured, not
          judged: the numbers say where to look. */
       {
@@ -15520,7 +15522,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         NSMutableArray *grew = [NSMutableArray array];
         NSUInteger stage;
 
-        for (stage = 0; stage < 7; stage++)
+        for (stage = 0; stage < 8; stage++)
           {
             int menus = GSDebugAllocationCount([NSMenu class]);
             int panels = GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel"));
@@ -15582,6 +15584,22 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                         [copy close];
                       }
                     QuirkProbeDispatchEvents(0.05);
+                    if (stage == 7)
+                      {
+                        NSEnumerator *items = [[copy itemArray] objectEnumerator];
+                        NSMenuItem *one = nil;
+
+                        while ((one = [items nextObject]) != nil)
+                          {
+                            NSWindow *made = [(NSView *)[[one submenu] menuRepresentation] window];
+
+                            if (made != nil && [made windowNumber] != 0 && [made isVisible] == NO
+                                && [made respondsToSelector: @selector(_terminateBackendWindow)])
+                              {
+                                [made performSelector: @selector(_terminateBackendWindow)];
+                              }
+                          }
+                      }
                     held = [copy retainCount];
                   }
                 RELEASE(copy);
@@ -15611,7 +15629,8 @@ static BOOL QuirkProbeMenuItemPicked = NO;
               (stage == 0 ? @"made" : stage == 1 ? @"filled" : stage == 2 ? @"updated"
                : stage == 3 ? @"shown and closed" : stage == 4 ? @"shown, window ordered out"
                : stage == 5 ? @"shown and closed, GNUstep theme"
-               : @"shown and closed, animations off"),
+               : stage == 6 ? @"shown and closed, animations off"
+               : @"shown and closed, submenu windows given up"),
               GSDebugAllocationCount([NSMenu class]) - menus,
               GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels,
               GSDebugAllocationCount([NSMenuItem class]) - items,
