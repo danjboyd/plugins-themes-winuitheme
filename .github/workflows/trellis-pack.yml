@@ -61,6 +61,7 @@ jobs:
             mingw-w64-clang-x86_64-gnustep-gui
             mingw-w64-clang-x86_64-gnustep-back
             mingw-w64-clang-x86_64-libdispatch
+            mingw-w64-clang-x86_64-python
 
       # As build.yml: libs-base's fix for clang 23 (gnustep/libs-base#809).
       - name: Patch gnustep-base header
@@ -125,6 +126,28 @@ jobs:
           done
           ls -l "$out"
           exit $status
+
+      # Trellis's standard pack check (docs/pack-testing.md): the pack
+      # gallery's screens at each width, light and dark, with the frame
+      # lint as the gate, and a contact sheet for the written review.
+      # Only in a Trellis that has it (draft/0.13-agent-screens onwards).
+      - name: Pack check (Trellis pack gallery)
+        id: packcheck
+        if: always()
+        run: |
+          if [ ! -f trellis/scripts/pack-check.sh ]; then
+            echo "Trellis $TRELLIS_REF has no scripts/pack-check.sh: skipped"
+            exit 0
+          fi
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          export TRELLIS_TEST_USER="$USERNAME"
+          export PATH="$PWD/trellis/obj:$PATH"
+          # A short private home, inside the runner's temp: GNUstep's
+          # socket paths under it must stay within 64 bytes.
+          export PACK_CHECK_HOME="$RUNNER_TEMP/pc"
+          out="$RUNNER_TEMP/trellis-pack/pack-check"
+          bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark" \
+            --trellis trellis/obj --out "$out"
 
       - name: Upload renders
         if: always()
