@@ -26,8 +26,14 @@
    dark or high contrast alike): an app or Trellis may copy the image's
    representations into an unnamed image that nothing tints, and a black
    glyph would vanish on a dark window. Where the theme does tint the
-   image (a template in a button), only its shape is used. */
-@interface WinUIThemeGlyphImageRep : NSImageRep
+   image (a template in a button), only its shape is used.
+
+   A custom image rep, so NSImage draws it each time rather than caching
+   it: gnustep-gui caches any other non-bitmap rep at the rep's own 16 px
+   and stretches that, so a 48 px icon (Trellis's empty states) came out
+   blurry. gnustep-gui 0.33 and later skip the cache for custom reps
+   (07f989ea2). Its delegate and selector are unused: -draw is ours. */
+@interface WinUIThemeGlyphImageRep : NSCustomImageRep
 {
   NSString *_glyph;
   NSString *_fontName;
