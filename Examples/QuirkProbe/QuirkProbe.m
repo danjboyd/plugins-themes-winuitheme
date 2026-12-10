@@ -18,6 +18,7 @@
    If not, see <https://www.gnu.org/licenses/>.
 */
 
+#import <Foundation/NSDebug.h>
 #import "QuirkProbe.h"
 
 #import <GNUstepGUI/GSTheme.h>
@@ -905,6 +906,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTableHeader;
 - (void) checkMultilineLabels;
 - (void) checkSwitches;
+- (void) checkButtonDrawsRaiseNothing;
 - (void) checkStepper;
 - (void) checkDefaultButtons;
 - (void) checkPopUpClick;
@@ -1960,6 +1962,67 @@ objectValueForTableColumn: (NSTableColumn *)column
 /* Overrides reached from a subclass call the original implementation
    (issue #2). Before the fix, an image button whose cell is an NSButtonCell
    subclass drew nothing. */
+/* Drawing a check box, a radio button and a push button 100 times,
+   and sizing the first two to fit, raises no exception. Finding the button type by key raised
+   NSUndefinedKeyException twice per button drawn; caught, each was still
+   never freed on MSYS2's runtime, and in Workforce they were 74% of the
+   memory a soak gained (workforce-winqa, 2026-12-10). */
+- (void) checkButtonDrawsRaiseNothing
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(80, 520, 320, 120)
+                                     title: @"QuirkProbe Button Draws"];
+  NSButton *check = [[NSButton alloc] initWithFrame: NSMakeRect(10, 80, 140, 24)];
+  NSButton *radio = [[NSButton alloc] initWithFrame: NSMakeRect(10, 50, 140, 24)];
+  NSButton *push = [[NSButton alloc] initWithFrame: NSMakeRect(10, 10, 140, 32)];
+  BOOL wasActive = GSDebugAllocationActive(YES);
+  int before = 0;
+  int after = 0;
+  int i = 0;
+
+  [check setButtonType: NSSwitchButton];
+  [check setTitle: @"Check box"];
+  [radio setButtonType: NSRadioButton];
+  [radio setTitle: @"Radio"];
+  [push setTitle: @"Push"];
+  [push setBezelStyle: NSRoundedBezelStyle];
+  [[window contentView] addSubview: check];
+  [[window contentView] addSubview: radio];
+  [[window contentView] addSubview: push];
+  RELEASE(check);
+  RELEASE(radio);
+  RELEASE(push);
+  [window orderFront: nil];
+  [window display];
+
+  before = GSDebugAllocationTotal([NSException class]);
+  for (i = 0; i < 100; i++)
+    {
+      CREATE_AUTORELEASE_POOL(pool);
+
+      [check setState: (i % 2) ? NSOnState : NSOffState];
+      [radio setState: (i % 2) ? NSOffState : NSOnState];
+      [check sizeToFit];
+      [radio sizeToFit];
+      [window display];
+      RELEASE(pool);
+    }
+  after = GSDebugAllocationTotal([NSException class]);
+  GSDebugAllocationActive(wasActive);
+  [window orderOut: nil];
+
+  if (after == before)
+    {
+      [self pass: @"button-draws-raise-nothing" detail:
+        @"100 sizes and draws of a check box, a radio button and a push button made no NSException"];
+    }
+  else
+    {
+      [self fail: @"button-draws-raise-nothing" detail: [NSString stringWithFormat:
+        @"100 sizes and draws of a check box, a radio button and a push button made %d NSException(s)",
+        after - before]];
+    }
+}
+
 - (void) checkSubclassImageCell
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(80, 520, 200, 80)
@@ -18776,6 +18839,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTextAlignment)];
   [self runCheck: @selector(checkMultilineLabels)];
   [self runCheck: @selector(checkSwitches)];
+  [self runCheck: @selector(checkButtonDrawsRaiseNothing)];
   [self runCheck: @selector(checkStepper)];
   [self runCheck: @selector(checkDefaultButtons)];
   [self runCheck: @selector(checkAlertLayout)];
