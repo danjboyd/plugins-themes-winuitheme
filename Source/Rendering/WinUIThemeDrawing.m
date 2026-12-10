@@ -18,6 +18,7 @@
    If not, see <https://www.gnu.org/licenses/>.
 */
 
+#import <objc/runtime.h>
 #import "WinUIThemeDrawing.h"
 #import "WinUIThemeNibWindows.h"
 
@@ -628,32 +629,49 @@ WinUIThemeImageIsNamed(NSImage *image, NSString *name)
   return image != nil && image == [NSImage imageNamed: name];
 }
 
+/* The button type a cell stored, where its class keeps one in a
+   `_buttonType` ivar. gnustep-gui's NSButtonCell has none (-setButtonType:
+   sets the images and masks instead), and asking for it by key raised
+   NSUndefinedKeyException on every check box and radio check: two per
+   button drawn, each caught but never freed on MSYS2's runtime, which was
+   74% of the memory Workforce gained in a soak (workforce-winqa,
+   2026-12-10). Looked up without raising. */
+static BOOL
+WinUIThemeButtonCellStoredType(NSButtonCell *cell, NSInteger *type)
+{
+  Ivar ivar = class_getInstanceVariable(object_getClass(cell), "_buttonType");
+  const char *encoding = ivar != NULL ? ivar_getTypeEncoding(ivar) : NULL;
+  const char *base = (const char *)(void *)cell;
+
+  if (encoding == NULL || cell == nil)
+    {
+      return NO;
+    }
+  base += ivar_getOffset(ivar);
+  switch (encoding[0])
+    {
+      case 'i': case 'I': *type = *(const int *)base; return YES;
+      case 'l': case 'L': *type = *(const long *)base; return YES;
+      case 'q': case 'Q': *type = (NSInteger)*(const long long *)base; return YES;
+      case 's': case 'S': *type = *(const short *)base; return YES;
+      case 'c': case 'C': *type = *(const unsigned char *)base; return YES;
+      default: return NO;
+    }
+}
+
 BOOL
 WinUIThemeButtonCellIsCheckbox(NSButtonCell *cell)
 {
-  NSNumber *buttonTypeValue = nil;
+  NSInteger buttonType = 0;
   NSImage *image = [cell image];
   NSImage *alternateImage = [cell alternateImage];
   NSString *imageName = [image name];
   NSString *alternateName = [alternateImage name];
 
-  @try
+  if (WinUIThemeButtonCellStoredType(cell, &buttonType)
+      && (buttonType == NSSwitchButton || buttonType == NSOnOffButton))
     {
-      buttonTypeValue = [cell valueForKey: @"_buttonType"];
-    }
-  @catch (id exception)
-    {
-      buttonTypeValue = nil;
-    }
-
-  if ([buttonTypeValue respondsToSelector: @selector(integerValue)])
-    {
-      NSInteger buttonType = [buttonTypeValue integerValue];
-
-      if (buttonType == NSSwitchButton || buttonType == NSOnOffButton)
-        {
-          return YES;
-        }
+      return YES;
     }
 
   return (WinUIThemeImageIsNamed(image, @"NSSwitch")
@@ -671,27 +689,16 @@ WinUIThemeButtonCellIsCheckbox(NSButtonCell *cell)
 BOOL
 WinUIThemeButtonCellIsRadio(NSButtonCell *cell)
 {
-  NSNumber *buttonTypeValue = nil;
+  NSInteger buttonType = 0;
   NSImage *image = [cell image];
   NSImage *alternateImage = [cell alternateImage];
   NSString *imageName = [image name];
   NSString *alternateName = [alternateImage name];
 
-  @try
+  if (WinUIThemeButtonCellStoredType(cell, &buttonType)
+      && buttonType == NSRadioButton)
     {
-      buttonTypeValue = [cell valueForKey: @"_buttonType"];
-    }
-  @catch (id exception)
-    {
-      buttonTypeValue = nil;
-    }
-
-  if ([buttonTypeValue respondsToSelector: @selector(integerValue)])
-    {
-      if ([buttonTypeValue integerValue] == NSRadioButton)
-        {
-          return YES;
-        }
+      return YES;
     }
 
   return (WinUIThemeImageIsNamed(image, @"NSRadioButton")
