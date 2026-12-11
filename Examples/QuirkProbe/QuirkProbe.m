@@ -15512,9 +15512,14 @@ static BOOL QuirkProbeMenuItemPicked = NO;
          frees them, WinUITheme's doesn't); shown and closed with the
          theme's animations off, to tell its motion from its drawing;
          shown and closed, then its submenus' windows given up (the theme
-         makes them ahead as a menu shows), to tell whether those hold it. The copy's retain count
-         after its last showing says how many hold it. Measured, not
-         judged: the numbers say where to look. */
+         makes them ahead as a menu shows), to tell whether those hold it;
+         shown with its window made before it's ordered in, with WinUITheme
+         and with GNUstep's theme (the theme makes a menu's window itself
+         as it orders it in, where libs-gui would); and drawn without being
+         ordered in, to tell drawing from ordering. The retain counts of
+         the copy, its window and its view after its last showing say how
+         many hold each. Measured, not judged: the numbers say where to
+         look. */
       {
         NSMenu *barMenu = [bar menu];
         NSMenu *holder = AUTORELEASE([[NSMenu alloc] initWithTitle: @""]);
@@ -15522,7 +15527,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         NSMutableArray *grew = [NSMutableArray array];
         NSUInteger stage;
 
-        for (stage = 0; stage < 8; stage++)
+        for (stage = 0; stage < 11; stage++)
           {
             int menus = GSDebugAllocationCount([NSMenu class]);
             int panels = GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel"));
@@ -15533,9 +15538,11 @@ static BOOL QuirkProbeMenuItemPicked = NO;
             id animations = nil;
             NSUInteger time;
             NSUInteger held = 0;
+            NSUInteger windowHeld = 0;
+            NSUInteger viewHeld = 0;
             GSTheme *was = nil;
 
-            if (stage == 5)
+            if (stage == 5 || stage == 9)
               {
                 was = RETAIN([GSTheme theme]);
                 [GSTheme setTheme: nil];
@@ -15573,7 +15580,19 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                     NSWindow *shown = [[copy menuRepresentation] window];
 
                     [shown setFrameOrigin: NSMakePoint(200, 200)];
-                    [shown orderFrontRegardless];
+                    if ((stage == 8 || stage == 9) && [shown windowNumber] == 0
+                        && [shown respondsToSelector: @selector(_initBackendWindow)])
+                      {
+                        [shown performSelector: @selector(_initBackendWindow)];
+                      }
+                    if (stage == 10)
+                      {
+                        [shown display];
+                      }
+                    else
+                      {
+                        [shown orderFrontRegardless];
+                      }
                     QuirkProbeDispatchEvents(0.05);
                     if (stage == 4)
                       {
@@ -15601,12 +15620,14 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                           }
                       }
                     held = [copy retainCount];
+                    windowHeld = [shown retainCount];
+                    viewHeld = [[copy menuRepresentation] retainCount];
                   }
                 RELEASE(copy);
                 RELEASE(pool);
               }
             QuirkProbeDispatchEvents(0.1);
-            if (stage == 5)
+            if (stage == 5 || stage == 9)
               {
                 [GSTheme setTheme: was];
                 RELEASE(was);
@@ -15630,14 +15651,17 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                : stage == 3 ? @"shown and closed" : stage == 4 ? @"shown, window ordered out"
                : stage == 5 ? @"shown and closed, GNUstep theme"
                : stage == 6 ? @"shown and closed, animations off"
-               : @"shown and closed, submenu windows given up"),
+               : stage == 7 ? @"shown and closed, submenu windows given up"
+               : stage == 8 ? @"window made first, shown and closed"
+               : stage == 9 ? @"window made first, shown and closed, GNUstep theme"
+               : @"drawn, not shown, closed"),
               GSDebugAllocationCount([NSMenu class]) - menus,
               GSDebugAllocationCount(NSClassFromString(@"NSMenuPanel")) - panels,
               GSDebugAllocationCount([NSMenuItem class]) - items,
               GSDebugAllocationCount([NSMenuItemCell class]) - cells,
               GSDebugAllocationCount([NSMenuView class]) - views,
-              (stage >= 3 ? [NSString stringWithFormat: @", retain count before release %lu",
-                (unsigned long)held] : @"")]];
+              (stage >= 3 ? [NSString stringWithFormat: @", retain counts before release: menu %lu, window %lu, view %lu",
+                (unsigned long)held, (unsigned long)windowHeld, (unsigned long)viewHeld] : @"")]];
           }
         GSDebugAllocationActive(counting);
         [self pass: @"menu-copy-stages" detail: [NSString stringWithFormat:
