@@ -5842,6 +5842,53 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
     {
       [self fail: @"label-small-centred" detail: [problems componentsJoinedByString: @"; "]];
     }
+
+  /* A 9pt icon-font glyph, as a Trellis banner's severity mark: it was
+     placed by another font's line, 2pt high in a 16pt circle. */
+  {
+    NSEnumerator *names = [[NSArray arrayWithObjects: @"Segoe Fluent Icons", @"SegoeFluentIcons",
+                                                      @"Segoe MDL2 Assets", @"SegoeMDL2Assets", nil]
+                            objectEnumerator];
+    NSString *name;
+    NSFont *icons = nil;
+
+    while (icons == nil && (name = [names nextObject]) != nil)
+      {
+        icons = [NSFont fontWithName: name size: 9.0];
+      }
+    if (icons == nil)
+      {
+        [self skip: @"label-icon-centred" detail: @"neither Segoe Fluent Icons nor Segoe MDL2 Assets is installed"];
+      }
+    else
+      {
+        unichar cross = 0xE711;
+        NSTextField *label = labels[0][1];
+        QuirkProbeInk ink;
+        NSRect frame;
+        CGFloat offset;
+        NSString *detail;
+
+        [label setFont: icons];
+        [label setStringValue: [NSString stringWithCharacters: &cross length: 1]];
+        [window display];
+        rep = QuirkProbeRender(content);
+        [self saveView: content named: @"label-icon-centred"];
+        frame = QuirkProbePixelRect(content, [label frame], scale);
+        ink = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, frame);
+        offset = (ink.minY + ink.height / 2.0 - NSMidY(frame)) / scale;
+        detail = [NSString stringWithFormat: @"a 9pt %@ cross, %ld px tall, %.1fpt below the middle of a 30pt label",
+                                             [icons fontName], (long)ink.height, offset];
+        if (ink.height >= 4 && fabs(offset) <= 1.1)
+          {
+            [self pass: @"label-icon-centred" detail: detail];
+          }
+        else
+          {
+            [self fail: @"label-icon-centred" detail: detail];
+          }
+      }
+  }
   [window orderOut: nil];
 }
 

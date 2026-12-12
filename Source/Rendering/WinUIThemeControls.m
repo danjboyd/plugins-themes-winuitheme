@@ -2017,12 +2017,20 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
   /* A label is drawn in its own font, so it's centred by that font's line
      too. The editor font is at least 13pt: smaller text (a caption, a
      badge's count) sat 1 to 3pt high, and a 9pt glyph in a label its own
-     size lost its top. */
+     size lost its top. The line is measured with the label's own text: an
+     icon font has no letters, and "Ag" took another font's taller line. */
   if ([cell isBezeled] == NO && [cell isBordered] == NO && [cell isEditable] == NO
       && [cell font] != nil && [[cell font] pointSize] < [font pointSize])
     {
-      titleSize = [@"Ag" sizeWithAttributes: [NSDictionary dictionaryWithObject: [cell font]
-                                                                         forKey: NSFontAttributeName]];
+      NSString *line = [cell stringValue];
+
+      if ([line length] == 0 || [line rangeOfCharacterFromSet:
+            [NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+        {
+          line = @"Ag";
+        }
+      titleSize = [line sizeWithAttributes: [NSDictionary dictionaryWithObject: [cell font]
+                                                                        forKey: NSFontAttributeName]];
     }
 
   /* Header cells call themselves bezeled, but -tableHeaderCellDrawingRectForBounds:
