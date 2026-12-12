@@ -50,4 +50,9 @@
   "web-browser-symbolic" = "E774";
   "dialog-information-symbolic" = "E946";
   "dialog-warning-symbolic" = "E7BA";
+  "format-text-bold-symbolic" = "E8DD";
+  "format-text-italic-symbolic" = "E8DB";
+  "format-text-underline-symbolic" = "E8DC";
+  "view-list-bullet-symbolic" = "E8FD";
+  "insert-link-symbolic" = "E71B";
 }

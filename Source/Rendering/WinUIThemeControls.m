@@ -576,6 +576,30 @@ WinUIThemeDrawSegmentedLabel(NSSegmentedCell *cell,
   attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, selected, enabled);
   titleSize = [label sizeWithAttributes: attributes];
 
+  /* In a segment the app fixed the width of, a label that Windows' text
+     size made too wide: its padding gives way to 2pt, then its size
+     (#230). */
+  {
+    CGFloat ends = (roundedLeft ? 3.0 : 1.0) + (roundedRight ? 3.0 : 1.0);
+    NSFont *font = [attributes objectForKey: NSFontAttributeName];
+    NSFont *fitted = WinUIThemeFontForRoom(theme, font, label,
+                                           NSWidth(frame) - ends - 4.0);
+
+    if (fitted != font)
+      {
+        NSMutableDictionary *smaller = [attributes mutableCopy];
+
+        [smaller setObject: fitted forKey: NSFontAttributeName];
+        RELEASE(attributes);
+        attributes = smaller;
+        titleSize = [label sizeWithAttributes: attributes];
+      }
+    if (ceil(titleSize.width) > NSWidth(frame) - ends - leftInset - rightInset)
+      {
+        leftInset = rightInset = MAX(2.0, floor((NSWidth(frame) - ends - ceil(titleSize.width)) / 2.0));
+      }
+  }
+
   if ([cell _shouldShortenStringForRect: frame
                                    size: titleSize
                                  length: [label length]])
@@ -1578,7 +1602,13 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
   WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, progress), enabled,
                             &track, &bar, NULL, NULL, NULL);
 
-  if ([progress style] == NSProgressIndicatorSpinningStyle)
+  /* An indeterminate bar as tall as it's wide has no room to be a bar:
+     it's a ProgressRing too. A toolkit whose progress element is always a
+     bar (Trellis's <progress indeterminate="yes"/>) gets WinUI's loading
+     ring by giving it a square size. */
+  if ([progress style] == NSProgressIndicatorSpinningStyle
+      || (indeterminate && NSHeight(bounds) >= 16.0
+          && NSWidth(bounds) <= NSHeight(bounds) * 1.25))
     {
       WinUIThemeDrawProgressRing(self, bounds, bar, indeterminate, fraction);
       return;
@@ -1982,6 +2012,25 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
         {
           return titleRect;
         }
+    }
+
+  /* A label is drawn in its own font, so it's centred by that font's line
+     too. The editor font is at least 13pt: smaller text (a caption, a
+     badge's count) sat 1 to 3pt high, and a 9pt glyph in a label its own
+     size lost its top. The line is measured with the label's own text: an
+     icon font has no letters, and "Ag" took another font's taller line. */
+  if ([cell isBezeled] == NO && [cell isBordered] == NO && [cell isEditable] == NO
+      && [cell font] != nil && [[cell font] pointSize] < [font pointSize])
+    {
+      NSString *line = [cell stringValue];
+
+      if ([line length] == 0 || [line rangeOfCharacterFromSet:
+            [NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+        {
+          line = @"Ag";
+        }
+      titleSize = [line sizeWithAttributes: [NSDictionary dictionaryWithObject: [cell font]
+                                                                        forKey: NSFontAttributeName]];
     }
 
   /* Header cells call themselves bezeled, but -tableHeaderCellDrawingRectForBounds:

@@ -2125,6 +2125,8 @@ WinUIThemeScreenUnderPointer(void)
           CGFloat height = ((NSHeight(frame) - WinUIThemeToolTipGNUstepMargin) / textScale
             + WinUIThemeToolTipPaddingTop + WinUIThemeToolTipPaddingBottom) * scale;
 
+          /* The tip hides as the pointer leaves its view's window. */
+          WinUIThemeAskForPointerLeave();
           WinUIThemeToolTipDrop = ceil(height) - NSHeight(frame);
           frame.size = NSMakeSize(ceil(width), ceil(height));
           frame.origin.y -= WinUIThemeToolTipDrop;

@@ -1,0 +1,12 @@
+<!-- A loading page: an indeterminate progress in a square frame, which
+     WinUITheme draws as a ProgressRing, and a plain one, WinUI's bar. -->
+<column style="gap: 12px; padding: 24px; max-width: 560px">
+  <card>
+    <column style="gap: 8px; align-items: center; padding: 24px">
+      <progress indeterminate="yes" a11y-label="Loading" style="width: 32px; min-width: 32px; height: 32px"/>
+      <label kind="body-strong">Loading messages…</label>
+      <label kind="dim">This takes a few seconds the first time.</label>
+    </column>
+  </card>
+  <progress indeterminate="yes" a11y-label="Syncing"/>
+</column>
