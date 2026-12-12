@@ -957,6 +957,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkScrollOriginSettles;
 - (void) checkOverlayAutohide;
 - (void) checkFocusVisual;
+- (void) checkFocusRingAfterShortcut;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -12649,6 +12650,76 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* Tabs focused by the pointer, in a container just their size: a shortcut
+   shows no ring round them, a plain key the whole ring, and a press of the
+   pointer takes it all away (issue #231: Ctrl+` left a white bracket at
+   their left end). */
+- (void) checkFocusRingAfterShortcut
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
+                                     title: @"QuirkProbe Focus Shortcut"];
+  NSView *bar = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(20, 24, 300, 32)]);
+  NSSegmentedControl *tabs = QuirkProbeSegments(bar, NSMakeRect(0, 0, 300, 32),
+                                                NSSegmentSwitchTrackingSelectOne);
+  NSInteger background, afterShortcut, afterKey, cleared;
+  NSInteger step;
+
+  [tabs setSelectedSegment: 0];
+  [[window contentView] addSubview: bar];
+  [window makeKeyAndOrderFront: nil];
+  if ([tabs acceptsFirstResponder] == NO)
+    {
+      [self skip: @"focus-ring-after-shortcut" detail: @"a segmented control takes no focus here"];
+      [window orderOut: nil];
+      return;
+    }
+  QuirkProbeClickAt(window, NSMakePoint(350, 70));
+  [window makeFirstResponder: tabs];
+  [window display];
+  background = QuirkProbeBrightnessLeftOf(tabs);
+  afterShortcut = afterKey = background;
+  for (step = 0; step < 2; step++)
+    {
+      NSString *characters = (step == 0) ? @"`" : @"x";
+
+      [NSApp sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint
+                                    modifierFlags: (step == 0) ? NSCommandKeyMask : 0 timestamp: 0
+                                     windowNumber: [window windowNumber] context: nil
+                                       characters: characters charactersIgnoringModifiers: characters
+                                        isARepeat: NO keyCode: 0]];
+      [window display];
+      if (step == 0)
+        {
+          afterShortcut = QuirkProbeBrightnessLeftOf(tabs);
+        }
+      else
+        {
+          afterKey = QuirkProbeBrightnessLeftOf(tabs);
+          [self saveView: [window contentView] named: @"focus-ring-after-shortcut"];
+        }
+    }
+  QuirkProbeClickAt(window, NSMakePoint(350, 70));
+  [window display];
+  cleared = QuirkProbeBrightnessLeftOf(tabs);
+  {
+    NSString *detail = [NSString stringWithFormat:
+      @"2px left of clicked tabs: the background %ld, after a shortcut %ld, after a key %ld, after a click %ld (of 765)",
+      (long)background, (long)afterShortcut, (long)afterKey, (long)cleared];
+
+    if (llabs((long long)(afterShortcut - background)) <= 6
+        && llabs((long long)(afterKey - background)) >= 150
+        && llabs((long long)(cleared - background)) <= 6)
+      {
+        [self pass: @"focus-ring-after-shortcut" detail: detail];
+      }
+    else
+      {
+        [self fail: @"focus-ring-after-shortcut" detail: detail];
+      }
+  }
+  [window orderOut: nil];
+}
+
 /* A key redraws no focused view that has no ring (ObjcMarkdown #164): a
    text view, or a custom view that takes focus. The theme redisplayed
    each with its ring's margin on every key, a whole extra redraw of an
@@ -18955,6 +19026,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkScrollOriginSettles)];
   [self runCheck: @selector(checkOverlayAutohide)];
   [self runCheck: @selector(checkFocusVisual)];
+  [self runCheck: @selector(checkFocusRingAfterShortcut)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
