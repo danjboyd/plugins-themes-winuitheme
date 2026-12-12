@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: bc5794fd82b62be945c383c9902a16edd35fb39d
+        default: f92390c869fcaeeee93fe591a140771ba8043f6b
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'bc5794fd82b62be945c383c9902a16edd35fb39d' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || 'f92390c869fcaeeee93fe591a140771ba8043f6b' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -123,6 +123,14 @@ jobs:
                 status=1
               fi
             done
+          done
+          # A zoomed <canvas>: its text finds cairo at run time on Windows. A
+          # picture to look at, not a gate.
+          f=trellis/Tests/Packs/gallery/canvas-zoomed.trellis
+          for look in light dark; do
+            [ -e "$f" ] || continue
+            trellis-render "$f" --theme WinUITheme --appearance "$look" --width 900 --height 700 \
+              --png "$out/canvas-zoomed-WinUITheme-$look.png" --lint 2>&1 | tee "$out/canvas-zoomed-$look.log" || true
           done
           ls -l "$out"
           exit $status
