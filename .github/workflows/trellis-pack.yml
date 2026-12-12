@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: 6f73714a023fc23dff3de224752ff99bdc37001b
+        default: bc5794fd82b62be945c383c9902a16edd35fb39d
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '6f73714a023fc23dff3de224752ff99bdc37001b' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || 'bc5794fd82b62be945c383c9902a16edd35fb39d' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -84,19 +84,6 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          # Since 41bd09b TRCanvasView.m includes <dlfcn.h>, which Windows
-          # lacks, to find cairo for zoomed canvas text. This stand-in finds
-          # nothing, so that text is drawn the usual way. To go when Trellis
-          # builds here without it.
-          if [ ! -e /clang64/include/dlfcn.h ]; then
-            mkdir -p compat
-            printf '%s\n' '#pragma once' \
-              '#define RTLD_LAZY 1' '#define RTLD_NOW 2' '#define RTLD_NOLOAD 4' '#define RTLD_GLOBAL 8' \
-              '#define RTLD_DEFAULT ((void *)0)' \
-              'static inline void *dlopen(const char *n, int f) { (void)n; (void)f; return 0; }' \
-              'static inline void *dlsym(void *h, const char *n) { (void)h; (void)n; return 0; }' > compat/dlfcn.h
-            export C_INCLUDE_PATH="$PWD/compat" OBJC_INCLUDE_PATH="$PWD/compat"
-          fi
           make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
 
       - name: Render
