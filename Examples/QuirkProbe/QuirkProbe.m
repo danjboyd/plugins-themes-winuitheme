@@ -9509,7 +9509,8 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
    #230): segments with no width of their own are drawn equally wide. And
    under a larger Windows text size, a button or segment whose width the
    app fixed for 100% still shows its whole label, smaller. A label cut at
-   its ends is as tall as the whole one, but not as wide for its height. */
+   its ends is as tall as the whole one, but not as wide for its height;
+   one shortened to fit ends in dots, not a letter. */
 - (void) checkTextSizeWidths
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(220, 140, 900, 300)
@@ -9613,6 +9614,7 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
     {
       NSString *check = (index == 0) ? @"text-size-fixed-button" : @"text-size-fixed-segment";
       CGFloat ratio[2];
+      CGFloat lastLetter = 0.0;
       NSString *detail;
 
       if (textScale <= 100.0)
@@ -9632,11 +9634,19 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
             }
           ink = QuirkProbeTitleInk(rep, content, frame, 2, 2, NSMakePoint(4, NSHeight(frame) / 2.0));
           ratio[pass] = (ink.height > 0) ? (CGFloat)ink.width / ink.height : 0.0;
+          if (pass == 0 && ink.height > 0)
+            {
+              QuirkProbeInk end = QuirkProbeMeasureIn(rep, QuirkProbeIsInk,
+                NSMakeRect(ink.minX + ink.width * 0.94, ink.minY, ceil(ink.width * 0.06) + 1, ink.height));
+
+              lastLetter = (CGFloat)end.height / ink.height;
+            }
         }
       detail = [NSString stringWithFormat:
-        @"at %.0f%%, in the width it needs at 100%%, the label is %.2f times as wide as tall, %.2f with room",
-        textScale, ratio[0], ratio[1]];
-      if (ratio[1] > 2.0 && fabs(ratio[0] - ratio[1]) <= ratio[1] * 0.10)
+        @"at %.0f%%, in the width it needs at 100%%, the label is %.2f times as wide as tall, %.2f with room; "
+        @"its end is %.2f of its height",
+        textScale, ratio[0], ratio[1], lastLetter];
+      if (ratio[1] > 2.0 && fabs(ratio[0] - ratio[1]) <= ratio[1] * 0.10 && lastLetter >= 0.3)
         {
           [self pass: check detail: detail];
         }

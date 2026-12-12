@@ -791,26 +791,48 @@ WinUIThemePreferredControlFont(WinUITheme *theme,
    readable than without the text size. A control sized to fit has the
    room, and keeps its font. */
 NSFont *
-WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, CGFloat width, CGFloat room)
+WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, NSString *label, CGFloat room)
 {
   CGFloat scale = (theme != nil) ? [[theme settings] textScaleFactor] : 1.0;
   CGFloat size = [font pointSize];
   CGFloat least = 0.0;
   CGFloat fitting = 0.0;
-  NSFont *fitted = nil;
+  CGFloat width = 0.0;
+  NSFont *fitted = font;
 
-  if (font == nil || scale <= 1.01 || room <= 0.0 || width <= room)
+  if (font == nil || scale <= 1.01 || room <= 0.0 || [label length] == 0)
+    {
+      return font;
+    }
+  width = ceil([label sizeWithAttributes:
+    [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
+  if (width <= room)
     {
       return font;
     }
   least = MAX(size / scale, MIN(size, WinUIThemeMinimumControlFontSize));
-  fitting = MAX(least, floor(size * room / width * 2.0) / 2.0);
-  if (fitting >= size)
+  fitting = MIN(size, floor(size * room / width * 2.0) / 2.0);
+  /* A text's width isn't quite proportional to its size (hinting), so each
+     size is measured: one that's a point too wide ended in an ellipsis. */
+  while (1)
     {
-      return font;
+      NSFont *next = nil;
+
+      fitting = MAX(least, fitting);
+      next = [NSFont fontWithName: [font fontName] size: fitting];
+      if (next == nil)
+        {
+          return fitted;
+        }
+      fitted = next;
+      width = ceil([label sizeWithAttributes:
+        [NSDictionary dictionaryWithObject: fitted forKey: NSFontAttributeName]].width);
+      if (width <= room || fitting <= least)
+        {
+          return fitted;
+        }
+      fitting -= 0.5;
     }
-  fitted = [NSFont fontWithName: [font fontName] size: fitting];
-  return (fitted != nil) ? fitted : font;
 }
 
 NSFont *
@@ -1132,7 +1154,7 @@ WinUIThemeDrawButtonLabel(WinUITheme *theme,
                                range: NSMakeRange(0, [mutableTitle length])];
           if ([[mutableTitle string] rangeOfString: @"\n"].location == NSNotFound)
             {
-              NSFont *fitted = WinUIThemeFontForRoom(theme, font, ceil([mutableTitle size].width),
+              NSFont *fitted = WinUIThemeFontForRoom(theme, font, [mutableTitle string],
                                                      NSWidth(titleRect));
 
               if (fitted != font)

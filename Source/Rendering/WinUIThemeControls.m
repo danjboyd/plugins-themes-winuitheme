@@ -582,7 +582,7 @@ WinUIThemeDrawSegmentedLabel(NSSegmentedCell *cell,
   {
     CGFloat ends = (roundedLeft ? 3.0 : 1.0) + (roundedRight ? 3.0 : 1.0);
     NSFont *font = [attributes objectForKey: NSFontAttributeName];
-    NSFont *fitted = WinUIThemeFontForRoom(theme, font, ceil(titleSize.width),
+    NSFont *fitted = WinUIThemeFontForRoom(theme, font, label,
                                            NSWidth(frame) - ends - 4.0);
 
     if (fitted != font)
