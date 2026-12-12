@@ -73,6 +73,11 @@ BOOL WinUIThemeKeyboardFocusVisible(void);
 
 /* Pointer-over state (WinUIThemeHover.m). */
 void WinUIThemeTrackHover(NSView *view);
+/* Has Windows report the pointer leaving the window it's over. libs-back
+   asks only when one flag, shared by all windows, is off; a window that
+   went away under the pointer leaves it on, and then no window hears of
+   the pointer leaving: a tool tip or a hover fill stays. */
+void WinUIThemeAskForPointerLeave(void);
 BOOL WinUIThemeViewIsHovered(NSView *view);
 void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
 
