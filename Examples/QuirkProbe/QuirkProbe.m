@@ -926,6 +926,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkSliderTicks;
 - (void) checkSliderFirstPaint;
 - (void) checkProgress;
+- (void) checkProgressSquareRing;
+- (void) checkSmallLabelCentred;
 - (void) checkProgressStates;
 - (void) checkLevelIndicator;
 - (void) checkDatePicker;
@@ -5705,6 +5707,134 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
       [self fail: @"progress-states" detail: [problems componentsJoinedByString: @"; "]];
     }
   [bar removeFromSuperview];
+  [window orderOut: nil];
+}
+
+/* An indeterminate bar in a square frame is drawn as a ProgressRing: a
+   Trellis app's <progress indeterminate="yes"/> is always a bar, and gets
+   WinUI's loading ring by its size. Wide, it stays a bar. The ring's arc
+   grows and shrinks, so its largest over a cycle counts. */
+- (void) checkProgressSquareRing
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 200, 300, 100)
+                                     title: @"QuirkProbe Progress Square"];
+  NSProgressIndicator *indicators[2];
+  CGFloat tallest[2] = { 0.0, 0.0 };
+  NSInteger index, frame;
+  NSString *detail;
+
+  if (QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"progress-square-ring" detail: @"high contrast's highlight may not be blue"];
+      return;
+    }
+  for (index = 0; index < 2; index++)
+    {
+      indicators[index] = AUTORELEASE([[NSProgressIndicator alloc]
+        initWithFrame: (index == 0) ? NSMakeRect(20, 40, 32, 32) : NSMakeRect(80, 40, 160, 32)]);
+      [indicators[index] setIndeterminate: YES];
+      [[window contentView] addSubview: indicators[index]];
+    }
+  [window orderFront: nil];
+  [window display];
+  for (frame = 0; frame < 24; frame++)
+    {
+      for (index = 0; index < 2; index++)
+        {
+          NSBitmapImageRep *rep = QuirkProbeRender(indicators[index]);
+          QuirkProbeInk ink = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
+
+          if (ink.height / QuirkProbeScale(rep, indicators[index]) > tallest[index] && index == 0)
+            {
+              [self saveView: indicators[index] named: @"progress-square-ring"];
+            }
+          tallest[index] = MAX(tallest[index], ink.height / QuirkProbeScale(rep, indicators[index]));
+        }
+      QuirkProbeDispatchEvents(0.1);
+    }
+  detail = [NSString stringWithFormat: @"over a cycle, %.0fpt tall in a 32pt square, %.0fpt in a 160x32 frame",
+                                       tallest[0], tallest[1]];
+  if (tallest[0] >= 20.0 && tallest[1] > 0.0 && tallest[1] <= 5.0)
+    {
+      [self pass: @"progress-square-ring" detail: detail];
+    }
+  else
+    {
+      [self fail: @"progress-square-ring" detail: [detail stringByAppendingString:
+        @": expected a ring (20pt or more) and a 3pt bar"]];
+    }
+  [window orderOut: nil];
+}
+
+/* A label smaller than 13pt, in a frame its own -cellSize, shows its whole
+   letters, centred as a larger label's are. The theme placed it by a 13pt
+   line: 9pt text sat 3pt high and lost its top. */
+- (void) checkSmallLabelCentred
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 200, 300, 120)
+                                     title: @"QuirkProbe Small Labels"];
+  NSView *content = [window contentView];
+  CGFloat sizes[3] = { 9.0, 11.0, 12.0 };
+  NSMutableArray *problems = [NSMutableArray array];
+  NSMutableArray *details = [NSMutableArray array];
+  NSTextField *labels[3][2];
+  NSBitmapImageRep *rep = nil;
+  CGFloat scale;
+  NSInteger index, pass;
+
+  for (index = 0; index < 3; index++)
+    {
+      for (pass = 0; pass < 2; pass++)
+        {
+          NSTextField *label = AUTORELEASE([[NSTextField alloc]
+            initWithFrame: NSMakeRect(20 + 120 * pass, 80 - 35 * index, 80, 30)]);
+
+          [label setStringValue: @"HHH"];
+          [label setFont: [NSFont systemFontOfSize: sizes[index]]];
+          [label setEditable: NO];
+          [label setSelectable: NO];
+          [label setBezeled: NO];
+          [label setBordered: NO];
+          [label setDrawsBackground: NO];
+          if (pass == 0)
+            {
+              [label setFrameSize: NSMakeSize(80, ceil([[label cell] cellSize].height))];
+            }
+          [content addSubview: label];
+          labels[index][pass] = label;
+        }
+    }
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(content);
+  scale = QuirkProbeScale(rep, content);
+  [self saveView: content named: @"label-small-centred"];
+  QuirkProbeInkBackground = QuirkProbeBrightnessAt(rep, scale, 4, 4);
+  for (index = 0; index < 3; index++)
+    {
+      NSRect tight = QuirkProbePixelRect(content, [labels[index][0] frame], scale);
+      NSRect roomy = QuirkProbePixelRect(content, [labels[index][1] frame], scale);
+      QuirkProbeInk ink = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, tight);
+      QuirkProbeInk whole = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, roomy);
+      CGFloat offset = (ink.minY + ink.height / 2.0 - NSMidY(tight)) / scale;
+      NSString *detail = [NSString stringWithFormat:
+        @"%.0fpt in %.0fpt: letters %ld px tall (%ld with room), %.1fpt below the middle",
+        sizes[index], NSHeight([labels[index][0] frame]), (long)ink.height, (long)whole.height, offset];
+
+      [details addObject: detail];
+      if (whole.height < 4 || llabs((long long)(ink.height - whole.height)) > 1 || fabs(offset) > 1.6)
+        {
+          [problems addObject: detail];
+        }
+    }
+  if ([problems count] == 0)
+    {
+      [self pass: @"label-small-centred" detail: [details componentsJoinedByString: @"; "]];
+    }
+  else
+    {
+      [self fail: @"label-small-centred" detail: [problems componentsJoinedByString: @"; "]];
+    }
   [window orderOut: nil];
 }
 
@@ -18881,6 +19011,8 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkSliderTicks)];
   [self runCheck: @selector(checkSliderFirstPaint)];
   [self runCheck: @selector(checkProgress)];
+  [self runCheck: @selector(checkProgressSquareRing)];
+  [self runCheck: @selector(checkSmallLabelCentred)];
   [self runCheck: @selector(checkProgressStates)];
   [self runCheck: @selector(checkLevelIndicator)];
   [self runCheck: @selector(checkDatePicker)];

@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: b8eb64e7514cf27e629300765ed00d1894914aa6
+        default: 6f73714a023fc23dff3de224752ff99bdc37001b
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'b8eb64e7514cf27e629300765ed00d1894914aa6' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '6f73714a023fc23dff3de224752ff99bdc37001b' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -145,13 +145,6 @@ jobs:
           # A short private home, inside the runner's temp: GNUstep's
           # socket paths under it must stay within 64 bytes.
           export PACK_CHECK_HOME="$RUNNER_TEMP/pc"
-          # Made ahead: the first render's own mkdir of it lost a race
-          # ("cannot change permissions"), and that render with it.
-          mkdir -p "$PACK_CHECK_HOME/tmp"
-          # The checkout has Windows line endings, so the last width of
-          # each line in views.txt carried a carriage return into its file
-          # names, and every widest render failed to save (run 48636387315).
-          find trellis/Tests/Packs -name '*.txt' -exec sed -i 's/\r$//' {} +
           out="$RUNNER_TEMP/trellis-pack/pack-check"
           bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark" \
             --trellis trellis/obj --out "$out"
