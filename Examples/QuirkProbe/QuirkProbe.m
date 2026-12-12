@@ -5743,8 +5743,13 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
     {
       for (index = 0; index < 2; index++)
         {
-          NSBitmapImageRep *rep = QuirkProbeRender(indicators[index]);
-          QuirkProbeInk ink = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
+          NSBitmapImageRep *rep;
+          QuirkProbeInk ink;
+
+          /* The render reads what the window last drew. */
+          [indicators[index] display];
+          rep = QuirkProbeRender(indicators[index]);
+          ink = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
 
           if (ink.height / QuirkProbeScale(rep, indicators[index]) > tallest[index] && index == 0)
             {
@@ -17950,7 +17955,10 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
    libs-back's WM_MOUSELEAVE. As in Workforce, the tip is on a pop-up
    button the theme also tracks for hover, in a panel over the main
    window; the jumps go within the panel, onto the main window's content
-   and onto its title bar. */
+   and onto its title bar. The last jump starts with Windows not asked to
+   report the pointer leaving the panel, though libs-back thinks it was:
+   the state a window going away under the pointer leaves, and what stuck
+   the tips of the large-text configuration (2026-12-12). */
 - (void) checkToolTipHidesAfterJump
 {
 #ifdef _WIN32
@@ -17964,11 +17972,12 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
                                                      pullsDown: NO];
   NSRect anchorOnScreen;
   NSPoint start, onAnchor;
-  NSPoint targets[4], starts[4];
-  NSString *names[4] = { @"within the panel", @"onto the main window's content",
+  NSPoint targets[5], starts[5];
+  NSString *names[5] = { @"within the panel", @"onto the main window's content",
                          @"onto the main window's title bar",
-                         @"onto the main window's content, in from the panel's title bar" };
-  NSString *outcome[4] = { @"no tip", @"no tip", @"no tip", @"no tip" };
+                         @"onto the main window's content, in from the panel's title bar",
+                         @"onto the main window's content, the panel not tracked" };
+  NSString *outcome[5] = { @"no tip", @"no tip", @"no tip", @"no tip", @"no tip" };
   NSWindow *tip;
   NSMutableArray *seen = [NSMutableArray array];
   BOOL anyShown = NO, anyStuck = NO;
@@ -17999,16 +18008,27 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
      caption (danjboyd/libs-back's carry), the client area was then never
      tracked for leaving, and the jump left the tip up. */
   targets[3] = targets[1];
-  starts[0] = starts[1] = starts[2] = start;
+  starts[0] = starts[1] = starts[2] = starts[4] = start;
+  targets[4] = targets[1];
   starts[3] = NSMakePoint(NSMidX(anchorOnScreen), NSMaxY([prefs frame]) - 12);
 
-  for (round = 0; round < 4; round++)
+  for (round = 0; round < 5; round++)
     {
       BOOL hidden = NO;
       NSInteger wait;
 
       QuirkProbeSetPointer(starts[round]);
       QuirkProbeDispatchEvents(0.3);
+      if (round == 4)
+        {
+          TRACKMOUSEEVENT track;
+
+          track.cbSize = sizeof(track);
+          track.dwFlags = TME_CANCEL | TME_LEAVE;
+          track.hwndTrack = (HWND)(intptr_t)[prefs windowNumber];
+          track.dwHoverTime = 0;
+          TrackMouseEvent(&track);
+        }
       QuirkProbeGlidePointer(starts[round], onAnchor);
       for (wait = 0; wait < 15 && QuirkProbeVisibleToolTip() == nil; wait++)
         {
@@ -18058,15 +18078,15 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
   else if (anyStuck == NO)
     {
       [self pass: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@), %@ (%@) and %@ (%@)",
+        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@), %@ (%@), %@ (%@) and %@ (%@)",
         names[0], outcome[0], names[1], outcome[1], names[2], outcome[2],
-        names[3], outcome[3]]];
+        names[3], outcome[3], names[4], outcome[4]]];
     }
   else
     {
       [self fail: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"%@ %@, %@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
-        names[2], outcome[2], names[3], outcome[3],
+        @"%@ %@, %@ %@, %@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
+        names[2], outcome[2], names[3], outcome[3], names[4], outcome[4],
         [seen componentsJoinedByString: @"; "]]];
     }
   QuirkProbeSetPointer(NSMakePoint(10, 10));
