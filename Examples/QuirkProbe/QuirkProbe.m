@@ -15169,6 +15169,354 @@ static BOOL QuirkProbeMenuItemPicked = NO;
 #endif
 }
 
+#ifdef _WIN32
+/* Who keeps a menu item alive: every retain, release, autorelease, copy
+   and dealloc of a few watched objects, with the call stack of each. The
+   frames are named after the nearest Objective-C method before them (the
+   DLLs have no symbols), so a C function shows as the method it follows,
+   with a large offset. The hooks stay once set, and only pass on while
+   nothing is watched. */
+#define QUIRKPROBE_TRACE_FRAMES 9
+#define QUIRKPROBE_TRACE_EVENTS 3000
+
+typedef struct
+{
+  const void *object;
+  char what;
+  int depth;
+  void *frames[QUIRKPROBE_TRACE_FRAMES];
+} QuirkProbeTraceEvent;
+
+typedef struct
+{
+  Class cls;
+  IMP retain;
+  IMP release;
+  IMP autorelease;
+  IMP dealloc;
+  IMP copy;
+} QuirkProbeTraceHook;
+
+typedef struct
+{
+  uintptr_t imp;
+  Class cls;
+  SEL selector;
+  BOOL meta;
+} QuirkProbeTraceMethod;
+
+static QuirkProbeTraceHook QuirkProbeTraceHooks[3];
+static int QuirkProbeTraceHookCount = 0;
+static const void *QuirkProbeTraceWatched[4];
+static int QuirkProbeTraceWatchedCount = 0;
+static QuirkProbeTraceEvent QuirkProbeTraceEvents[QUIRKPROBE_TRACE_EVENTS];
+static int QuirkProbeTraceEventCount = 0;
+static QuirkProbeTraceMethod *QuirkProbeTraceMethods = NULL;
+static int QuirkProbeTraceMethodCount = 0;
+
+static QuirkProbeTraceHook *
+QuirkProbeTraceHookFor(id object)
+{
+  Class cls = object_getClass(object);
+  int i;
+
+  for (; cls != Nil; cls = class_getSuperclass(cls))
+    {
+      for (i = 0; i < QuirkProbeTraceHookCount; i++)
+        {
+          if (QuirkProbeTraceHooks[i].cls == cls)
+            {
+              return &QuirkProbeTraceHooks[i];
+            }
+        }
+    }
+  return NULL;
+}
+
+static void __attribute__((noinline))
+QuirkProbeTraceNote(const void *object, char what)
+{
+  QuirkProbeTraceEvent *event;
+  int i;
+
+  for (i = 0; i < QuirkProbeTraceWatchedCount; i++)
+    {
+      if (QuirkProbeTraceWatched[i] == object)
+        {
+          break;
+        }
+    }
+  if (i == QuirkProbeTraceWatchedCount || QuirkProbeTraceEventCount >= QUIRKPROBE_TRACE_EVENTS)
+    {
+      return;
+    }
+  event = &QuirkProbeTraceEvents[QuirkProbeTraceEventCount++];
+  event->object = object;
+  event->what = what;
+  event->depth = RtlCaptureStackBackTrace(2, QUIRKPROBE_TRACE_FRAMES, event->frames, NULL);
+}
+
+static id
+QuirkProbeTraceRetain(id self, SEL _cmd)
+{
+  QuirkProbeTraceNote(self, 'R');
+  return ((id (*)(id, SEL))QuirkProbeTraceHookFor(self)->retain)(self, _cmd);
+}
+
+static void
+QuirkProbeTraceRelease(id self, SEL _cmd)
+{
+  QuirkProbeTraceNote(self, 'r');
+  ((void (*)(id, SEL))QuirkProbeTraceHookFor(self)->release)(self, _cmd);
+}
+
+static id
+QuirkProbeTraceAutorelease(id self, SEL _cmd)
+{
+  QuirkProbeTraceNote(self, 'a');
+  return ((id (*)(id, SEL))QuirkProbeTraceHookFor(self)->autorelease)(self, _cmd);
+}
+
+static void
+QuirkProbeTraceDealloc(id self, SEL _cmd)
+{
+  QuirkProbeTraceNote(self, 'D');
+  ((void (*)(id, SEL))QuirkProbeTraceHookFor(self)->dealloc)(self, _cmd);
+}
+
+static id
+QuirkProbeTraceCopy(id self, SEL _cmd, NSZone *zone)
+{
+  QuirkProbeTraceNote(self, 'C');
+  return ((id (*)(id, SEL, NSZone *))QuirkProbeTraceHookFor(self)->copy)(self, _cmd, zone);
+}
+
+static void
+QuirkProbeTraceInstall(Class cls)
+{
+  QuirkProbeTraceHook *hook = &QuirkProbeTraceHooks[QuirkProbeTraceHookCount];
+
+  hook->cls = cls;
+  hook->retain = class_getMethodImplementation(cls, @selector(retain));
+  hook->release = class_getMethodImplementation(cls, @selector(release));
+  hook->autorelease = class_getMethodImplementation(cls, @selector(autorelease));
+  hook->dealloc = class_getMethodImplementation(cls, @selector(dealloc));
+  hook->copy = class_getMethodImplementation(cls, @selector(copyWithZone:));
+  QuirkProbeTraceHookCount++;
+  class_replaceMethod(cls, @selector(retain), (IMP)QuirkProbeTraceRetain,
+                      method_getTypeEncoding(class_getInstanceMethod([NSObject class], @selector(retain))));
+  class_replaceMethod(cls, @selector(release), (IMP)QuirkProbeTraceRelease,
+                      method_getTypeEncoding(class_getInstanceMethod([NSObject class], @selector(release))));
+  class_replaceMethod(cls, @selector(autorelease), (IMP)QuirkProbeTraceAutorelease,
+                      method_getTypeEncoding(class_getInstanceMethod([NSObject class], @selector(autorelease))));
+  class_replaceMethod(cls, @selector(dealloc), (IMP)QuirkProbeTraceDealloc,
+                      method_getTypeEncoding(class_getInstanceMethod([NSObject class], @selector(dealloc))));
+  class_replaceMethod(cls, @selector(copyWithZone:), (IMP)QuirkProbeTraceCopy,
+                      method_getTypeEncoding(class_getInstanceMethod(cls, @selector(copyWithZone:))));
+}
+
+static int
+QuirkProbeTraceCompare(const void *one, const void *other)
+{
+  uintptr_t a = ((const QuirkProbeTraceMethod *)one)->imp;
+  uintptr_t b = ((const QuirkProbeTraceMethod *)other)->imp;
+
+  return (a < b) ? -1 : (a > b) ? 1 : 0;
+}
+
+static void
+QuirkProbeTraceListMethods(void)
+{
+  int classes = objc_getClassList(NULL, 0);
+  Class *list = calloc(classes + 1, sizeof(Class));
+  int room = 0;
+  int i, side;
+
+  classes = objc_getClassList(list, classes);
+  for (i = 0; i < classes; i++)
+    {
+      for (side = 0; side < 2; side++)
+        {
+          unsigned int count = 0;
+          unsigned int m;
+          Method *methods = class_copyMethodList(side ? object_getClass((id)list[i]) : list[i], &count);
+
+          if (QuirkProbeTraceMethodCount + (int)count > room)
+            {
+              room = (QuirkProbeTraceMethodCount + count) * 2 + 1024;
+              QuirkProbeTraceMethods = realloc(QuirkProbeTraceMethods, room * sizeof(QuirkProbeTraceMethod));
+            }
+          for (m = 0; m < count; m++)
+            {
+              QuirkProbeTraceMethod *method = &QuirkProbeTraceMethods[QuirkProbeTraceMethodCount++];
+
+              method->imp = (uintptr_t)method_getImplementation(methods[m]);
+              method->cls = list[i];
+              method->selector = method_getName(methods[m]);
+              method->meta = side ? YES : NO;
+            }
+          free(methods);
+        }
+    }
+  free(list);
+  qsort(QuirkProbeTraceMethods, QuirkProbeTraceMethodCount, sizeof(QuirkProbeTraceMethod),
+        QuirkProbeTraceCompare);
+}
+
+static NSString *
+QuirkProbeTraceFrameName(void *frame)
+{
+  uintptr_t address = (uintptr_t)frame;
+  HMODULE module = NULL;
+  char path[MAX_PATH] = "";
+  const char *name = path;
+  const char *each;
+  int low = 0;
+  int high = QuirkProbeTraceMethodCount;
+
+  GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                     (LPCSTR)frame, &module);
+  if (module != NULL)
+    {
+      GetModuleFileNameA(module, path, sizeof(path) - 1);
+    }
+  for (each = path; *each != '\0'; each++)
+    {
+      if (*each == '\\' || *each == '/')
+        {
+          name = each + 1;
+        }
+    }
+  while (low < high)
+    {
+      int middle = (low + high) / 2;
+
+      if (QuirkProbeTraceMethods[middle].imp <= address)
+        {
+          low = middle + 1;
+        }
+      else
+        {
+          high = middle;
+        }
+    }
+  if (low > 0 && module != NULL && QuirkProbeTraceMethods[low - 1].imp > (uintptr_t)module)
+    {
+      QuirkProbeTraceMethod *method = &QuirkProbeTraceMethods[low - 1];
+
+      return [NSString stringWithFormat: @"%s %c[%s %s]+%lx", name, method->meta ? '+' : '-',
+        class_getName(method->cls), sel_getName(method->selector), (unsigned long)(address - method->imp)];
+    }
+  return [NSString stringWithFormat: @"%s+%lx", name, (unsigned long)(address - (uintptr_t)module)];
+}
+
+/* What happened to one watched object, the same stacks counted together. */
+static NSString *
+QuirkProbeTraceReport(const void *object)
+{
+  NSMutableArray *order = [NSMutableArray array];
+  NSCountedSet *seen = [NSCountedSet set];
+  NSMutableString *report = [NSMutableString string];
+  NSEnumerator *enumerator;
+  NSString *line;
+  BOOL freed = NO;
+  int i, f;
+
+  for (i = 0; i < QuirkProbeTraceEventCount; i++)
+    {
+      QuirkProbeTraceEvent *event = &QuirkProbeTraceEvents[i];
+      NSMutableArray *names = [NSMutableArray array];
+
+      if (event->object != object)
+        {
+          continue;
+        }
+      freed = freed || event->what == 'D';
+      for (f = 0; f < event->depth; f++)
+        {
+          [names addObject: QuirkProbeTraceFrameName(event->frames[f])];
+        }
+      line = [NSString stringWithFormat: @"%s: %@",
+        event->what == 'R' ? "retain" : event->what == 'r' ? "release" : event->what == 'a' ? "autorelease"
+          : event->what == 'C' ? "copy" : "dealloc",
+        [names componentsJoinedByString: @" < "]];
+      if ([seen countForObject: line] == 0)
+        {
+          [order addObject: line];
+        }
+      [seen addObject: line];
+    }
+  [report appendString: freed ? @"freed" : @"STILL ALIVE"];
+  enumerator = [order objectEnumerator];
+  while ((line = [enumerator nextObject]) != nil)
+    {
+      [report appendFormat: @"\n      %lux %@", (unsigned long)[seen countForObject: line], line];
+    }
+  return report;
+}
+
+/* One showing of a copy of the menu bar's items, as the "..." button makes
+   it, with the first item, its cell and its submenu watched from before
+   it shows until after it's let go. */
+static NSString *
+QuirkProbeTraceMenuCopy(NSMenu *barMenu, NSMenu *holder)
+{
+  NSAutoreleasePool *pool = [NSAutoreleasePool new];
+  NSMenu *copy = [[NSMenu alloc] initWithTitle: @""];
+  NSMenuItem *first = nil;
+  NSWindow *shown = nil;
+  NSUInteger counts[3];
+  NSString *report = nil;
+  NSInteger item;
+
+  if (QuirkProbeTraceHookCount == 0)
+    {
+      QuirkProbeTraceInstall([NSMenuItem class]);
+      QuirkProbeTraceInstall([NSMenuItemCell class]);
+      QuirkProbeTraceInstall([NSMenu class]);
+      QuirkProbeTraceListMethods();
+    }
+  for (item = 0; item < [barMenu numberOfItems]; item++)
+    {
+      NSMenuItem *one = [(NSMenuItem *)[barMenu itemAtIndex: item] copy];
+
+      [copy addItem: one];
+      RELEASE(one);
+    }
+  [copy setSupermenu: holder];
+  [copy update];
+  [copy sizeToFit];
+  first = (NSMenuItem *)[copy itemAtIndex: 0];
+  QuirkProbeTraceEventCount = 0;
+  QuirkProbeTraceWatched[0] = first;
+  QuirkProbeTraceWatched[1] = [[copy menuRepresentation] menuItemCellForItemAtIndex: 0];
+  QuirkProbeTraceWatched[2] = [first submenu];
+  counts[0] = [first retainCount];
+  counts[1] = [(id)QuirkProbeTraceWatched[1] retainCount];
+  counts[2] = [[first submenu] retainCount];
+  QuirkProbeTraceWatchedCount = 3;
+
+  shown = [[copy menuRepresentation] window];
+  [shown setFrameOrigin: NSMakePoint(200, 200)];
+  [shown orderFrontRegardless];
+  QuirkProbeDispatchEvents(0.05);
+  [copy close];
+  QuirkProbeDispatchEvents(0.05);
+  RELEASE(copy);
+  RELEASE(pool);
+  QuirkProbeDispatchEvents(0.1);
+  QuirkProbeTraceWatchedCount = 0;
+
+  report = [NSString stringWithFormat:
+    @"%d events\n    item (retain count %lu before showing): %@\n    its cell (%lu): %@\n    its submenu (%lu): %@",
+    QuirkProbeTraceEventCount,
+    (unsigned long)counts[0], QuirkProbeTraceReport(QuirkProbeTraceWatched[0]),
+    (unsigned long)counts[1], QuirkProbeTraceReport(QuirkProbeTraceWatched[1]),
+    (unsigned long)counts[2], QuirkProbeTraceReport(QuirkProbeTraceWatched[2])];
+  return report;
+}
+#endif
+
 /* A menu bar too narrow for its titles (issue #77): the titles that don't
    fit fold into a "..." button at its end, whose menu holds them; a click
    and the keyboard open it; widened, the bar is as before. */
@@ -15587,7 +15935,14 @@ static BOOL QuirkProbeMenuItemPicked = NO;
                       }
                     if (stage == 10)
                       {
-                        [shown display];
+                        /* -[NSWindow display] does nothing for a window
+                           that isn't shown; its view draws. */
+                        if ([shown windowNumber] == 0
+                            && [shown respondsToSelector: @selector(_initBackendWindow)])
+                          {
+                            [shown performSelector: @selector(_initBackendWindow)];
+                          }
+                        [[[shown contentView] superview] display];
                       }
                     else
                       {
@@ -15667,6 +16022,19 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         [self pass: @"menu-copy-stages" detail: [NSString stringWithFormat:
           @"10 times each, left alive: %@ (the bar has %ld items)",
           [grew componentsJoinedByString: @"; "], (long)[barMenu numberOfItems]]];
+#ifdef _WIN32
+        /* And who keeps one; with GNUstep's theme after, to compare. */
+        [self pass: @"menu-copy-trace" detail: QuirkProbeTraceMenuCopy(barMenu, holder)];
+        {
+          GSTheme *was = RETAIN([GSTheme theme]);
+
+          [GSTheme setTheme: nil];
+          [self pass: @"menu-copy-trace-gnustep" detail: QuirkProbeTraceMenuCopy(barMenu, holder)];
+          [GSTheme setTheme: was];
+          RELEASE(was);
+          QuirkProbeDispatchEvents(0.1);
+        }
+#endif
       }
     }
   else
