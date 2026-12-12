@@ -576,6 +576,30 @@ WinUIThemeDrawSegmentedLabel(NSSegmentedCell *cell,
   attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, selected, enabled);
   titleSize = [label sizeWithAttributes: attributes];
 
+  /* In a segment the app fixed the width of, a label that Windows' text
+     size made too wide: its padding gives way to 2pt, then its size
+     (#230). */
+  {
+    CGFloat ends = (roundedLeft ? 3.0 : 1.0) + (roundedRight ? 3.0 : 1.0);
+    NSFont *font = [attributes objectForKey: NSFontAttributeName];
+    NSFont *fitted = WinUIThemeFontForRoom(theme, font, ceil(titleSize.width),
+                                           NSWidth(frame) - ends - 4.0);
+
+    if (fitted != font)
+      {
+        NSMutableDictionary *smaller = [attributes mutableCopy];
+
+        [smaller setObject: fitted forKey: NSFontAttributeName];
+        RELEASE(attributes);
+        attributes = smaller;
+        titleSize = [label sizeWithAttributes: attributes];
+      }
+    if (ceil(titleSize.width) > NSWidth(frame) - ends - leftInset - rightInset)
+      {
+        leftInset = rightInset = MAX(2.0, floor((NSWidth(frame) - ends - ceil(titleSize.width)) / 2.0));
+      }
+  }
+
   if ([cell _shouldShortenStringForRect: frame
                                    size: titleSize
                                  length: [label length]])

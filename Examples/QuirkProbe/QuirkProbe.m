@@ -921,6 +921,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkEarlyTemplateImages;
 - (void) checkButtonChrome;
 - (void) checkSizeToFit;
+- (void) checkTextSizeWidths;
 - (void) checkTypography;
 - (void) checkSlider;
 - (void) checkSliderTicks;
@@ -9500,6 +9501,149 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
     {
       [fitted[index] removeFromSuperview];
       [wide[index] removeFromSuperview];
+    }
+  [window orderOut: nil];
+}
+
+/* A segmented control sized to fit shows its longest label whole (issue
+   #230): segments with no width of their own are drawn equally wide. And
+   under a larger Windows text size, a button or segment whose width the
+   app fixed for 100% still shows its whole label, smaller. A label cut at
+   its ends is as tall as the whole one, but not as wide for its height. */
+- (void) checkTextSizeWidths
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(220, 140, 900, 300)
+                                     title: @"QuirkProbe Text Size Widths"];
+  NSView *content = [window contentView];
+  CGFloat textScale = [[NSUserDefaults standardUserDefaults] floatForKey: @"WinUIThemeTextScaleFactor"];
+  NSSegmentedControl *fitted[2];
+  NSSegmentedControl *fixedSegments[2];
+  NSButton *fixedButtons[2];
+  NSArray *labels = [NSArray arrayWithObjects: @"OK", @"Organisation chart", @"Go", nil];
+  NSArray *bar = [NSArray arrayWithObjects: @"Needs you", @"Workforce", @"Manage", nil];
+  NSBitmapImageRep *rep = nil;
+  NSInteger pass, index;
+
+  for (pass = 0; pass < 2; pass++)
+    {
+      NSSegmentedControl *control
+        = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(20, 240 - 60 * pass, 60, 40)]);
+      NSSegmentedControl *fixed
+        = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(20, 120 - 60 * pass, 60, 40)]);
+      NSButton *button
+        = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(20 + 200 * pass, 10, 160, 40)]);
+      NSDictionary *unscaled = nil;
+      CGFloat total = 0.0;
+
+      [control setSegmentCount: 3];
+      [fixed setSegmentCount: 3];
+      [button setButtonType: NSMomentaryPushInButton];
+      [button setBezelStyle: NSRoundedBezelStyle];
+      [button setTitle: @"Add position"];
+      unscaled = [NSDictionary dictionaryWithObject:
+        [NSFont fontWithName: [[button font] fontName]
+                        size: [[button font] pointSize] / MAX(1.0, textScale / 100.0)]
+                                             forKey: NSFontAttributeName];
+      for (index = 0; index < 3; index++)
+        {
+          NSString *label = [bar objectAtIndex: index];
+          CGFloat width = ceil([label sizeWithAttributes: unscaled].width) + 20.0 + 120.0 * pass;
+
+          [control setLabel: [labels objectAtIndex: index] forSegment: index];
+          [fixed setLabel: label forSegment: index];
+          [fixed setWidth: width forSegment: index];
+          total += width;
+        }
+      [control setSelectedSegment: 0];
+      [fixed setSelectedSegment: 0];
+      [control sizeToFit];
+      if (pass == 1)
+        {
+          [control setFrameSize: NSMakeSize(NSWidth([fitted[0] frame]) + 300, NSHeight([control frame]))];
+        }
+      [fixed setFrameSize: NSMakeSize(total, 40)];
+      if (pass == 0)
+        {
+          [button setFrameSize: NSMakeSize(ceil([[button title] sizeWithAttributes: unscaled].width) + 24.0, 40)];
+        }
+      else
+        {
+          [button setFrameSize: NSMakeSize(320, 40)];
+        }
+      [content addSubview: control];
+      [content addSubview: fixed];
+      [content addSubview: button];
+      fitted[pass] = control;
+      fixedSegments[pass] = fixed;
+      fixedButtons[pass] = button;
+    }
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(content);
+  [self saveView: content named: @"text-size-widths"];
+
+  {
+    QuirkProbeInk ink[2];
+    NSString *detail;
+
+    for (pass = 0; pass < 2; pass++)
+      {
+        NSRect frame = [fitted[pass] frame];
+
+        frame.size.width /= 3.0;
+        frame.origin.x += frame.size.width;
+        ink[pass] = QuirkProbeTitleInk(rep, content, frame, 2, 2, NSMakePoint(4, NSHeight(frame) / 2.0));
+      }
+    detail = [NSString stringWithFormat:
+      @"%.0fpt wide, \"Organisation chart\" is %ld px of ink (%lu px), %ld px (%lu px) with 300pt more",
+      NSWidth([fitted[0] frame]), (long)ink[0].width, (unsigned long)ink[0].count,
+      (long)ink[1].width, (unsigned long)ink[1].count];
+    if (ink[1].count > 20 && llabs((long long)(ink[0].width - ink[1].width)) <= 1
+        && ink[0].count * 20 >= ink[1].count * 19)
+      {
+        [self pass: @"size-to-fit-segmented" detail: detail];
+      }
+    else
+      {
+        [self fail: @"size-to-fit-segmented" detail: [detail stringByAppendingString: @": the label is cut"]];
+      }
+  }
+
+  for (index = 0; index < 2; index++)
+    {
+      NSString *check = (index == 0) ? @"text-size-fixed-button" : @"text-size-fixed-segment";
+      CGFloat ratio[2];
+      NSString *detail;
+
+      if (textScale <= 100.0)
+        {
+          [self skip: check detail: @"the text size is 100%"];
+          continue;
+        }
+      for (pass = 0; pass < 2; pass++)
+        {
+          NSRect frame = [(index == 0) ? (NSView *)fixedButtons[pass] : (NSView *)fixedSegments[pass] frame];
+          QuirkProbeInk ink;
+
+          if (index == 1)
+            {
+              frame.origin.x += [fixedSegments[pass] widthForSegment: 0];
+              frame.size.width = [fixedSegments[pass] widthForSegment: 1];
+            }
+          ink = QuirkProbeTitleInk(rep, content, frame, 2, 2, NSMakePoint(4, NSHeight(frame) / 2.0));
+          ratio[pass] = (ink.height > 0) ? (CGFloat)ink.width / ink.height : 0.0;
+        }
+      detail = [NSString stringWithFormat:
+        @"at %.0f%%, in the width it needs at 100%%, the label is %.2f times as wide as tall, %.2f with room",
+        textScale, ratio[0], ratio[1]];
+      if (ratio[1] > 2.0 && fabs(ratio[0] - ratio[1]) <= ratio[1] * 0.10)
+        {
+          [self pass: check detail: detail];
+        }
+      else
+        {
+          [self fail: check detail: [detail stringByAppendingString: @": the label is cut"]];
+        }
     }
   [window orderOut: nil];
 }
@@ -18876,6 +19020,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkEarlyTemplateImages)];
   [self runCheck: @selector(checkButtonChrome)];
   [self runCheck: @selector(checkSizeToFit)];
+  [self runCheck: @selector(checkTextSizeWidths)];
   [self runCheck: @selector(checkTypography)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];

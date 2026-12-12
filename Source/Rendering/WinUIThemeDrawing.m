@@ -784,6 +784,35 @@ WinUIThemePreferredControlFont(WinUITheme *theme,
   return WinUIThemeSemiboldFont(font, [font pointSize]);
 }
 
+/* Windows' text size scales the theme's fonts, but a control whose width
+   the app fixed keeps it, and cut its label at both ends ("Add position"
+   read "dd positio" at 150%, #230). The label takes the largest size that
+   fits there, down to the size it has at 100% and no further: never less
+   readable than without the text size. A control sized to fit has the
+   room, and keeps its font. */
+NSFont *
+WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, CGFloat width, CGFloat room)
+{
+  CGFloat scale = (theme != nil) ? [[theme settings] textScaleFactor] : 1.0;
+  CGFloat size = [font pointSize];
+  CGFloat least = 0.0;
+  CGFloat fitting = 0.0;
+  NSFont *fitted = nil;
+
+  if (font == nil || scale <= 1.01 || room <= 0.0 || width <= room)
+    {
+      return font;
+    }
+  least = MAX(size / scale, MIN(size, WinUIThemeMinimumControlFontSize));
+  fitting = MAX(least, floor(size * room / width * 2.0) / 2.0);
+  if (fitting >= size)
+    {
+      return font;
+    }
+  fitted = [NSFont fontWithName: [font fontName] size: fitting];
+  return (fitted != nil) ? fitted : font;
+}
+
 NSFont *
 WinUIThemeResolvedEditorFont(WinUITheme *theme, NSTextFieldCell *cell)
 {
@@ -1101,6 +1130,18 @@ WinUIThemeDrawButtonLabel(WinUITheme *theme,
           [mutableTitle addAttribute: NSFontAttributeName
                                value: font
                                range: NSMakeRange(0, [mutableTitle length])];
+          if ([[mutableTitle string] rangeOfString: @"\n"].location == NSNotFound)
+            {
+              NSFont *fitted = WinUIThemeFontForRoom(theme, font, ceil([mutableTitle size].width),
+                                                     NSWidth(titleRect));
+
+              if (fitted != font)
+                {
+                  [mutableTitle addAttribute: NSFontAttributeName
+                                       value: fitted
+                                       range: NSMakeRange(0, [mutableTitle length])];
+                }
+            }
         }
       title = mutableTitle;
     }

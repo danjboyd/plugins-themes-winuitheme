@@ -173,6 +173,9 @@ void WinUIThemeApplyButtonTitleAttributes(WinUITheme *theme,
                                           BOOL emphasized);
 void WinUIThemeRemoveDefaultButtonGlyph(NSButtonCell *cell);
 NSSize WinUIThemeButtonTitleSize(WinUITheme *theme, NSButtonCell *cell);
+/* `font`, or smaller when Windows' text size is why a label `width` wide
+   in it doesn't fit `room` (#230). */
+NSFont *WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, CGFloat width, CGFloat room);
 CGFloat WinUIThemeButtonTitleInset(NSButtonCell *cell);
 NSRect WinUIThemeButtonTitleRect(NSButtonCell *cell, NSRect cellFrame);
 void WinUIThemeDrawButtonLabel(WinUITheme *theme,
