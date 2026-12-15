@@ -738,6 +738,26 @@ WinUIThemeWindowSlideOffset(NSWindow *window)
    foot opens upwards from it; it then stays on the screen. A context menu
    is a menu panel with no supermenu whose top-left corner is at the
    pointer: pop-up lists and the menu bar's menus are placed elsewhere. */
+static BOOL WinUIThemeWindowIsDialog(NSWindow *window);
+
+static BOOL WinUIThemeContextMenuAnchored = NO;
+static NSPoint WinUIThemeContextMenuAnchor;
+
+/* A context menu asked for from the keyboard opens at its view, not at
+   the pointer. */
+void
+WinUIThemeSetContextMenuAnchor(NSPoint point)
+{
+  WinUIThemeContextMenuAnchored = YES;
+  WinUIThemeContextMenuAnchor = point;
+}
+
+void
+WinUIThemeClearContextMenuAnchor(void)
+{
+  WinUIThemeContextMenuAnchored = NO;
+}
+
 static void
 WinUIThemeFlipContextMenu(NSWindow *window)
 {
@@ -758,6 +778,13 @@ WinUIThemeFlipContextMenu(NSWindow *window)
       return;
     }
   menu = [window performSelector: @selector(_menu)];
+  if (WinUIThemeContextMenuAnchored && menu != nil && [menu supermenu] == nil && [menu isTransient])
+    {
+      WinUIThemeContextMenuAnchored = NO;
+      pointer = WinUIThemeContextMenuAnchor;
+      [window setFrameTopLeftPoint: pointer];
+      frame = [window frame];
+    }
   if (menu == nil || [menu supermenu] != nil || menu == [NSApp mainMenu]
       || fabs(NSMinX(frame) - pointer.x) > 2.0 || fabs(NSMaxY(frame) - pointer.y) > 2.0)
     {
@@ -787,6 +814,12 @@ WinUIThemeFlipContextMenu(NSWindow *window)
     {
       [window setFrameOrigin: origin];
     }
+}
+
+BOOL
+WinUIThemeWindowIsAlert(NSWindow *window)
+{
+  return WinUIThemeWindowIsDialog(window);
 }
 
 /* A dialog: an alert, as WinUI's ContentDialog fades in. */
@@ -1092,6 +1125,10 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       [window display];
       [window flushWindow];
+    }
+  if (dialog && [window isVisible])
+    {
+      WinUIThemeFocusAlert(window);
     }
   if (cloaked)
     {

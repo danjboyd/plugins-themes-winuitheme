@@ -158,10 +158,27 @@
   ASSIGN(_dialogResult, result == NSAlertFirstButtonReturn ? @"ok" : @"cancel");
 }
 
+/* Tab goes the way the reference app's does, as they were added: the
+   window, left to itself, orders them by where they are. */
+- (void) orderForTab
+{
+  NSArray *order = [NSArray arrayWithObjects: @"button", @"check", @"radio1", @"radio2", @"radio3",
+                            @"switch", @"slider", @"combo", @"text", @"menu", @"dialog", nil];
+  NSUInteger index;
+
+  [[self window] setAutorecalculatesKeyViewLoop: NO];
+  for (index = 0; index < [order count]; index++)
+    {
+      [[_controls objectForKey: [order objectAtIndex: index]] setNextKeyView:
+        [_controls objectForKey: [order objectAtIndex: (index + 1) % [order count]]]];
+    }
+}
+
 - (void) startFrom: (NSString *)name
 {
   NSTextField *text = [_controls objectForKey: @"text"];
 
+  [self orderForTab];
   [[_controls objectForKey: @"check"] setState: NSOffState];
   [self pickedRadio: [_controls objectForKey: @"radio1"]];
   [(NSSwitch *)[_controls objectForKey: @"switch"] setState: NSControlStateValueOff];

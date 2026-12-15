@@ -53,7 +53,8 @@ $scenarios = @(
   @("menu", "shift+f10"), @("menu", "menukey"), @("menu", "shift+f10,down,enter"), @("menu", "shift+f10,esc"), @("menu", "rightclick menu"), @("menu", "rightclick menu,down,down,enter"), @("menu", "rightclick menu,up,enter"), @("menu", "rightclick menu,click clear"),
   @("dialog", "space"), @("dialog", "space,enter"), @("dialog", "space,esc"), @("dialog", "space,tab,enter"), @("dialog", "space,right,enter"),
   @("button", "press button"), @("button", "press button,drag clear"), @("button", "press button,drag clear,release"), @("button", "press button,drag clear,drag button,release"),
-  @("check", "press check,drag clear,release"), @("button", "click check"), @("button", "click radio2"), @("button", "click switch"), @("button", "click combo"), @("button", "click combo,esc"), @("button", "click combo,click clear"), @("button", "click button")
+  @("check", "press check,drag clear,release"), @("button", "click check"), @("button", "click radio2"), @("button", "click switch"), @("button", "click combo"), @("button", "click combo,esc"), @("button", "click combo,click clear"), @("button", "click button"),
+  @("combo", "space,down,enter"), @("combo", "space,click clear"), @("combo", "click combo,down,enter"), @("combo", "click combo,end,enter"), @("menu", "shift+f10,up,enter"), @("menu", "shift+f10,end,enter"), @("dialog", "space,left,enter"), @("dialog", "space,tab,tab,enter")
 )
 
 $driver = [WinUIThemeMotion.Recorder]

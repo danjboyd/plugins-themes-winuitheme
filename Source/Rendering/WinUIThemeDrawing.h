@@ -311,6 +311,26 @@ BOOL WinUIThemeAppIsForeground(void);
    WinUIThemeMenuBarKeyboard.m. -[NSApplication sendEvent:] offers it each
    event first; YES when it took the event. */
 BOOL WinUIThemeMenuBarHandleEvent(NSEvent *event);
+/* Alt's release, when it comes, isn't Alt pressed alone. */
+void WinUIThemeMenuBarAltIsNotAlone(void);
+
+/* The controls from the keyboard (#105), WinUIThemeControlKeyboard.m.
+   -[NSApplication sendEvent:] offers it each key after the menu bar; YES
+   when it took the key. `focusWasVisible`: whether the focus ring showed
+   before this key. */
+BOOL WinUIThemeControlHandleKey(NSEvent *event, BOOL focusWasVisible);
+BOOL WinUIThemePopupItemIsStop(NSMenu *menu, NSInteger index);
+NSInteger WinUIThemePopupIndexForKey(NSMenu *menu, NSInteger from, unichar key);
+/* An alert (NSAlert's panel), and the keyboard given to it as it shows. */
+BOOL WinUIThemeWindowIsAlert(NSWindow *window);
+void WinUIThemeFocusAlert(NSWindow *window);
+/* The next menu tracked was opened by a key: it starts with an item
+   highlighted (WinUIThemeMenuTracking.m). */
+void WinUIThemeMenuOpensFromKeyboard(BOOL keyboard);
+/* Where the next context menu's top-left corner goes, on the screen, in
+   place of the pointer (WinUIThemeMotion.m). */
+void WinUIThemeSetContextMenuAnchor(NSPoint point);
+void WinUIThemeClearContextMenuAnchor(void);
 /* Whether menu titles show their access keys underlined (Alt held, or the
    bar reached from the keyboard), and the part of a title to underline. */
 BOOL WinUIThemeMenuAccessKeysVisible(void);

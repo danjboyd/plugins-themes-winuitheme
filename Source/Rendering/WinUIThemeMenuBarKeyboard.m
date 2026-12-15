@@ -1291,6 +1291,12 @@ WinUIThemeMenuBarIdleEvent(NSEvent *event)
   return NO;
 }
 
+void
+WinUIThemeMenuBarAltIsNotAlone(void)
+{
+  WinUIThemeAltAlone = NO;
+}
+
 BOOL
 WinUIThemeMenuBarHandleEvent(NSEvent *event)
 {

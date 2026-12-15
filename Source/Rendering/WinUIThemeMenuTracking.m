@@ -44,6 +44,7 @@
 
 @interface NSMenu (WinUIThemeMenuTrackingPrivate)
 - (BOOL) _ownedByPopUp;
+- (NSPopUpButtonCell *) _owningPopUp;
 @end
 
 /* The menu view tracking (innermost), the item the press started on, and
@@ -120,9 +121,219 @@ WinUIThemeAppIsForeground(void)
 #endif
 }
 
-/* Escape closes a menu, as on Windows. GNUstep's menu tracking ignores
-   keys, so a timer in the tracking mode looks for it. Other keys pressed
-   meanwhile are dropped, as a native menu keeps them from the window: left
+/* Keys in an open menu, as WinUI's MenuFlyout and ComboBox take them: the
+   arrows, Home and End move the highlight (round the ends in a menu, not
+   in a drop-down, where a letter moves it too), Enter and Space pick, and
+   Right and Left open and close a submenu. libs-gui's loop puts the
+   highlight back under the pointer a hundred times a second, so after a
+   key it's kept from looking until the pointer moves. */
+static BOOL WinUIThemeKeysHoldHighlight = NO;
+static NSPoint WinUIThemeKeysPointer;
+static BOOL WinUIThemeNextMenuFromKeyboard = NO;
+static BOOL WinUIThemeTrackingStartsFromKeyboard = NO;
+/* The item a key picked: it runs once tracking is over. */
+static NSMenu *WinUIThemePickedMenu = nil;
+static NSInteger WinUIThemePickedIndex = -1;
+
+void
+WinUIThemeMenuOpensFromKeyboard(BOOL keyboard)
+{
+  WinUIThemeNextMenuFromKeyboard = keyboard;
+}
+
+static void
+WinUIThemeHoldHighlight(void)
+{
+  WinUIThemeKeysHoldHighlight = YES;
+  WinUIThemeKeysPointer = [NSEvent mouseLocation];
+}
+
+static BOOL
+WinUIThemeTrackedItemIsStop(NSMenu *menu, NSInteger index)
+{
+  return index >= 0 && index < [menu numberOfItems]
+    && [(NSMenuItem *)[menu itemAtIndex: index] isSeparatorItem] == NO;
+}
+
+/* The item `step` on from `from`, round the ends. */
+static NSInteger
+WinUIThemeTrackedItemFrom(NSMenu *menu, NSInteger from, NSInteger step)
+{
+  NSInteger count = [menu numberOfItems];
+  NSInteger tries;
+
+  for (tries = 0; tries < count; tries++)
+    {
+      from = (from + step + count) % count;
+      if (WinUIThemeTrackedItemIsStop(menu, from))
+        {
+          return from;
+        }
+    }
+  return -1;
+}
+
+static NSInteger
+WinUIThemeFirstTrackedItem(NSMenu *menu)
+{
+  NSPopUpButtonCell *cell = [menu respondsToSelector: @selector(_owningPopUp)] ? [menu _owningPopUp] : nil;
+
+  if (cell != nil && [cell pullsDown] == NO && [cell indexOfSelectedItem] >= 0)
+    {
+      return [cell indexOfSelectedItem];
+    }
+  return WinUIThemeTrackedItemFrom(menu, -1, 1);
+}
+
+static void
+WinUIThemeHighlightTracked(NSMenu *menu, NSInteger index)
+{
+  NSMenuView *view = [menu menuRepresentation];
+
+  if ([menu attachedMenu] != nil)
+    {
+      [[[menu attachedMenu] menuRepresentation] setHighlightedItemIndex: -1];
+      [view detachSubmenu];
+    }
+  [view setHighlightedItemIndex: index];
+  WinUIThemeHoldHighlight();
+}
+
+static BOOL
+WinUIThemeEnterSubmenu(NSMenu *menu, NSInteger index)
+{
+  NSMenu *submenu = nil;
+
+  if (WinUIThemeTrackedItemIsStop(menu, index) == NO
+      || (submenu = [(NSMenuItem *)[menu itemAtIndex: index] submenu]) == nil)
+    {
+      return NO;
+    }
+  if ([menu attachedMenu] != submenu)
+    {
+      [[menu menuRepresentation] attachSubmenuForItemAtIndex: index];
+    }
+  [[submenu menuRepresentation] setHighlightedItemIndex: WinUIThemeTrackedItemFrom(submenu, -1, 1)];
+  WinUIThemeHoldHighlight();
+  return YES;
+}
+
+/* A key while `root`'s menu tracks; YES when it ended tracking. */
+static BOOL
+WinUIThemeTrackedMenuKey(NSMenu *root, NSEvent *event)
+{
+  NSString *characters = [event charactersIgnoringModifiers];
+  unichar key = [characters length] > 0 ? [characters characterAtIndex: 0] : 0;
+  NSPopUpButtonCell *cell = [root respondsToSelector: @selector(_owningPopUp)] ? [root _owningPopUp] : nil;
+  BOOL list = (cell != nil && [cell pullsDown] == NO);
+  NSMenu *menu = root;
+  NSMenu *parent = nil;
+  NSInteger index;
+
+  if ([[root menuRepresentation] isHorizontal])
+    {
+      menu = [root attachedMenu];
+      if (menu == nil)
+        {
+          return NO;
+        }
+    }
+  /* Into the submenus the keys have gone into: one the pointer only
+     opened has nothing highlighted yet. */
+  while ([menu attachedMenu] != nil && [[[menu attachedMenu] menuRepresentation] highlightedItemIndex] >= 0)
+    {
+      parent = menu;
+      menu = [menu attachedMenu];
+    }
+  index = [[menu menuRepresentation] highlightedItemIndex];
+
+  switch (key)
+    {
+      case 0x1b:
+        if (parent != nil)
+          {
+            WinUIThemeHighlightTracked(parent, [[parent menuRepresentation] highlightedItemIndex]);
+            return NO;
+          }
+        WinUIThemeEndMenuTracking(root, [event timestamp]);
+        return YES;
+      case NSLeftArrowFunctionKey:
+        if (parent != nil)
+          {
+            WinUIThemeHighlightTracked(parent, [[parent menuRepresentation] highlightedItemIndex]);
+          }
+        return NO;
+      case NSRightArrowFunctionKey:
+        WinUIThemeEnterSubmenu(menu, index);
+        return NO;
+      case NSF4FunctionKey:
+        if (list)
+          {
+            WinUIThemeEndMenuTracking(root, [event timestamp]);
+          }
+        return list;
+      case '\r':
+      case '\n':
+      case 0x03:
+      case ' ':
+        if (WinUIThemeEnterSubmenu(menu, index))
+          {
+            return NO;
+          }
+        if (WinUIThemeTrackedItemIsStop(menu, index) == NO
+            || [(NSMenuItem *)[menu itemAtIndex: index] isEnabled] == NO)
+          {
+            return NO;
+          }
+        ASSIGN(WinUIThemePickedMenu, menu);
+        WinUIThemePickedIndex = index;
+        WinUIThemeEndMenuTracking(root, [event timestamp]);
+        return YES;
+      default:
+        break;
+    }
+
+  if (list)
+    {
+      NSInteger next;
+
+      if (([event modifierFlags] & NSAlternateKeyMask) != 0
+          && (key == NSUpArrowFunctionKey || key == NSDownArrowFunctionKey))
+        {
+          WinUIThemeEndMenuTracking(root, [event timestamp]);
+          return YES;
+        }
+      next = WinUIThemePopupIndexForKey(menu, index >= 0 ? index : WinUIThemeFirstTrackedItem(menu), key);
+      if (next != NSNotFound && next >= 0)
+        {
+          WinUIThemeHighlightTracked(menu, next);
+        }
+      return NO;
+    }
+  switch (key)
+    {
+      /* With nothing highlighted, WinUI's focus is on the first item all
+         the same: Down goes to the second. */
+      case NSDownArrowFunctionKey:
+      case NSUpArrowFunctionKey:
+        WinUIThemeHighlightTracked(menu,
+          WinUIThemeTrackedItemFrom(menu, index >= 0 ? index : WinUIThemeTrackedItemFrom(menu, -1, 1),
+                                    key == NSDownArrowFunctionKey ? 1 : -1));
+        break;
+      case NSHomeFunctionKey:
+        WinUIThemeHighlightTracked(menu, WinUIThemeTrackedItemFrom(menu, -1, 1));
+        break;
+      case NSEndFunctionKey:
+        WinUIThemeHighlightTracked(menu, WinUIThemeTrackedItemFrom(menu, 0, -1));
+        break;
+      default:
+        break;
+    }
+  return NO;
+}
+
+/* GNUstep's menu tracking ignores keys, so a timer in the tracking mode
+   looks for them. Those it has no use for are dropped, as a native menu keeps them from the window: left
    queued, one hid an Escape after it, and a Ctrl+Q quit the app once the
    menu closed. The timer also closes the menus when the app
    loses the foreground. */
@@ -155,10 +366,8 @@ WinUIThemeAppIsForeground(void)
                                       inMode: NSEventTrackingRunLoopMode
                                      dequeue: YES]) != nil)
     {
-      if ([[key charactersIgnoringModifiers] isEqualToString:
-            [NSString stringWithFormat: @"%C", (unichar)0x1b]])
+      if (WinUIThemeTrackedMenuKey(menu, key))
         {
-          WinUIThemeEndMenuTracking(menu, [key timestamp]);
           [timer invalidate];
           return;
         }
@@ -312,11 +521,50 @@ WinUIThemeMenuIsOwnedByPopUp(NSMenu *menu)
 {
   typedef NSEvent *(*NextIMP)(id, SEL, NSUInteger, NSDate *, NSString *, BOOL);
   NextIMP originalIMP = (NextIMP)WinUIThemeOriginalMethod(_cmd, self, [NSApplication class]);
-  NSEvent *event = originalIMP(self, _cmd, mask, expiration, mode, flag);
+  NSEvent *event = nil;
+
+  if (WinUIThemeTrackingRootView != nil && WinUIThemeTrackingStartsFromKeyboard && flag)
+    {
+      NSMenu *menu = [WinUIThemeTrackingRootView menu];
+
+      WinUIThemeTrackingStartsFromKeyboard = NO;
+      WinUIThemeHighlightTracked(menu, WinUIThemeFirstTrackedItem(menu));
+    }
+  event = originalIMP(self, _cmd, mask, expiration, mode, flag);
 
   while (event != nil && flag)
     {
       NSEventType type = [event type];
+
+      if (WinUIThemeTrackingRootView != nil && WinUIThemeMenuDismissed == NO)
+        {
+          /* libs-gui's loop closes a drop-down as a modifier key goes up
+             or down: letting Alt go after Alt+Down would. */
+          if (type == NSFlagsChanged && [WinUIThemeTrackingRootView isHorizontal] == NO)
+            {
+              WinUIThemeMenuBarHandleEvent(event);
+              WinUIThemeMenuBarAltIsNotAlone();
+              event = originalIMP(self, _cmd, mask, expiration, mode, flag);
+              continue;
+            }
+          if (WinUIThemeKeysHoldHighlight)
+            {
+              NSPoint point = [NSEvent mouseLocation];
+
+              if (type == NSLeftMouseDown || type == NSRightMouseDown || type == NSOtherMouseDown
+                  || fabs(point.x - WinUIThemeKeysPointer.x) > 2.0
+                  || fabs(point.y - WinUIThemeKeysPointer.y) > 2.0)
+                {
+                  WinUIThemeKeysHoldHighlight = NO;
+                }
+              else if (type == NSPeriodic || type == NSMouseMoved || type == NSLeftMouseDragged
+                       || type == NSRightMouseDragged || type == NSOtherMouseDragged)
+                {
+                  event = originalIMP(self, _cmd, mask, expiration, mode, flag);
+                  continue;
+                }
+            }
+        }
 
       /* A window asked to close (WM_CLOSE: the taskbar's Close, a session
          ending) as a menu tracks: the menus close, as a native menu's do,
@@ -462,6 +710,10 @@ WinUIThemeMenuIsOwnedByPopUp(NSMenu *menu)
 
       WinUIThemeTrackingRootView = menuView;
       WinUIThemeMenuDismissed = NO;
+      WinUIThemeKeysHoldHighlight = NO;
+      WinUIThemeTrackingStartsFromKeyboard = WinUIThemeNextMenuFromKeyboard;
+      WinUIThemeNextMenuFromKeyboard = NO;
+      DESTROY(WinUIThemePickedMenu);
       WinUIThemeTrackingInForeground = WinUIThemeAppIsForeground();
       WinUIThemeTrackingSession++;
       [center addObserver: [WinUIThemeMenuMoveWatcher class]
@@ -518,6 +770,18 @@ WinUIThemeMenuIsOwnedByPopUp(NSMenu *menu)
   WinUIThemeTrackingFirstIndex = outerIndex;
   WinUIThemeTrackingIgnoresRelease = outerIgnores;
   WinUIThemeTrackingStartPoint = outerStart;
+  if (outerRoot == nil)
+    {
+      WinUIThemeKeysHoldHighlight = NO;
+      WinUIThemeTrackingStartsFromKeyboard = NO;
+      if (WinUIThemePickedMenu != nil)
+        {
+          NSMenu *picked = AUTORELEASE(RETAIN(WinUIThemePickedMenu));
+
+          DESTROY(WinUIThemePickedMenu);
+          [picked performActionForItemAtIndex: WinUIThemePickedIndex];
+        }
+    }
   return result;
 }
 
