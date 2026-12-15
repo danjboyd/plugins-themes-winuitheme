@@ -112,6 +112,15 @@ function Read-State([string]$File, [string]$Sequence) {
   return "no answer: $last"
 }
 
+# The app reads the file many times a second: one being read can't be
+# written, so try again.
+function Write-Command([string]$File, [string]$Text) {
+  for ($try = 1; ; $try++) {
+    try { [System.IO.File]::WriteAllText($File, $Text); return }
+    catch { if ($try -ge 100) { throw }; Start-Sleep -Milliseconds 20 }
+  }
+}
+
 $results = @{}
 foreach ($app in @("reference", "theme")) {
   $results[$app] = @()
@@ -124,7 +133,7 @@ foreach ($app in @("reference", "theme")) {
     foreach ($scenario in $scenarios) {
       $sequence++
       $driver::Move($ox + $points.clear[0], $oy + $points.clear[1])
-      [System.IO.File]::WriteAllText((Join-Path $directory "command.txt"), "$sequence $($scenario[0])")
+      Write-Command (Join-Path $directory "command.txt") "$sequence $($scenario[0])"
       $state = Join-Path $directory "state.txt"
       $start = Read-State $state $sequence
       foreach ($step in $scenario[1].Split(",")) {
