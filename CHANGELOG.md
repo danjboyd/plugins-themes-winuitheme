@@ -8,7 +8,8 @@ Apps that bundle the theme should pin a tag, not `main`.
 ## 0.1.0-alpha14 (unreleased)
 
 Menus no longer flash, stay open or leave anything behind, and the largest
-memory leak in apps that draw check boxes is gone. Controls on cards mix
+memory leak in apps that draw check boxes is gone. Controls look, move and
+answer the keyboard as WinUI 3's do, measured against them. Those on cards mix
 their fills over the card, not the window. Lines are crisp at 125% and
 150%, and labels fit at larger Windows text sizes. A role pack draws
 Trellis apps as WinUI 3. Tested on stock MSYS2 gnustep-base 1.32 and
@@ -46,6 +47,24 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   secondary text colour, and a switch that's off has WinUI's knob and fill.
 - At a larger Windows text size, fonts grow as WinUI's do: body text is
   19.5px at 150%, where it was 21. Nothing changes at 100%.
+
+**Moving and answering keys as WinUI 3 does**
+- Each push also records how the controls move, and compares 85 keyboard
+  and pointer actions, against Microsoft's own controls (#252). What
+  differed is fixed, all but what's listed last.
+- A menu slides open behind the edge it opens from, where it faded in. A
+  drop-down's list opens over its control, from its middle, with rows 37pt
+  apart. Buttons, check boxes, radio buttons, switches and combo boxes
+  change at WinUI's pace. Submenus and flyouts still fade in.
+- An alert takes the keyboard as it opens, so Enter and Escape answer it,
+  and the arrow keys move between its buttons.
+- Enter presses the focused button. The arrow keys move among radio
+  buttons without choosing one (Space does) and through a drop-down, which
+  also takes Home, End and letters, and opens with Space, Enter, F4 and
+  Alt+Down. Shift+F10 and the menu key open a context menu at its view.
+- Kept as GNUstep's: a click on a check box, radio button or pop-up
+  doesn't move the focus to it, Page Up and Page Down move a slider, and
+  undo in a text field is the app's to turn on.
 
 **Focus**
 - The focus ring shows whole round a control in a container just its size
