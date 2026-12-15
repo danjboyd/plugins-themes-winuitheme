@@ -18,6 +18,7 @@
    If not, see <https://www.gnu.org/licenses/>.
 */
 
+#import "TDBehaviourView.h"
 #import "TDAppDelegate.h"
 
 #import "TDContractLoader.h"
@@ -2128,6 +2129,10 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
   if ([pageID isEqualToString: @"specimens"])
     {
       return [self specimensPageViewForPage: page];
+    }
+  if ([pageID isEqualToString: @"behaviour"])
+    {
+      return [[[TDBehaviourView alloc] initWithFrame: NSMakeRect(0.0, 0.0, 720.0, 240.0)] autorelease];
     }
   if ([pageID isEqualToString: @"states"])
     {
