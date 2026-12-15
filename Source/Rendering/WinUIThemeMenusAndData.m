@@ -942,6 +942,9 @@ WinUIThemeEndRow(BOOL began)
 
       placementSelectedItem = -1;
       WinUIThemeSetDropDownList(menuView, MAX(0, selectedItem), cellFrame);
+      /* WinUI's ComboBoxItem, as recorded: 37pt from one to the next.
+         libs-gui makes the rows as tall as the frame it's given. */
+      cellFrame.size.height = MAX(NSHeight(cellFrame), [_metrics menuItemHeight] + 5.0);
     }
 
   [super displayPopUpMenu: menuView
@@ -2517,6 +2520,7 @@ WinUIThemeScreenUnderPointer(void)
     {
       return;
     }
+  WinUIThemeOpeningContentChanged([menuView window]);
   if (old >= 0)
     {
       CGFloat current = WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 1.0, 0.083, WinUIThemeCurveLinear);

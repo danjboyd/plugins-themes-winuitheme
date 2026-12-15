@@ -331,6 +331,8 @@ void WinUIThemeMenuOpensFromKeyboard(BOOL keyboard);
    place of the pointer (WinUIThemeMotion.m). */
 void WinUIThemeSetContextMenuAnchor(NSPoint point);
 void WinUIThemeClearContextMenuAnchor(void);
+/* A menu's highlight moved, perhaps while it's still opening. */
+void WinUIThemeOpeningContentChanged(NSWindow *window);
 /* A drop-down's list about to open from a control at `cell`, on the
    screen: it goes over it, its item `index` on the control. nil after. */
 void WinUIThemeSetDropDownList(NSMenuView *menuView, NSInteger index, NSRect cell);

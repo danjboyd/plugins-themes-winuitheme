@@ -1993,7 +1993,13 @@ WinUIThemeWindowIntegrationReveal(NSWindow *window, CGFloat bottom, CGFloat top)
     }
   if (bottom <= 0.0 && top >= height)
     {
-      return SetWindowRgn(hwnd, NULL, TRUE) != 0;
+      /* As WinUIThemeWindowIntegrationRoundPopupWindow asks for menus. */
+      DWM_WINDOW_CORNER_PREFERENCE corners = DWMWCP_ROUND;
+      BOOL cleared = (SetWindowRgn(hwnd, NULL, TRUE) != 0);
+
+      /* Windows 11 gives a clipped window no round corners or shadow. */
+      WinUIThemeSetDwmAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, &corners, sizeof(corners));
+      return cleared;
     }
   scale = (rect.bottom - rect.top) / height;
   corner = (int)ceil(16.0 * scale);
