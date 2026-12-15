@@ -976,7 +976,7 @@ WinUIThemeRegionRect(NSRect rect)
     {
       WinUITheme *theme = WinUIThemeCaptionTheme();
       NSFont *base = [[theme settings] interfaceFont];
-      CGFloat size = round(12.0 * MAX(1.0, [[theme settings] textScaleFactor]));
+      CGFloat size = (theme != nil) ? [[theme settings] scaledTextSize: 12.0] : 12.0;
       NSFont *font = (base != nil) ? [NSFont fontWithName: [base fontName] size: size] : nil;
       NSMutableParagraphStyle *paragraph = [[NSMutableParagraphStyle alloc] init];
       NSDictionary *attributes;

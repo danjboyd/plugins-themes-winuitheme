@@ -89,6 +89,25 @@ static NSString *WinUIThemeTextScaleRegistryPath = @"Software\\Microsoft\\Access
 /* Windows' default blue. */
 static NSString *WinUIThemeDefaultAccentHex = @"0078D4";
 
+/* WinUI's text scaling (Segoe's type ramp at Settings' Text size): text
+   grows by (18 - e ln size) for each 100% of the setting, so 14px is
+   19.4px at 150%, not 21, and a title grows less than its caption. */
+static CGFloat
+WinUIThemeScaledTextSize(CGFloat size, CGFloat scale)
+{
+  if (size <= 0.0 || scale <= 1.0)
+    {
+      return size;
+    }
+  return size + MAX(0.0, 18.0 - M_E * log(size)) * (scale - 1.0);
+}
+
+static CGFloat
+WinUIThemeHalfPoint(CGFloat size)
+{
+  return round(size * 2.0) / 2.0;
+}
+
 static NSNumber *
 WinUIThemeBooleanNumberFromArgumentValue(NSString *value)
 {
@@ -855,17 +874,20 @@ WinUIThemeAccentPaletteFromSystem(void)
      fit layouts made at it; menus, which size themselves, keep WinUI's. */
   if (interfaceFontSize <= 0.0)
     {
-      interfaceFontSize = round((compactMetrics ? WinUIThemeCompactInterfaceFontSize
-                                                : WinUIThemeDefaultInterfaceFontSize) * textScaleFactor);
+      interfaceFontSize = WinUIThemeHalfPoint(WinUIThemeScaledTextSize(
+        compactMetrics ? WinUIThemeCompactInterfaceFontSize : WinUIThemeDefaultInterfaceFontSize,
+        textScaleFactor));
     }
   if (menuFontSize <= 0.0)
     {
-      menuFontSize = compactMetrics ? round(WinUIThemeDefaultInterfaceFontSize * textScaleFactor)
+      menuFontSize = compactMetrics ? WinUIThemeHalfPoint(WinUIThemeScaledTextSize(WinUIThemeDefaultInterfaceFontSize,
+                                                                                   textScaleFactor))
                                     : interfaceFontSize;
     }
   if (monospaceFontSize <= 0.0)
     {
-      monospaceFontSize = round(WinUIThemeDefaultMonospaceFontSize * textScaleFactor);
+      monospaceFontSize = WinUIThemeHalfPoint(WinUIThemeScaledTextSize(WinUIThemeDefaultMonospaceFontSize,
+                                                                       textScaleFactor));
     }
   /* An explicit WinUIThemeAccentColorHex wins over the system's accent,
      as the other WinUITheme* overrides do. */
@@ -1103,6 +1125,39 @@ WinUIThemeAccentPaletteFromSystem(void)
 - (CGFloat) textScaleFactor
 {
   return _textScaleFactor;
+}
+
+- (CGFloat) scaledTextSize: (CGFloat)size
+{
+  return (_textScaleFactor <= 1.0) ? size
+    : WinUIThemeHalfPoint(WinUIThemeScaledTextSize(size, _textScaleFactor));
+}
+
+- (CGFloat) unscaledTextSize: (CGFloat)size
+{
+  CGFloat low = size / MAX(1.0, _textScaleFactor);
+  CGFloat high = size;
+  int step;
+
+  if (_textScaleFactor <= 1.0)
+    {
+      return size;
+    }
+  /* The curve only rises, at any size text has. */
+  for (step = 0; step < 20; step++)
+    {
+      CGFloat middle = (low + high) / 2.0;
+
+      if (WinUIThemeScaledTextSize(middle, _textScaleFactor) < size)
+        {
+          low = middle;
+        }
+      else
+        {
+          high = middle;
+        }
+    }
+  return MAX(1.0, WinUIThemeHalfPoint(high));
 }
 
 - (BOOL) systemSettingsAvailable

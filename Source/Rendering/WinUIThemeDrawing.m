@@ -810,7 +810,7 @@ WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, NSString *label, CGFloat 
     {
       return font;
     }
-  least = MAX(size / scale, MIN(size, WinUIThemeMinimumControlFontSize));
+  least = MAX([[theme settings] unscaledTextSize: size], MIN(size, WinUIThemeMinimumControlFontSize));
   fitting = MIN(size, floor(size * room / width * 2.0) / 2.0);
   /* A text's width isn't quite proportional to its size (hinting), so each
      size is measured: one that's a point too wide ended in an ellipsis. */

@@ -37,6 +37,20 @@ static const NSTimeInterval QuirkProbeSettleDelay = 0.8;
 
 static BOOL QuirkProbeHasArgument(NSString *flag, NSString *value);
 
+/* A font size at `percent` of Windows' text size, as WinUI's XAML text
+   scales: 14px is 19.4px at 150%, not 21 (Compare-Reference.ps1
+   -TextScale measures it). The theme rounds to the half point. */
+static CGFloat
+QuirkProbeScaledTextSize(CGFloat size, CGFloat percent)
+{
+  if (percent <= 100.0)
+    {
+      return size;
+    }
+  size += MAX(0.0, 18.0 - M_E * log(size)) * (percent / 100.0 - 1.0);
+  return round(size * 2.0) / 2.0;
+}
+
 /* YES when the probe runs with -WinUIThemeMetrics compact. */
 static BOOL
 QuirkProbeCompactMetrics(void)
@@ -8827,7 +8841,7 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
   GSTheme *theme = [GSTheme theme];
   BOOL compact = QuirkProbeCompactMetrics();
   CGFloat textScale = [[NSUserDefaults standardUserDefaults] floatForKey: @"WinUIThemeTextScaleFactor"];
-  CGFloat expectedFont = round((compact ? 12.0 : 14.0) * ((textScale >= 100.0) ? textScale / 100.0 : 1.0));
+  CGFloat expectedFont = QuirkProbeScaledTextSize(compact ? 12.0 : 14.0, textScale);
   CGFloat font = [[NSFont systemFontOfSize: 0.0] pointSize];
   CGFloat tab = [theme tabHeightForType: NSTopTabsBezelBorder];
   NSButtonCell *cell = AUTORELEASE([[NSButtonCell alloc] initTextCell: @"Miniaturize"]);
@@ -9497,10 +9511,10 @@ QuirkProbeFindListener(HWND hwnd, LPARAM found)
   CGFloat textScale = [[NSUserDefaults standardUserDefaults] floatForKey: @"WinUIThemeTextScaleFactor"];
   /* Compact metrics (#31) use GNUstep's 12pt. */
   CGFloat base = QuirkProbeCompactMetrics() ? 12.0 : 14.0;
-  CGFloat size = round(base * ((textScale >= 100.0) ? textScale / 100.0 : 1.0));
+  CGFloat size = QuirkProbeScaledTextSize(base, textScale);
   NSString *detail = nil;
 
-  detail = [NSString stringWithFormat: @"the system font is %@ (%@) at %.1f; expected %@ at %.0f",
+  detail = [NSString stringWithFormat: @"the system font is %@ (%@) at %.1f; expected %@ at %.1f",
                      [body fontName], [body familyName], [body pointSize], family, size];
   if ([[body familyName] isEqualToString: family] && fabs([body pointSize] - size) < 0.01)
     {
@@ -9726,7 +9740,8 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
       [button setTitle: @"Add position"];
       unscaled = [NSDictionary dictionaryWithObject:
         [NSFont fontWithName: [[button font] fontName]
-                        size: [[button font] pointSize] / MAX(1.0, textScale / 100.0)]
+                        size: (textScale > 100.0) ? (QuirkProbeCompactMetrics() ? 12.0 : 14.0)
+                                                  : [[button font] pointSize]]
                                              forKey: NSFontAttributeName];
       for (index = 0; index < 3; index++)
         {
@@ -14536,8 +14551,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
   CGFloat textScale = [[NSUserDefaults standardUserDefaults] floatForKey: @"WinUIThemeTextScaleFactor"];
   CGFloat expectedSize;
 
-  textScale = (textScale >= 100.0) ? textScale / 100.0 : 1.0;
-  expectedSize = round(12.0 * textScale);
+  expectedSize = QuirkProbeScaledTextSize(12.0, textScale);
   [window orderFront: nil];
   [anchor setToolTip: tip];
   tips = [NSClassFromString(@"GSToolTips") performSelector: @selector(tipsForView:) withObject: anchor];
@@ -18362,7 +18376,8 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
   [checkbox setTitle: @""];
   [[window contentView] addSubview: checkbox];
   [checkbox display];
-  if (QuirkProbeAnimates(checkbox, QuirkProbeCheck, &detail))
+  /* WinUI's tick is thin: about 30px of ink in all. */
+  if (QuirkProbeAnimatesBy(checkbox, QuirkProbeCheck, 20, &detail))
     {
       [self pass: @"motion-check-draws-in" detail: detail];
     }

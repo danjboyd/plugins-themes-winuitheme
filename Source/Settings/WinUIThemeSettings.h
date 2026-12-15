@@ -79,6 +79,10 @@ typedef enum
 - (CGFloat) desktopScaleFactor;
 /* Windows' Text size (Accessibility), 1.0 to 2.25: it scales the fonts. */
 - (CGFloat) textScaleFactor;
+/* A font size at Windows' text size, as WinUI scales it, to the half
+   point: small text grows the most. And the size it has at 100%. */
+- (CGFloat) scaledTextSize: (CGFloat)size;
+- (CGFloat) unscaledTextSize: (CGFloat)size;
 - (BOOL) systemSettingsAvailable;
 /* Compact metrics (#31), for layouts made at GNUstep's sizes: apps with a
    main Gorm or nib file (NSMainNibFile, NSMainStoryboardFile or

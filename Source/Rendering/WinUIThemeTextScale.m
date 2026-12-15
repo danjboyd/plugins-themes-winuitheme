@@ -68,7 +68,7 @@ WinUIThemeTextSizes(WinUITheme *theme)
                     [NSNumber numberWithDouble: base],
                     [NSNumber numberWithDouble: MAX(9.0, base - 2.0)],
                     [NSNumber numberWithDouble: MAX(8.0, base - 3.0)],
-                    [NSNumber numberWithDouble: round(12.0 * [settings textScaleFactor])],
+                    [NSNumber numberWithDouble: [settings scaledTextSize: 12.0]],
                     [NSNumber numberWithDouble: [[settings menuFont] pointSize]],
                     [NSNumber numberWithDouble: [[settings menuBarFont] pointSize]],
                     [NSNumber numberWithDouble: [[settings fixedPitchFont] pointSize]],

@@ -80,8 +80,7 @@ WinUIThemeWindowAwakeFromNib(id self, SEL _cmd)
   if (theme != nil && [[theme metrics] compact] == NO)
     {
       WinUIThemeSettings *settings = [theme settings];
-      CGFloat scale = [settings textScaleFactor];
-      CGFloat compactSize = round(WinUIThemeNibFontSize * (scale > 0.0 ? scale : 1.0));
+      CGFloat compactSize = [settings scaledTextSize: WinUIThemeNibFontSize];
 
       objc_setAssociatedObject(self, &WinUIThemeCompactWindowKey,
                                [NSNumber numberWithBool: YES],
