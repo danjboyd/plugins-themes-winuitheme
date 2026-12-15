@@ -83,7 +83,8 @@ def mean_curve(runs):
         points = [(0.0, 0.0)]
         for k in range(1, len(run["frames"])):
             if run["frames"][k] != run["frames"][k - 1]:
-                if run["times"][k - 1] > points[-1][0] and run["progress"][k - 1] != points[-1][1]:
+                # Still until the frame before.
+                if run["times"][k - 1] > points[-1][0]:
                     points.append((run["times"][k - 1], run["progress"][k - 1]))
                 points.append((max(run["times"][k], 0.0), run["progress"][k]))
         lines.append(points)

@@ -122,8 +122,8 @@ WinUIThemeAppIsForeground(void)
 }
 
 /* Keys in an open menu, as WinUI's MenuFlyout and ComboBox take them: the
-   arrows, Home and End move the highlight (round the ends in a menu, not
-   in a drop-down, where a letter moves it too), Enter and Space pick, and
+   arrows move the highlight (round the ends in a menu, not in a drop-down,
+   where Home, End and letters move it too), Enter and Space pick, and
    Right and Left open and close a submenu. libs-gui's loop puts the
    highlight back under the pointer a hundred times a second, so after a
    key it's kept from looking until the pointer moves. */
@@ -319,12 +319,6 @@ WinUIThemeTrackedMenuKey(NSMenu *root, NSEvent *event)
         WinUIThemeHighlightTracked(menu,
           WinUIThemeTrackedItemFrom(menu, index >= 0 ? index : WinUIThemeTrackedItemFrom(menu, -1, 1),
                                     key == NSDownArrowFunctionKey ? 1 : -1));
-        break;
-      case NSHomeFunctionKey:
-        WinUIThemeHighlightTracked(menu, WinUIThemeTrackedItemFrom(menu, -1, 1));
-        break;
-      case NSEndFunctionKey:
-        WinUIThemeHighlightTracked(menu, WinUIThemeTrackedItemFrom(menu, 0, -1));
         break;
       default:
         break;

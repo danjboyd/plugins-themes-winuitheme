@@ -180,7 +180,8 @@ jobs:
           Write-Output "::notice::$off change(s) move differently from WinUI 3"
           exit 0
 
-      # What the same keys and pointer moves do in both. Reported, not failed.
+      # What the same keys and pointer moves do in both. One that differs fails,
+      # unless the script lists it as kept on purpose.
       - name: Compare the behaviour
         if: always()
         shell: pwsh
@@ -191,8 +192,7 @@ jobs:
           $off = $LASTEXITCODE
           if (-not (Test-Path "$out/behaviour.md")) { Write-Output "::error::the behaviour comparison made no report"; exit 1 }
           Get-Content "$out/behaviour.md" | Add-Content $env:GITHUB_STEP_SUMMARY
-          Write-Output "::notice::$off action(s) behave differently from WinUI 3"
-          exit 0
+          if ($off -ne 0) { Write-Output "::error::$off action(s) behave differently from WinUI 3"; exit 1 }
 
       - name: Upload the motion recordings
         if: always()

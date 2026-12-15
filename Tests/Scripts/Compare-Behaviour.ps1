@@ -10,11 +10,11 @@ param(
 # does. The reference app and ThemeDemo have a behaviour page that puts every
 # control back to its start, focuses the one asked for, and keeps writing
 # where things stand; this sends both the same keys and pointer moves and
-# compares. Some of the differences are GNUstep's own, not the theme's.
+# compares. The differences kept on purpose are in $kept, with why.
 #
 # It takes over the keyboard and pointer, so it's for CI or a machine
 # nobody's using. Build first, as for Compare-Reference.ps1. The exit code
-# is the number of differences.
+# is the number of differences not in $kept.
 
 $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
@@ -56,6 +56,17 @@ $scenarios = @(
   @("check", "press check,drag clear,release"), @("button", "click check"), @("button", "click radio2"), @("button", "click switch"), @("button", "click combo"), @("button", "click combo,esc"), @("button", "click combo,click clear"), @("button", "click button"),
   @("combo", "space,down,enter"), @("combo", "space,click clear"), @("combo", "click combo,down,enter"), @("combo", "click combo,end,enter"), @("menu", "shift+f10,up,enter"), @("menu", "shift+f10,end,enter"), @("dialog", "space,left,enter"), @("dialog", "space,tab,tab,enter")
 )
+
+$noFocus = "kept: libs-gui gives no button the focus on a click, so one can act on the text being edited"
+$kept = @{
+  "slider: pageup" = "kept: GNUstep's Page Up and Down move a slider, WinUI's don't"
+  "slider: pagedown" = "kept: GNUstep's Page Up and Down move a slider, WinUI's don't"
+  "text: end,t,ctrl+z" = "kept: undo in a text field is the app's to turn on in GNUstep"
+  "button: click check" = $noFocus
+  "button: click radio2" = $noFocus
+  "button: click combo,esc" = $noFocus
+  "button: click combo,click clear" = $noFocus
+}
 
 $driver = [WinUIThemeMotion.Recorder]
 $driver::Prepare()
@@ -144,16 +155,17 @@ function Get-Change($Pair) {
   if ($changed) { return $changed -join " " } else { return "nothing" }
 }
 
-$off = 0
+$off = 0; $keptCount = 0
 $lines = @("# Behaviour against WinUI 3", "", "What each action changes, starting from the named control focused.", "",
            "| Focus | Action | WinUI 3 | The theme | |", "| --- | --- | --- | --- | --- |")
 for ($i = 0; $i -lt $scenarios.Count; $i++) {
   $a = Get-Change $results.reference[$i]; $b = Get-Change $results.theme[$i]
   $same = $a -eq $b
-  if (-not $same) { $off++ }
-  $lines += "| $($scenarios[$i][0]) | $($scenarios[$i][1]) | $a | $b | $(if ($same) { 'ok' } else { '**off**' }) |"
+  $why = $kept["$($scenarios[$i][0]): $($scenarios[$i][1])"]
+  if ($same) { $verdict = "ok" } elseif ($why) { $verdict = $why; $keptCount++ } else { $verdict = "**off**"; $off++ }
+  $lines += "| $($scenarios[$i][0]) | $($scenarios[$i][1]) | $a | $b | $verdict |"
 }
-$lines += @("", "$off of $($scenarios.Count) actions differ from WinUI 3.")
+$lines += @("", "$off of $($scenarios.Count) actions differ from WinUI 3 that should match; $keptCount more are kept different on purpose.")
 $lines | Set-Content -Encoding UTF8 (Join-Path $OutputDirectory "behaviour.md")
 $lines | Write-Output
 exit $off
