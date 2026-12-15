@@ -107,7 +107,7 @@ foreach ($app in @("reference", "theme")) {
   New-Item -ItemType Directory -Force -Path $directory | Out-Null
   $process = Start-ComparisonApp $app "behaviour" "light" $OutputDirectory $ReferenceExe $Theme $TimeoutSeconds @("--behaviour-dir", $directory)
   try {
-    $ox, $oy = (Show-ComparisonApp $process $app $TimeoutSeconds).Split(",") | ForEach-Object { [int]$_ }
+    $ox, $oy = (Show-ComparisonApp $process $app $TimeoutSeconds $OutputDirectory).Split(",") | ForEach-Object { [int]$_ }
     $sequence = 0
     foreach ($scenario in $scenarios) {
       $sequence++

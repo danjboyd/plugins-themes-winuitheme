@@ -32,7 +32,7 @@ function Start-ComparisonApp([string]$App, [string]$Page, [string]$Mode, [string
 
 # Raises the app's window to the screen's top left, above everything, and
 # returns where its canvas starts, as "x,y".
-function Show-ComparisonApp($Process, [string]$App, [int]$TimeoutSeconds) {
+function Show-ComparisonApp($Process, [string]$App, [int]$TimeoutSeconds, [string]$Directory) {
   $driver = [WinUIThemeMotion.Recorder]
   $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
   $handle = [IntPtr]::Zero
@@ -44,7 +44,19 @@ function Show-ComparisonApp($Process, [string]$App, [int]$TimeoutSeconds) {
   Start-Sleep -Seconds 2
   $driver::Raise($handle)
   Start-Sleep -Seconds 1
-  $origin = $driver::FindOrigin()
-  if ($null -eq $origin) { throw "$App shows no magenta square on the screen" }
-  return $origin
+  for ($try = 0; $try -lt 5; $try++) {
+    $origin = $driver::FindOrigin()
+    if ($null -ne $origin) { return $origin }
+    if ($Process.HasExited) { throw "$App quit as it started, with $($Process.ExitCode)" }
+    $driver::Raise($handle)
+    Start-Sleep -Seconds 1
+  }
+  if ($Directory) {
+    Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+    $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+    $bitmap = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+    [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen(0, 0, 0, 0, $bitmap.Size)
+    $bitmap.Save((Join-Path $Directory "no-canvas-$App.png"))
+  }
+  throw "$App shows no magenta square on the screen"
 }

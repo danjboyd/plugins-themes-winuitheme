@@ -233,6 +233,11 @@
   int radio;
 
   (void)timer;
+  /* A page that was built and dropped keeps quiet. */
+  if ([self window] == nil)
+    {
+      return;
+    }
   /* The test closes what it opened before starting over. */
   if ([parts count] == 2 && [[parts objectAtIndex: 0] isEqualToString: _sequence] == NO
       && [open isEqualToString: @"none"])

@@ -59,7 +59,7 @@ try {
     foreach ($page in @("specimens", "states")) {
       $process = Start-ComparisonApp $app $page $Mode $OutputDirectory $ReferenceExe $Theme $TimeoutSeconds
       try {
-        $origin = Show-ComparisonApp $process $app $TimeoutSeconds
+        $origin = Show-ComparisonApp $process $app $TimeoutSeconds $OutputDirectory
         $ox, $oy = $origin.Split(",") | ForEach-Object { [int]$_ }
         # Clear of every control, and inside the window.
         $restX = $ox + 340; $restY = $oy + 8

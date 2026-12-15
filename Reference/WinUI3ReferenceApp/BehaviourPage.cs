@@ -112,6 +112,11 @@ internal static class BehaviourPage
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         timer.Tick += (_, _) =>
         {
+            // The window builds its first page twice, and drops the first.
+            if (!canvas.IsLoaded || canvas.XamlRoot is null)
+            {
+                return;
+            }
             try
             {
                 var parts = File.ReadAllText(Path.Combine(directory, "command.txt")).Trim().Split(' ');
