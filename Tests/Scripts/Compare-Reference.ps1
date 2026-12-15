@@ -1,6 +1,8 @@
 param(
   [string]$OutputDirectory,
   [string]$Theme,
+  # The built reference app, when not where build.ps1 puts it.
+  [string]$ReferenceExe,
   [string[]]$Mode = @("light", "dark"),
   # specimens: one of each control; states: disabled, off, on, placeholder.
   [string[]]$Page = @("specimens", "states"),
@@ -23,7 +25,9 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$referenceExe = Join-Path $repoRoot "Reference\WinUI3ReferenceApp\bin\Debug\net8.0-windows10.0.22621.0\win-x64\WinUI3ReferenceApp.exe"
+if ([string]::IsNullOrWhiteSpace($ReferenceExe)) {
+  $ReferenceExe = Join-Path $repoRoot "Reference\WinUI3ReferenceApp\bin\Debug\net8.0-windows10.0.22621.0\win-x64\WinUI3ReferenceApp.exe"
+}
 $measure = Join-Path $PSScriptRoot "measure_specimens.py"
 # The Python with Pillow, found before ThemeDemo's runner puts MSYS2 first on PATH.
 $python = (Get-Command python -ErrorAction Stop).Source

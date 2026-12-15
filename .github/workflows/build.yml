@@ -147,7 +147,6 @@ jobs:
           python -m pip install --quiet pillow
           dotnet build Reference/WinUI3ReferenceApp/WinUI3ReferenceApp.csproj -c Debug -p:Platform=x64 -p:WindowsAppSDKSelfContained=true
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          Get-ChildItem -Recurse Reference/WinUI3ReferenceApp/bin -Filter WinUI3ReferenceApp.exe | ForEach-Object FullName
 
       - name: Compare
         shell: pwsh
@@ -158,7 +157,8 @@ jobs:
           Write-Output "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
           Write-Output "fonts: $(([System.Drawing.Text.InstalledFontCollection]::new().Families.Name | Where-Object { $_ -like 'Segoe*' }) -join ', ')"
           $out = "$env:RUNNER_TEMP/reference"
-          ./Tests/Scripts/Compare-Reference.ps1 -OutputDirectory $out
+          $exe = (Get-ChildItem -Recurse Reference/WinUI3ReferenceApp/bin -Filter WinUI3ReferenceApp.exe | Select-Object -First 1).FullName
+          ./Tests/Scripts/Compare-Reference.ps1 -OutputDirectory $out -ReferenceExe $exe
           $off = $LASTEXITCODE
           Get-Content "$out/report-*.md" | Add-Content $env:GITHUB_STEP_SUMMARY
           if (@(Get-ChildItem "$out/report-*.md").Count -ne 4) { Write-Output "::error::a comparison is missing"; exit 1 }
