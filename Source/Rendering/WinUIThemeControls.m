@@ -109,6 +109,13 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
   CGFloat press = (view != nil) ? WinUIThemePressAmount(view, enabled && pressed)
                                 : ((enabled && pressed) ? 1.0 : 0.0);
 
+  /* A combo box's fills change at once, as WinUI's do. */
+  if ([view isKindOfClass: [NSPopUpButton class]] || [view isKindOfClass: [NSComboBox class]])
+    {
+      hover = (enabled && WinUIThemeViewIsHovered(view)) ? 1.0 : 0.0;
+      press = (enabled && pressed) ? 1.0 : 0.0;
+    }
+
   /* High contrast (#45): ButtonFace with ButtonText at rest, the
      highlight when default, hovered or pressed, GrayText disabled. */
   if (highContrast)
@@ -138,9 +145,11 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
       NSColor *onAccent = WinUIThemeColorFromTheme(theme, @"accentTextColor",
                                                    [NSColor selectedControlTextColor]);
 
-      CGFloat over = 1.0 - 0.10 * hover;
+      /* Accent fills change at once, where the plain button's fade. */
+      BOOL over = (view != nil) ? WinUIThemeViewIsHovered(view) : (hover >= 0.5);
 
-      fillColor = WinUIThemeBlendColor(surface, accent, over + (0.80 - over) * press);
+      press = pressed ? 1.0 : 0.0;
+      fillColor = WinUIThemeBlendColor(surface, accent, pressed ? 0.80 : (over ? 0.90 : 1.0));
       /* ControlStrokeColorOnAccentDefault and ...Secondary. */
       strokeColor = WinUIThemeBlendColor(fillColor, [NSColor whiteColor], 0.08);
       bottomStrokeColor = WinUIThemeBlendColor(WinUIThemeBlendColor(fillColor, [NSColor blackColor],
@@ -286,7 +295,12 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   CGFloat hover = 0.0;
   CGFloat press = pressed ? 1.0 : 0.0;
   CGFloat check = ([cell state] == NSOnState) ? 1.0 : 0.0;
-  CGFloat grown = ([cell state] == NSOnState) ? 1.0 : 0.0;
+  /* The radio's dot, as a share of the indicator: WinUI's is 12 of its
+     20px, 14 under the pointer and 10 pressed. Pressing an unchecked one
+     shows it too, growing from 4. */
+  CGFloat dotRest = ([cell state] == NSOnState) ? 0.6 : 0.2;
+  CGFloat dotShare = pressed ? 0.5 : dotRest;
+  BOOL dotMoving = NO;
   BOOL dark = [[theme settings] prefersDarkAppearance];
   BOOL highContrast = [[theme settings] highContrastEnabled];
   NSInteger state = [cell state];
@@ -316,13 +330,28 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   if ([controlView isKindOfClass: [NSButton class]])
     {
       WinUIThemeTrackHover(controlView);
-      hover = WinUIThemeHoverAmount(controlView, enabled && WinUIThemeViewIsHovered(controlView));
-      press = WinUIThemePressAmount(controlView, pressed);
+      /* The fills change at once, as WinUI's do here; the tick and the dot
+         are what move. */
+      hover = (enabled && WinUIThemeViewIsHovered(controlView)) ? 1.0 : 0.0;
       check = WinUIThemeCheckAmount(controlView, [cell state] == NSOnState);
       if (radio)
         {
-          grown = WinUIThemeAnimatedValue(controlView, &WinUIThemeRadioDotKey,
-                                          [cell state] == NSOnState ? 1.0 : 0.0, 0.167);
+          BOOL checked = ([cell state] == NSOnState);
+          NSTimeInterval duration = 0.0;
+
+          if (pressed)
+            {
+              duration = checked ? 0.25 : 0.167;
+            }
+          else if (checked && hover > 0.0)
+            {
+              dotShare = 0.7;
+              duration = 0.25;
+            }
+          dotRest = dotShare;
+          dotShare = WinUIThemeAnimatedValue(controlView, &WinUIThemeRadioDotKey, dotShare,
+                                             duration, WinUIThemeCurveSettle);
+          dotMoving = (fabs(dotShare - dotRest) > 0.005);
         }
     }
 
@@ -354,10 +383,12 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
 
       fillColor = WinUIThemeBlendColor(WinUIThemeBlendColor(rest, over, hover),
                                        WinUIThemeBlendColor(surface, ink, dark ? 0.07 : 0.09), press);
-      borderColor = enabled
+      /* Pressed, the outline is ControlStrongStrokeColorDisabled too, and
+         the dot a press shows is the checked one's colour. */
+      borderColor = (enabled && pressed == NO)
         ? WinUIThemeBlendColor(surface, ink, dark ? 0.54 : 0.45)
         : WinUIThemeBlendColor(surface, ink, dark ? 0.16 : 0.22);
-      markColor = borderColor;
+      markColor = onAccent;
       if (enabled == NO)
         {
           fillColor = surface;
@@ -373,26 +404,21 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   [path setLineWidth: 1.0];
   [path stroke];
 
-  if (radio && (state == NSOnState || (pressed && state == NSOffState) || grown > 0.01))
+  if (radio && (state == NSOnState || (pressed && state == NSOffState)))
     {
-      /* A checked radio's centre; pressed, an unchecked one shows it too,
-         in the border's colour. WinUI's is 12 of its 20px (14 under the
-         pointer, 10 pressed): a share of the indicator, so the accent ring
-         stays at compact metrics' smaller size (#81). */
-      CGFloat dot = indicatorSize * (pressed ? 0.5 : 0.6 + 0.1 * hover - 0.1 * press);
+      /* A share of the indicator, so the accent ring stays at compact
+         metrics' smaller size (#81). A whole size at rest, whatever the
+         indicator's; anything between on the way. */
+      CGFloat dot = indicatorSize * dotShare;
 
-      /* Growing from the pressed size as it's checked; shrinking to
-         nothing as another radio takes the check. */
-      if (pressed == NO || state == NSOnState)
+      if (dotMoving == NO)
         {
-          dot = (state == NSOnState) ? indicatorSize * 0.5 + (dot - indicatorSize * 0.5) * grown
-                                     : dot * grown;
+          dot = round(dot);
         }
-      dot = round(dot);
       if (dot >= 1.0)
         {
           WinUIThemeDrawRadioDot(WinUIThemeCenteredRect(indicatorRect, dot, dot),
-                                 state == NSOnState ? markColor : borderColor);
+                                 (highContrast && state == NSOffState) ? borderColor : markColor);
         }
     }
   else if (radio == NO && state == NSOnState)
@@ -1495,12 +1521,60 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
   return WinUIThemeToggleAmount(view, on);
 }
 
+/* And its colours, which fade faster than the knob slides. */
+static CGFloat
+WinUIThemeSwitchColorAmount(NSControlStateValue value)
+{
+  NSView *view = [NSView focusView];
+  BOOL on = (value == NSControlStateValueOn);
+
+  if ([view isKindOfClass: [NSControl class]] == NO)
+    {
+      return on ? 1.0 : 0.0;
+    }
+  return WinUIThemeToggleColorAmount(view, on);
+}
+
+static char WinUIThemeSwitchOverFillKey;
+static char WinUIThemeSwitchPressFillKey;
+static char WinUIThemeSwitchKnobHeightKey;
+static char WinUIThemeSwitchKnobStretchKey;
+
+/* The tracks under the pointer and pressed. Off, ControlAltFillColor-
+   Tertiary and ...Quarternary, fading over 83ms, but back to rest at once;
+   on, the accent at 90% and 80%, at once. */
+static void
+WinUIThemeSwitchPointerFills(WinUITheme *theme, NSView *view, NSColor *surface,
+                             NSColor **onFill, NSColor **offFill)
+{
+  BOOL dark = [[theme settings] prefersDarkAppearance];
+  BOOL hovered = WinUIThemeViewIsHovered(view);
+  BOOL pressed = WinUIThemeSwitchIsPressed(view);
+  NSTimeInterval duration = (hovered || pressed) ? 0.083 : 0.0;
+  CGFloat over = WinUIThemeAnimatedValue(view, &WinUIThemeSwitchOverFillKey,
+                                         (hovered || pressed) ? 1.0 : 0.0, duration,
+                                         WinUIThemeCurveLinear);
+  CGFloat press = WinUIThemeAnimatedValue(view, &WinUIThemeSwitchPressFillKey,
+                                          pressed ? 1.0 : 0.0, duration, WinUIThemeCurveLinear);
+  NSColor *window = (surface != nil)
+    ? surface
+    : WinUIThemeColorFromTheme(theme, @"windowBackgroundColor", [NSColor windowBackgroundColor]);
+  NSColor *ink = dark ? [NSColor whiteColor] : [NSColor blackColor];
+
+  if (hovered || pressed)
+    {
+      *onFill = WinUIThemeBlendColor(window, *onFill, pressed ? 0.80 : 0.90);
+    }
+  *offFill = WinUIThemeBlendColor(*offFill, WinUIThemeBlendColor(window, ink, dark ? 0.043 : 0.059), over);
+  *offFill = WinUIThemeBlendColor(*offFill, WinUIThemeBlendColor(window, ink, dark ? 0.07 : 0.094), press);
+}
+
 - (void) drawSwitchBezel: (NSRect)frame
                 forState: (NSControlStateValue)value
                  enabled: (BOOL)enabled
 {
   NSRect trackRect = WinUIThemeSwitchTrackRect(frame);
-  CGFloat on = WinUIThemeSwitchOnAmount(value);
+  CGFloat on = WinUIThemeSwitchColorAmount(value);
   NSColor *onFill = nil, *onStroke = nil, *onKnob = nil;
   NSColor *offFill = nil, *offStroke = nil, *offKnob = nil;
   NSBezierPath *trackPath = nil;
@@ -1514,6 +1588,12 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
                          &onFill, &onStroke, &onKnob);
   WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, [NSView focusView]), NO, enabled,
                          &offFill, &offStroke, &offKnob);
+  if (enabled && [[self settings] highContrastEnabled] == NO
+      && [[NSView focusView] isKindOfClass: [NSControl class]])
+    {
+      WinUIThemeSwitchPointerFills(self, [NSView focusView],
+                                   WinUIThemeRangeSurface(self, [NSView focusView]), &onFill, &offFill);
+    }
   /* Off's outline fades out as on's fill fades in. */
   if (offStroke != nil && on < 1.0)
     {
@@ -1545,8 +1625,9 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
   CGFloat on = WinUIThemeSwitchOnAmount(value);
   CGFloat radius = NSHeight(trackRect) / 2.0;
   NSView *view = [NSView focusView];
-  CGFloat hover = 0.0;
-  CGFloat press = 0.0;
+  CGFloat color = WinUIThemeSwitchColorAmount(value);
+  CGFloat share = 0.6;
+  CGFloat stretch = 0.0;
   CGFloat height;
   CGFloat width;
   CGFloat offX = NSMinX(trackRect) + radius;
@@ -1566,18 +1647,23 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
   if (enabled && [view isKindOfClass: [NSControl class]])
     {
       WinUIThemeTrackHover(view);
-      hover = WinUIThemeHoverAmount(view, WinUIThemeViewIsHovered(view));
-      press = WinUIThemePressAmount(view, WinUIThemeSwitchIsPressed(view));
+      share = WinUIThemeAnimatedValue(view, &WinUIThemeSwitchKnobHeightKey,
+                                      (WinUIThemeViewIsHovered(view) || WinUIThemeSwitchIsPressed(view))
+                                        ? 0.7 : 0.6,
+                                      0.083, WinUIThemeCurveSettle);
+      stretch = WinUIThemeAnimatedValue(view, &WinUIThemeSwitchKnobStretchKey,
+                                        WinUIThemeSwitchIsPressed(view) ? 0.15 : 0.0,
+                                        0.083, WinUIThemeCurveSettle);
     }
-  height = NSHeight(trackRect) * (0.6 + 0.1 * MAX(hover, press));
-  width = height + NSHeight(trackRect) * 0.15 * press;
+  height = NSHeight(trackRect) * share;
+  width = height + NSHeight(trackRect) * stretch;
   centerX += (width - height) / 2.0 * (1.0 - 2.0 * on);
 
   WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, view), YES, enabled,
                          &fillColor, &strokeColor, &onKnob);
   WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, view), NO, enabled,
                          &fillColor, &strokeColor, &offKnob);
-  [WinUIThemeBlendColor(offKnob, onKnob, on) set];
+  [WinUIThemeBlendColor(offKnob, onKnob, color) set];
   [[NSBezierPath bezierPathWithRoundedRect:
      NSMakeRect(centerX - width / 2.0, NSMidY(trackRect) - height / 2.0, width, height)
                                   xRadius: height / 2.0

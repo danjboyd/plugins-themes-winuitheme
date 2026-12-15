@@ -1160,7 +1160,7 @@ WinUIThemeSnapScrollOrigin(CGFloat proposed, CGFloat documentMin, CGFloat origin
 
       /* The rail eases open and shut over WinUI's 167ms (#105). */
       WinUIThemeDrawScrollBar(theme, scroller, state != nil ? state->alpha : 0.0,
-                              WinUIThemeAnimatedValue(scroller, &expansionKey, expanded ? 1.0 : 0.0, 0.167),
+                              WinUIThemeAnimatedValue(scroller, &expansionKey, expanded ? 1.0 : 0.0, 0.167, WinUIThemeCurveSettle),
                               track);
       return;
     }

@@ -260,7 +260,8 @@ WinUIThemeKeyShowsFocus(NSEvent *event)
   typedef void (*SendEventIMP)(id, SEL, NSEvent *);
   SendEventIMP originalIMP = (SendEventIMP)WinUIThemeOriginalMethod(_cmd, self, [NSApplication class]);
   NSEventType type = [event type];
-  BOOL visible = WinUIThemeFocusVisible;
+  BOOL wasVisible = WinUIThemeFocusVisible;
+  BOOL visible = wasVisible;
   BOOL watch = NO;
 
   /* Alt, F10 and the menus they open (#78). */
@@ -290,7 +291,11 @@ WinUIThemeKeyShowsFocus(NSEvent *event)
       WinUIThemeFocusVisible = visible;
       WinUIThemeRedisplayFocusedViews();
     }
-  if (originalIMP != NULL)
+  if (type == NSKeyDown && WinUIThemeControlHandleKey(event, wasVisible))
+    {
+      /* A control's own key (#105). */
+    }
+  else if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, event);
     }
