@@ -1412,7 +1412,7 @@ static char WinUIThemeButtonStyleKey;
   (void)controlView;
 }
 
-/* WinUI ToggleSwitch colours. Off: a strong-stroke outline round an empty
+/* WinUI ToggleSwitch colours. Off: a strong-stroke outline round a faint
    track and a knob in the secondary text colour. On: an accent track and a
    knob in the text-on-accent colour. Disabled keeps the on/off difference
    in the disabled colours. Fluent's colours are white or black at an
@@ -1455,7 +1455,9 @@ WinUIThemeSwitchColors(WinUITheme *theme,
     }
   else if (enabled)
     {
-      *fillOut = nil;
+      /* ControlAltFillColorSecondary, as an unchecked box has. */
+      *fillOut = [[theme settings] highContrastEnabled] ? nil
+        : WinUIThemeBlendColor(window, [NSColor blackColor], dark ? 0.10 : 0.024);
       *strokeOut = WinUIThemeBlendColor(window, ink, dark ? 0.54 : 0.45);
       *knobOut = WinUIThemeBlendColor(window, ink, dark ? 0.773 : 0.62);
     }
@@ -1518,6 +1520,11 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
       NSRect strokeRect = NSInsetRect(trackRect, 0.5, 0.5);
 
       trackPath = WinUIThemeRoundedPath(strokeRect, NSHeight(strokeRect) / 2.0);
+      if (offFill != nil)
+        {
+          [WinUIThemeColorWithAlpha(offFill, 1.0 - on) set];
+          [trackPath fill];
+        }
       [WinUIThemeColorWithAlpha(offStroke, 1.0 - on) set];
       [trackPath setLineWidth: 1.0];
       [trackPath stroke];

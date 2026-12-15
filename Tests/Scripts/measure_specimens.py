@@ -192,7 +192,9 @@ def measure(canvas, kind, slot, name):
     elif kind == "track":
         m["width"] = ("size", x1 - x0 + 1)
         m["height"] = ("size", y1 - y0 + 1)
+        # The knob, at one end or the other, and the bare track between.
         m["fill"] = ("colour", canvas.at(x0 + 5, cy))
+        m["track middle"] = ("colour", canvas.at(cx, cy))
     elif kind == "slider":
         m["thumb height"] = ("size", y1 - y0 + 1)
         right = x1 - 8
