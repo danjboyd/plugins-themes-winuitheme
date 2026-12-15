@@ -195,6 +195,11 @@ void WinUIThemeDrawIndicatorLabel(NSButtonCell *cell,
                                   BOOL enabled);
 
 void WinUIThemeDrawChevron(NSPoint center, BOOL pointingUp, NSColor *color);
+/* TextOnAccentFillColorDisabled, on AccentFillColorDisabled. */
+NSColor *WinUIThemeDisabledOnAccentTextColor(WinUITheme *theme);
+/* TextControlPlaceholderForeground: TextFillColorSecondary, or GrayText
+   in high contrast. */
+NSColor *WinUIThemePlaceholderTextColor(WinUITheme *theme);
 void WinUIThemeDrawCheckmark(NSRect rect, NSColor *color);
 void WinUIThemeDrawCheckmarkDrawnIn(NSRect rect, NSColor *color, CGFloat amount);
 void WinUIThemeDrawRadioDot(NSRect rect, NSColor *color);

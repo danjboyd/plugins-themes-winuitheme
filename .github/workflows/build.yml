@@ -158,10 +158,10 @@ jobs:
           Write-Output "fonts: $(([System.Drawing.Text.InstalledFontCollection]::new().Families.Name | Where-Object { $_ -like 'Segoe*' }) -join ', ')"
           $out = "$env:RUNNER_TEMP/reference"
           $exe = (Get-ChildItem -Recurse Reference/WinUI3ReferenceApp/bin -Filter WinUI3ReferenceApp.exe | Select-Object -First 1).FullName
-          ./Tests/Scripts/Compare-Reference.ps1 -OutputDirectory $out -ReferenceExe $exe
+          ./Tests/Scripts/Compare-Reference.ps1 -OutputDirectory $out -ReferenceExe $exe -TextScale 150
           $off = $LASTEXITCODE
           Get-Content "$out/report-*.md" | Add-Content $env:GITHUB_STEP_SUMMARY
-          if (@(Get-ChildItem "$out/report-*.md").Count -ne 4) { Write-Output "::error::a comparison is missing"; exit 1 }
+          if (@(Get-ChildItem "$out/report-*.md").Count -ne 5) { Write-Output "::error::a comparison is missing"; exit 1 }
           Write-Output "::notice::$off measurement(s) differ from WinUI 3 by more than the tolerance"
           exit 0
 

@@ -2001,7 +2001,7 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
   [view addSubview: progress];
 
   [view addSubview: TDLabel(@"The quick brown fox jumps over the lazy dog",
-                            NSMakeRect(16.0, 152.0, 500.0, 22.0),
+                            NSMakeRect(16.0, 152.0, 540.0, 34.0),
                             [NSFont systemFontOfSize: 0.0], [NSColor controlTextColor])];
 
   /* The rest of WinUI's type ramp, as an app asks for it: Caption is the

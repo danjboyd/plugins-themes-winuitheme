@@ -6,6 +6,10 @@ param(
   [string[]]$Mode = @("light", "dark"),
   # specimens: one of each control; states: disabled, off, on, placeholder.
   [string[]]$Page = @("specimens", "states"),
+  # Also compare text at these Windows text sizes (Settings > Accessibility
+  # > Text size), such as 150. This changes the user's setting while it
+  # runs and puts it back, so it's off by default; CI passes it.
+  [int[]]$TextScale = @(),
   [int]$TimeoutSeconds = 60
 )
 
@@ -126,9 +130,9 @@ function Save-ReferenceCapture([string]$CapturePage, [string]$CaptureMode, [stri
   }
 }
 
-function Save-ThemeDemoCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path) {
-  $script = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode.txt"
-  $demoOut = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode"
+function Save-ThemeDemoCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path, [string]$Suffix = "") {
+  $script = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode$Suffix.txt"
+  $demoOut = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode$Suffix"
   @(
     "wait 1.5",
     "screenshot $Path",
@@ -164,6 +168,35 @@ foreach ($capturePage in $Page) { foreach ($captureMode in $Mode) {
     --sheet (Join-Path $OutputDirectory "sheet-$name.png")
   $failures += $LASTEXITCODE
 } }
+
+if ($TextScale.Count -gt 0) {
+  $accessibility = "HKCU:\Software\Microsoft\Accessibility"
+  $had = $null
+  if (-not (Test-Path $accessibility)) { New-Item -Path $accessibility -Force | Out-Null }
+  $had = (Get-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue).TextScaleFactor
+  try {
+    foreach ($percent in $TextScale) {
+      Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Type DWord -Value $percent
+      $name = "specimens-light-text$percent"
+      $referencePng = Join-Path $OutputDirectory "reference-$name.png"
+      $themePng = Join-Path $OutputDirectory "theme-$name.png"
+
+      Save-ReferenceCapture "specimens" "light" $referencePng
+      Save-ThemeDemoCapture "specimens" "light" $themePng "-text$percent"
+      & $python -I $measure --page specimens --mode light --text-scale $percent `
+        --reference $referencePng --theme $themePng `
+        --report (Join-Path $OutputDirectory "report-$name.md") `
+        --sheet (Join-Path $OutputDirectory "sheet-$name.png")
+      $failures += $LASTEXITCODE
+    }
+  } finally {
+    if ($null -eq $had) {
+      Remove-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue
+    } else {
+      Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Type DWord -Value $had
+    }
+  }
+}
 
 Write-Host "== $failures measurement(s) out of tolerance; output in $OutputDirectory"
 exit $failures

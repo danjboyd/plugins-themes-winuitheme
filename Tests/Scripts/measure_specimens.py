@@ -10,7 +10,7 @@ theme's numbers with WinUI's. Run by Tests/Scripts/Compare-Reference.ps1.
 
 usage: measure_specimens.py --reference PNG --theme PNG [--mode light|dark]
                             [--page specimens|states]
-                            [--report MD] [--sheet PNG]
+                            [--text-scale 100|150] [--report MD] [--sheet PNG]
 
 The exit code is the number of measurements out of tolerance.
 """
@@ -56,6 +56,11 @@ STATES = [
     ("text-box-placeholder", "control", (500, 148, 168, 44)),
 ]
 PAGES = {"specimens": SPECIMENS, "states": STATES}
+# At a larger Windows text size only text is compared: WinUI's controls
+# grow with their text, where a GNUstep app sets its controls' frames. The
+# type ramp's other sizes are ones ThemeDemo asks for outright.
+SCALED_TEXT = ("button", "accent-button", "text-box", "combo-box", "body-text")
+SCALED_MEASURES = ("text height", "width")
 
 INK = 4                 # a channel this far from the background is ink
 SIZE_TOLERANCE = 1      # px
@@ -131,12 +136,15 @@ def text_box(canvas, x0, y0, x1, y1, fill, exclude_right=0):
     """The bounding box of the text inside a control: pixels well away
     from its fill."""
     xs, ys = [], []
-    for y in range(y0 + 3, y1 - 2):
-        for x in range(x0 + 3, x1 - 2 - exclude_right):
-            colour = canvas.at(x, y)
-            if max(abs(a - b) for a, b in zip(colour, fill)) > 30:
-                xs.append(x)
-                ys.append(y)
+    area = [(x, y, max(abs(a - b) for a, b in zip(canvas.at(x, y), fill)))
+            for y in range(y0 + 3, y1 - 2) for x in range(x0 + 3, x1 - 2 - exclude_right)]
+    # A quarter of the text's own contrast: faint disabled text counts, and
+    # antialiasing's faintest rows don't.
+    threshold = max(20, max((d for _, _, d in area), default=0) / 4)
+    for x, y, distance in area:
+        if distance > threshold:
+            xs.append(x)
+            ys.append(y)
     if not xs:
         return None
     return min(xs), min(ys), max(xs), max(ys)
@@ -251,15 +259,20 @@ def main():
     parser.add_argument("--theme", required=True)
     parser.add_argument("--mode", default="light")
     parser.add_argument("--page", default="specimens", choices=sorted(PAGES))
+    parser.add_argument("--text-scale", type=int, default=100)
     parser.add_argument("--report")
     parser.add_argument("--sheet")
     args = parser.parse_args()
 
     specimens = PAGES[args.page]
+    scaled = args.text_scale != 100
+    if scaled:
+        specimens = [s for s in specimens if s[0] in SCALED_TEXT]
     reference = Canvas(args.reference)
     theme = Canvas(args.theme)
     lines = [
-        "# WinUI 3 reference vs. the theme (%s, %s)" % (args.page, args.mode),
+        "# WinUI 3 reference vs. the theme (%s, %s%s)" % (
+            args.page, args.mode, ", text at %d%%" % args.text_scale if scaled else ""),
         "",
         "Colours within %d per channel, sizes within %dpx, text width within %d%%."
         % (COLOR_TOLERANCE, SIZE_TOLERANCE, TEXT_WIDTH_TOLERANCE * 100),
@@ -279,6 +292,8 @@ def main():
         theirs = measure(reference, kind, slot, name)
         for key in theirs:
             measure_kind, value = theirs[key]
+            if scaled and (key not in SCALED_MEASURES or (key == "width" and kind != "text")):
+                continue
             if key not in ours:
                 lines.append("| %s | %s | %s | (none) | | **off** |" % (name, key, show(measure_kind, value)))
                 failures += 1
