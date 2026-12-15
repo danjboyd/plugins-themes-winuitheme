@@ -120,6 +120,7 @@ public sealed partial class MainWindow : Window
         _pages.Add(new ReferencePage("real-app", "Real App", "A document-oriented shell and editor preview for ObjcMarkdown-style review.", BuildRealAppPage));
         _pages.Add(new ReferencePage("surfaces", "More Surfaces", "Colour, date and level controls, groups, forms, column browsing, tool tips and icons.", BuildSurfacesPage));
         _pages.Add(new ReferencePage("specimens", "Specimens", "One of each control at fixed positions, measured against ThemeDemo's.", BuildSpecimensPage));
+        _pages.Add(new ReferencePage("states", "States", "Disabled, off, on and empty controls at fixed positions, measured against ThemeDemo's.", BuildStatesPage));
         _pages.Add(new ReferencePage("segmented", "Segmented", "The Toolkit's Segmented and WinUI's SelectorBar alone, for capturing them.", BuildSegmentedPage));
     }
 
@@ -569,6 +570,41 @@ public sealed partial class MainWindow : Window
         Place(canvas, new TextBlock { Text = "The quick brown fox jumps over the lazy dog", FontSize = 14, FontWeight = FontWeights.SemiBold }, 16, 228);
         Place(canvas, new TextBlock { Text = "The quick brown fox jumps over the lazy dog", FontSize = 20, FontWeight = FontWeights.SemiBold }, 16, 262);
         Place(canvas, new TextBlock { Text = "The quick brown fox jumps over", FontSize = 28, FontWeight = FontWeights.SemiBold }, 16, 304);
+        host.Children.Add(canvas);
+    }
+
+    /* The same canvas with the controls' other states at rest: disabled,
+       off, on, and a text box's placeholder. In step with ThemeDemo's
+       states page and measure_specimens.py's STATES. */
+    private void BuildStatesPage(StackPanel host)
+    {
+        var canvas = new Canvas { Width = 720, Height = 240, HorizontalAlignment = HorizontalAlignment.Left };
+        var combo = new ComboBox { Width = 160, IsEnabled = false };
+
+        combo.Items.Add("Item");
+        combo.SelectedIndex = 0;
+        Place(canvas, new Microsoft.UI.Xaml.Shapes.Rectangle
+        {
+            Width = 8,
+            Height = 8,
+            Fill = new SolidColorBrush(Color.FromArgb(255, 255, 0, 255))
+        }, 0, 0);
+        Place(canvas, new Button { Content = "Button", Width = 120, IsEnabled = false }, 16, 24);
+        var accent = AccentButton("Accent");
+        accent.Width = 120;
+        accent.IsEnabled = false;
+        Place(canvas, accent, 152, 24);
+        Place(canvas, new TextBox { Text = "Text", Width = 200, IsEnabled = false }, 288, 24);
+        Place(canvas, combo, 504, 24);
+        Place(canvas, new CheckBox { Content = "Check" }, 16, 88);
+        Place(canvas, new CheckBox { Content = "Check", IsChecked = true, IsEnabled = false }, 152, 88);
+        Place(canvas, new RadioButton { Content = "Radio", IsChecked = true, GroupName = "on" }, 288, 88);
+        Place(canvas, new RadioButton { Content = "Radio", GroupName = "off" }, 424, 88);
+        Place(canvas, new ToggleSwitch { IsOn = false, OnContent = "", OffContent = "" }, 560, 88);
+        Place(canvas, new ToggleSwitch { IsOn = true, IsEnabled = false, OnContent = "", OffContent = "" }, 16, 152);
+        Place(canvas, new Slider { Minimum = 0, Maximum = 100, Value = 50, Width = 200, IsEnabled = false }, 152, 152);
+        Place(canvas, new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = "Toggle", IsChecked = true, Width = 120 }, 368, 152);
+        Place(canvas, new TextBox { PlaceholderText = "Placeholder", Width = 160 }, 504, 152);
         host.Children.Add(canvas);
     }
 

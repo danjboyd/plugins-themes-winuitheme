@@ -449,6 +449,7 @@ TDMenuBarFixture(NSRect frame)
 - (NSView *) realAppPageViewForPage: (NSDictionary *)page;
 - (NSView *) surfacesPageViewForPage: (NSDictionary *)page;
 - (NSView *) specimensPageViewForPage: (NSDictionary *)page;
+- (NSView *) statesPageViewForPage: (NSDictionary *)page;
 - (NSView *) placeholderPageViewForPage: (NSDictionary *)page;
 - (NSToolbar *) windowToolbar;
 - (void) showAlertDemo: (id)sender;
@@ -2021,6 +2022,73 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
   return view;
 }
 
+/* The controls' other states at rest, at the places of the reference
+   app's states page (measure_specimens.py's STATES). */
+- (NSView *) statesPageViewForPage: (NSDictionary *)page
+{
+  TDSpecimenView *view = [[[TDSpecimenView alloc] initWithFrame: NSMakeRect(0.0, 0.0, 720.0, 240.0)] autorelease];
+  NSButton *button = nil;
+  NSTextField *field = nil;
+  NSPopUpButton *popup = nil;
+  NSSwitch *toggle = nil;
+  NSSlider *slider = nil;
+
+  (void)page;
+  button = TDButton(@"Button", NSMakeRect(16.0, 24.0, 120.0, 32.0),
+                    NSMomentaryPushInButton, NSRoundedBezelStyle);
+  [button setEnabled: NO];
+  [view addSubview: button];
+  button = TDButton(@"Accent", NSMakeRect(152.0, 24.0, 120.0, 32.0),
+                    NSMomentaryPushInButton, NSRoundedBezelStyle);
+  [button setKeyEquivalent: @"\r"];
+  [button setEnabled: NO];
+  [view addSubview: button];
+
+  field = [[[NSTextField alloc] initWithFrame: NSMakeRect(288.0, 24.0, 200.0, 32.0)] autorelease];
+  [field setStringValue: @"Text"];
+  [field setEnabled: NO];
+  [view addSubview: field];
+
+  popup = [[[NSPopUpButton alloc] initWithFrame: NSMakeRect(504.0, 24.0, 160.0, 32.0) pullsDown: NO] autorelease];
+  [popup addItemWithTitle: @"Item"];
+  [popup setEnabled: NO];
+  [view addSubview: popup];
+
+  [view addSubview: TDButton(@"Check", NSMakeRect(16.0, 88.0, 120.0, 32.0), NSSwitchButton, NSRoundedBezelStyle)];
+  button = TDButton(@"Check", NSMakeRect(152.0, 88.0, 120.0, 32.0), NSSwitchButton, NSRoundedBezelStyle);
+  [button setState: NSOnState];
+  [button setEnabled: NO];
+  [view addSubview: button];
+  button = TDButton(@"Radio", NSMakeRect(288.0, 88.0, 120.0, 32.0), NSRadioButton, NSRoundedBezelStyle);
+  [button setState: NSOnState];
+  [view addSubview: button];
+  [view addSubview: TDButton(@"Radio", NSMakeRect(424.0, 88.0, 120.0, 32.0), NSRadioButton, NSRoundedBezelStyle)];
+
+  toggle = [[[NSSwitch alloc] initWithFrame: NSMakeRect(560.0, 88.0, 44.0, 32.0)] autorelease];
+  [view addSubview: toggle];
+  toggle = [[[NSSwitch alloc] initWithFrame: NSMakeRect(16.0, 152.0, 44.0, 32.0)] autorelease];
+  [toggle setState: NSControlStateValueOn];
+  [toggle setEnabled: NO];
+  [view addSubview: toggle];
+
+  slider = [[[NSSlider alloc] initWithFrame: NSMakeRect(152.0, 152.0, 200.0, 32.0)] autorelease];
+  [slider setMinValue: 0.0];
+  [slider setMaxValue: 100.0];
+  [slider setDoubleValue: 50.0];
+  [slider setEnabled: NO];
+  [view addSubview: slider];
+
+  button = TDButton(@"Toggle", NSMakeRect(368.0, 152.0, 120.0, 32.0),
+                    NSPushOnPushOffButton, NSRoundedBezelStyle);
+  [button setState: NSOnState];
+  [view addSubview: button];
+
+  field = [[[NSTextField alloc] initWithFrame: NSMakeRect(504.0, 152.0, 160.0, 32.0)] autorelease];
+  [[field cell] setPlaceholderString: @"Placeholder"];
+  [view addSubview: field];
+  return view;
+}
+
 - (NSView *) documentViewForPage: (NSDictionary *)page
 {
   NSString *pageID = TDStringOrEmpty([page objectForKey: @"id"]);
@@ -2060,6 +2128,10 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
   if ([pageID isEqualToString: @"specimens"])
     {
       return [self specimensPageViewForPage: page];
+    }
+  if ([pageID isEqualToString: @"states"])
+    {
+      return [self statesPageViewForPage: page];
     }
 
   return [self placeholderPageViewForPage: page];

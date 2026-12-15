@@ -2,6 +2,8 @@ param(
   [string]$OutputDirectory,
   [string]$Theme,
   [string[]]$Mode = @("light", "dark"),
+  # specimens: one of each control; states: disabled, off, on, placeholder.
+  [string[]]$Page = @("specimens", "states"),
   [int]$TimeoutSeconds = 60
 )
 
@@ -96,8 +98,8 @@ function Save-WindowImage([IntPtr]$Handle, [string]$Path) {
   return $ok
 }
 
-function Save-ReferenceCapture([string]$CaptureMode, [string]$Path) {
-  $process = Start-Process -FilePath $referenceExe -ArgumentList @("--page", "specimens", "--mode", $CaptureMode) -PassThru
+function Save-ReferenceCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path) {
+  $process = Start-Process -FilePath $referenceExe -ArgumentList @("--page", $CapturePage, "--mode", $CaptureMode) -PassThru
   try {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $handle = [IntPtr]::Zero
@@ -120,9 +122,9 @@ function Save-ReferenceCapture([string]$CaptureMode, [string]$Path) {
   }
 }
 
-function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
-  $script = Join-Path $OutputDirectory "themedemo-$CaptureMode.txt"
-  $demoOut = Join-Path $OutputDirectory "themedemo-$CaptureMode"
+function Save-ThemeDemoCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path) {
+  $script = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode.txt"
+  $demoOut = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode"
   @(
     "wait 1.5",
     "screenshot $Path",
@@ -132,7 +134,7 @@ function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
     Script = $script
     OutputDirectory = $demoOut
     Mode = $CaptureMode
-    Arguments = @("--page", "specimens")
+    Arguments = @("--page", $CapturePage)
     TimeoutSeconds = $TimeoutSeconds
   }
   if (-not [string]::IsNullOrWhiteSpace($Theme)) {
@@ -140,23 +142,24 @@ function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
   }
   & (Join-Path $PSScriptRoot "Invoke-ThemeDemoScript.ps1") @arguments | Out-Null
   if (-not (Test-Path $Path)) {
-    throw "ThemeDemo didn't capture its specimens page (see $demoOut)"
+    throw "ThemeDemo didn't capture its $CapturePage page (see $demoOut)"
   }
 }
 
 $failures = 0
-foreach ($captureMode in $Mode) {
-  $referencePng = Join-Path $OutputDirectory "reference-$captureMode.png"
-  $themePng = Join-Path $OutputDirectory "theme-$captureMode.png"
+foreach ($capturePage in $Page) { foreach ($captureMode in $Mode) {
+  $name = "$capturePage-$captureMode"
+  $referencePng = Join-Path $OutputDirectory "reference-$name.png"
+  $themePng = Join-Path $OutputDirectory "theme-$name.png"
 
-  Save-ReferenceCapture $captureMode $referencePng
-  Save-ThemeDemoCapture $captureMode $themePng
+  Save-ReferenceCapture $capturePage $captureMode $referencePng
+  Save-ThemeDemoCapture $capturePage $captureMode $themePng
 
-  & $python -I $measure --mode $captureMode --reference $referencePng --theme $themePng `
-    --report (Join-Path $OutputDirectory "report-$captureMode.md") `
-    --sheet (Join-Path $OutputDirectory "sheet-$captureMode.png")
+  & $python -I $measure --page $capturePage --mode $captureMode --reference $referencePng --theme $themePng `
+    --report (Join-Path $OutputDirectory "report-$name.md") `
+    --sheet (Join-Path $OutputDirectory "sheet-$name.png")
   $failures += $LASTEXITCODE
-}
+} }
 
 Write-Host "== $failures measurement(s) out of tolerance; output in $OutputDirectory"
 exit $failures

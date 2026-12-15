@@ -2,12 +2,14 @@
 
 Both pages put one of each control at the same place on a canvas whose top
 left is marked by an 8x8 magenta square (Reference/WinUI3ReferenceApp,
-BuildSpecimensPage; Examples/ThemeDemo, -specimensPageViewForPage:). This
+BuildSpecimensPage and BuildStatesPage; Examples/ThemeDemo,
+-specimensPageViewForPage: and -statesPageViewForPage:). This
 finds the square in each capture, measures each control in its slot (its
 size, fills, strokes and corner, where its text sits) and compares the
 theme's numbers with WinUI's. Run by Tests/Scripts/Compare-Reference.ps1.
 
 usage: measure_specimens.py --reference PNG --theme PNG [--mode light|dark]
+                            [--page specimens|states]
                             [--report MD] [--sheet PNG]
 
 The exit code is the number of measurements out of tolerance.
@@ -37,9 +39,30 @@ SPECIMENS = [
     ("title-text", "text", (12, 298, 700, 54)),
 ]
 
+# The states page: the controls' other states at rest.
+STATES = [
+    ("button-disabled", "control", (12, 20, 128, 44)),
+    ("accent-button-disabled", "control", (148, 20, 128, 44)),
+    ("text-box-disabled", "control", (284, 20, 208, 44)),
+    ("combo-box-disabled", "control", (500, 20, 168, 44)),
+    ("check-box-off", "box", (12, 84, 30, 40)),
+    ("check-box-disabled", "box", (148, 84, 30, 40)),
+    ("radio-on", "box", (284, 84, 30, 40)),
+    ("radio-off", "box", (420, 84, 30, 40)),
+    ("toggle-switch-off", "track", (556, 84, 52, 40)),
+    ("toggle-switch-disabled", "track", (12, 148, 52, 40)),
+    ("slider-disabled", "slider", (148, 148, 208, 40)),
+    ("toggle-button-on", "control", (364, 148, 128, 44)),
+    ("text-box-placeholder", "control", (500, 148, 168, 44)),
+]
+PAGES = {"specimens": SPECIMENS, "states": STATES}
+
 INK = 4                 # a channel this far from the background is ink
 SIZE_TOLERANCE = 1      # px
 COLOR_TOLERANCE = 6     # per channel, 0-255
+# Text's own colour: the pixel furthest from the fill, which antialiasing
+# keeps a little short of the real one.
+TEXT_COLOR_TOLERANCE = 24
 TEXT_WIDTH_TOLERANCE = 0.02
 
 # Known gaps, kept on purpose: (specimen, measure) -> the widest text
@@ -111,12 +134,19 @@ def text_box(canvas, x0, y0, x1, y1, fill, exclude_right=0):
     for y in range(y0 + 3, y1 - 2):
         for x in range(x0 + 3, x1 - 2 - exclude_right):
             colour = canvas.at(x, y)
-            if max(abs(a - b) for a, b in zip(colour, fill)) > 60:
+            if max(abs(a - b) for a, b in zip(colour, fill)) > 30:
                 xs.append(x)
                 ys.append(y)
     if not xs:
         return None
     return min(xs), min(ys), max(xs), max(ys)
+
+
+def text_colour(canvas, box, fill):
+    """The pixel in box furthest from the fill."""
+    x0, y0, x1, y1 = box
+    return max((canvas.at(x, y) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)),
+               key=lambda c: sum(abs(a - b) for a, b in zip(c, fill)))
 
 
 def measure(canvas, kind, slot, name):
@@ -137,12 +167,13 @@ def measure(canvas, kind, slot, name):
         while corner < 8 and not canvas.ink(x0 + corner, y0):
             corner += 1
         m["corner inset"] = ("size", corner)
-        text = text_box(canvas, x0, y0, x1, y1, fill, 32 if name == "combo-box" else 0)
+        text = text_box(canvas, x0, y0, x1, y1, fill, 32 if name.startswith("combo-box") else 0)
         if text is not None:
             tx0, ty0, tx1, ty1 = text
             m["text height"] = ("size", ty1 - ty0 + 1)
+            m["text colour"] = ("ink", text_colour(canvas, text, fill))
             m["text centre from control centre"] = ("size", round((ty0 + ty1) / 2 - (y0 + y1) / 2))
-            if name in ("text-box", "combo-box"):
+            if name.startswith(("text-box", "combo-box")):
                 m["text inset"] = ("size", tx0 - x0)
             else:
                 m["text offset from centre"] = ("size", round((tx0 + tx1) / 2 - (x0 + x1) / 2))
@@ -179,6 +210,9 @@ def compare(kind, reference, theme):
     if kind == "colour":
         delta = max(abs(a - b) for a, b in zip(reference, theme))
         return delta, delta <= COLOR_TOLERANCE
+    if kind == "ink":
+        delta = max(abs(a - b) for a, b in zip(reference, theme))
+        return delta, delta <= TEXT_COLOR_TOLERANCE
     delta = theme - reference
     if kind == "text":
         return delta, abs(delta) <= max(1, reference * TEXT_WIDTH_TOLERANCE)
@@ -186,15 +220,15 @@ def compare(kind, reference, theme):
 
 
 def show(kind, value):
-    if kind == "colour":
+    if kind in ("colour", "ink"):
         return "#%02X%02X%02X" % tuple(value)
     return str(value)
 
 
-def contact_sheet(reference, theme, path):
+def contact_sheet(specimens, reference, theme, path):
     scale = 2
     rows = []
-    for name, kind, (x, y, w, h) in SPECIMENS:
+    for name, kind, (x, y, w, h) in specimens:
         pair = []
         for canvas in (reference, theme):
             box = (canvas.ox + x, canvas.oy + y, canvas.ox + x + w, canvas.oy + y + h)
@@ -216,14 +250,16 @@ def main():
     parser.add_argument("--reference", required=True)
     parser.add_argument("--theme", required=True)
     parser.add_argument("--mode", default="light")
+    parser.add_argument("--page", default="specimens", choices=sorted(PAGES))
     parser.add_argument("--report")
     parser.add_argument("--sheet")
     args = parser.parse_args()
 
+    specimens = PAGES[args.page]
     reference = Canvas(args.reference)
     theme = Canvas(args.theme)
     lines = [
-        "# WinUI 3 reference vs. the theme (%s)" % args.mode,
+        "# WinUI 3 reference vs. the theme (%s, %s)" % (args.page, args.mode),
         "",
         "Colours within %d per channel, sizes within %dpx, text width within %d%%."
         % (COLOR_TOLERANCE, SIZE_TOLERANCE, TEXT_WIDTH_TOLERANCE * 100),
@@ -238,7 +274,7 @@ def main():
         background_delta, "ok" if background_ok else "**off**"))
     failures += 0 if background_ok else 1
 
-    for name, kind, slot in SPECIMENS:
+    for name, kind, slot in specimens:
         ours = measure(theme, kind, slot, name)
         theirs = measure(reference, kind, slot, name)
         for key in theirs:
@@ -265,7 +301,7 @@ def main():
         with open(args.report, "w", encoding="utf-8") as handle:
             handle.write(report)
     if args.sheet:
-        contact_sheet(reference, theme, args.sheet)
+        contact_sheet(specimens, reference, theme, args.sheet)
     return min(failures, 255)
 
 
