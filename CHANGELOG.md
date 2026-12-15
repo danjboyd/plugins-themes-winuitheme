@@ -36,6 +36,17 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
 - Menus and tool tips belong to the key window, so a tip over a panel no
   longer brings the main window in front of it (#239).
 
+**Matching WinUI 3**
+- The theme is now measured against Microsoft's own controls on each push,
+  in light and dark, with disabled, off and on states and larger text
+  (#251). The differences it found are fixed:
+- Disabled text has WinUI's lower contrast; a disabled accent button stays
+  a filled button; a disabled slider has WinUI's greys and dot.
+- A check box's tick is WinUI's size and weight, placeholder text is the
+  secondary text colour, and a switch that's off has WinUI's knob and fill.
+- At a larger Windows text size, fonts grow as WinUI's do: body text is
+  19.5px at 150%, where it was 21. Nothing changes at 100%.
+
 **Focus**
 - The focus ring shows whole round a control in a container just its size
   (#235). A shortcut such as Ctrl+` no longer makes it show (#231).
