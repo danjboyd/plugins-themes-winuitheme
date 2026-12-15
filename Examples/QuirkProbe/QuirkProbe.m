@@ -19041,6 +19041,183 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
     }
 }
 
+/* Escape and Enter on an alert, as Workforce's updater opens its own
+   (GPStandardUpdaterController.m): an NSAlert run from
+   -performSelector:withObject:afterDelay:0 with a window behind it.
+   workforce-winqa, 2026-12-15: in Workforce's build 12 neither Enter nor
+   Escape closed a one-button alert before a click on it. libs-gui ends the modal session on an Escape that
+   reaches -[NSWindow keyDown:], and -runModal answers NSAlertErrorReturn:
+   no button's. The key goes to the window Windows gives the keyboard to,
+   as it does from a real one; the alert's text has the focus in some. */
+static NSString *QuirkProbeAlertTrace = nil;
+static BOOL QuirkProbeAlertReturned = NO;
+static BOOL QuirkProbeAlertTimedOut = NO;
+static BOOL QuirkProbeAlertKeySent = NO;
+static BOOL QuirkProbeAlertInFront = NO;
+static NSInteger QuirkProbeAlertResult = 0;
+
+- (void) runProbeAlert: (NSArray *)buttons
+{
+  NSAlert *alert = AUTORELEASE([[NSAlert alloc] init]);
+  NSEnumerator *titles = [buttons objectEnumerator];
+  NSString *title;
+
+  [alert setMessageText: @"QuirkProbe is up to date"];
+  [alert setInformativeText: @"You are already running this version."];
+  while ((title = [titles nextObject]) != nil)
+    {
+      [alert addButtonWithTitle: title];
+    }
+  QuirkProbeAlertResult = [alert runModal];
+  QuirkProbeAlertReturned = YES;
+}
+
+static NSTextField *
+QuirkProbeSelectableText(NSView *view)
+{
+  NSEnumerator *views = [[view subviews] objectEnumerator];
+  NSView *subview;
+
+  if ([view isKindOfClass: [NSTextField class]] && [(NSTextField *)view isSelectable]
+      && [[(NSTextField *)view stringValue] length] > 0)
+    {
+      return (NSTextField *)view;
+    }
+  while ((subview = [views nextObject]) != nil)
+    {
+      NSTextField *found = QuirkProbeSelectableText(subview);
+
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
+- (void) clickProbeAlertText: (NSTimer *)timer
+{
+  NSWindow *alert = [NSApp modalWindow];
+  NSTextField *text = QuirkProbeSelectableText([alert contentView]);
+
+  if (text != nil)
+    {
+      [alert makeKeyWindow];
+      [text selectText: nil];
+    }
+}
+
+- (void) sendProbeAlertKey: (NSTimer *)timer
+{
+  UINT key = (UINT)[[timer userInfo] unsignedIntValue];
+  HWND focus = GetFocus();
+  HWND front = GetForegroundWindow();
+  DWORD frontProcess = 0;
+  LPARAM down = 1 | ((LPARAM)MapVirtualKeyW(key, MAPVK_VK_TO_VSC) << 16);
+  NSWindow *alert = [NSApp modalWindow];
+
+  if (front != NULL)
+    {
+      GetWindowThreadProcessId(front, &frontProcess);
+    }
+  QuirkProbeAlertInFront = (frontProcess == GetCurrentProcessId());
+  ASSIGN(QuirkProbeAlertTrace, ([NSString stringWithFormat:
+    @"in front: %@, keyboard on %@, key window %@, modal %@, first responder %@",
+    (front == NULL) ? @"nothing"
+      : ((front == (HWND)[alert windowHandle]) ? @"the alert"
+         : (QuirkProbeAlertInFront ? @"another of our windows" : @"another app")),
+    (focus == NULL) ? @"nothing"
+      : ((GetAncestor(focus, GA_ROOT) == (HWND)[alert windowHandle]) ? @"the alert" : @"another window"),
+    ([NSApp keyWindow] == alert) ? @"is the alert"
+      : (([NSApp keyWindow] == nil) ? @"none" : @"is another"),
+    NSStringFromClass([alert class]), NSStringFromClass([[alert firstResponder] class])]));
+  if (focus != NULL)
+    {
+      QuirkProbeAlertKeySent = YES;
+      PostMessageW(focus, WM_KEYDOWN, key, down);
+      PostMessageW(focus, WM_KEYUP, key, down | ((LPARAM)3 << 30));
+    }
+}
+
+- (void) endProbeAlert: (NSTimer *)timer
+{
+  QuirkProbeAlertTimedOut = YES;
+  [self moveLoopStopPanel: timer];
+}
+
+- (void) checkAlertKeys
+{
+  NSArray *one = [NSArray arrayWithObject: @"OK"];
+  NSArray *three = [NSArray arrayWithObjects: @"Install Update", @"Later", @"Skip This Version", nil];
+  NSWindow *window = [self windowWithFrame: NSMakeRect(300, 300, 360, 200) title: @"QuirkProbe Alert Keys"];
+  struct { NSString *name; NSArray *buttons; UINT key; BOOL inText; } cases[] = {
+    { @"alert-escape-ok", one, VK_ESCAPE, NO },
+    { @"alert-enter-ok", one, VK_RETURN, NO },
+    { @"alert-escape-ok-text", one, VK_ESCAPE, YES },
+    { @"alert-enter-ok-text", one, VK_RETURN, YES },
+    { @"alert-escape-install", three, VK_ESCAPE, NO },
+    { @"alert-escape-install-text", three, VK_ESCAPE, YES }
+  };
+  unsigned int i;
+
+  for (i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
+    {
+      NSRunLoop *loop = [NSRunLoop currentRunLoop];
+      NSTimer *click = [NSTimer timerWithTimeInterval: 0.5 target: self selector: @selector(clickProbeAlertText:)
+                                             userInfo: nil repeats: NO];
+      NSTimer *key = [NSTimer timerWithTimeInterval: 0.8 target: self selector: @selector(sendProbeAlertKey:)
+                                           userInfo: [NSNumber numberWithUnsignedInt: cases[i].key] repeats: NO];
+      NSTimer *end = [NSTimer timerWithTimeInterval: 1.8 target: self selector: @selector(endProbeAlert:)
+                                           userInfo: nil repeats: NO];
+      NSString *result;
+      NSString *detail;
+      BOOL good;
+
+      [window makeKeyAndOrderFront: nil];
+      QuirkProbeDispatchEvents(0.2);
+      QuirkProbeAlertReturned = QuirkProbeAlertTimedOut = NO;
+      QuirkProbeAlertKeySent = QuirkProbeAlertInFront = NO;
+      ASSIGN(QuirkProbeAlertTrace, @"the alert never ran");
+      if (cases[i].inText)
+        {
+          [loop addTimer: click forMode: NSModalPanelRunLoopMode];
+        }
+      [loop addTimer: key forMode: NSModalPanelRunLoopMode];
+      [loop addTimer: end forMode: NSModalPanelRunLoopMode];
+      [self performSelector: @selector(runProbeAlert:) withObject: cases[i].buttons afterDelay: 0];
+      QuirkProbeDispatchEvents(0.3);
+      [click invalidate];
+      [key invalidate];
+      [end invalidate];
+      result = QuirkProbeAlertTimedOut ? @"stayed open"
+        : ((QuirkProbeAlertResult == NSAlertErrorReturn) ? @"closed, no button"
+           : [NSString stringWithFormat: @"closed, button %ld",
+                       (long)(QuirkProbeAlertResult - NSAlertFirstButtonReturn + 1)]);
+      detail = [NSString stringWithFormat: @"%@ on \"%@\": %@ (%@)",
+                         (cases[i].key == VK_ESCAPE) ? @"Escape" : @"Enter",
+                         [cases[i].buttons componentsJoinedByString: @" / "], result, QuirkProbeAlertTrace];
+      /* With the app in front and the keyboard on none of its windows, a
+         real key would be lost: that's the fault, not a check to skip. */
+      if (QuirkProbeAlertReturned == NO || (QuirkProbeAlertKeySent == NO && QuirkProbeAlertInFront == NO))
+        {
+          [self skip: cases[i].name detail: [@"no key reached it: " stringByAppendingString: detail]];
+          continue;
+        }
+      good = (QuirkProbeAlertTimedOut == NO)
+        && QuirkProbeAlertResult == ((cases[i].key == VK_ESCAPE) ? NSAlertErrorReturn : NSAlertFirstButtonReturn)
+        && [window isVisible];
+      if (good)
+        {
+          [self pass: cases[i].name detail: detail];
+        }
+      else
+        {
+          [self fail: cases[i].name detail: detail];
+        }
+    }
+  [window orderOut: nil];
+}
+
 /* The text Windows shows in a window's caption, the taskbar and Alt+Tab. */
 static NSString *
 QuirkProbeCaptionText(NSWindow *window)
@@ -19860,6 +20037,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkScrollerStripNarrowsContent)];
   [self runCheck: @selector(checkWindowsTitles)];
   [self runCheck: @selector(checkMotion)];
+  [self runCheck: @selector(checkAlertKeys)];
   [self runCheck: @selector(checkMenuOpensWithoutFlash)];
   [self runCheck: @selector(checkMenuShowsDrawn)];
   [self runCheck: @selector(checkMenuSwapStaysDrawn)];
