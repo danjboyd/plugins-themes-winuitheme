@@ -300,6 +300,7 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
      shows it too, growing from 4. */
   CGFloat dotRest = ([cell state] == NSOnState) ? 0.6 : 0.2;
   CGFloat dotShare = pressed ? 0.5 : dotRest;
+  BOOL dotMoving = NO;
   BOOL dark = [[theme settings] prefersDarkAppearance];
   BOOL highContrast = [[theme settings] highContrastEnabled];
   NSInteger state = [cell state];
@@ -347,8 +348,10 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
               dotShare = 0.7;
               duration = 0.25;
             }
+          dotRest = dotShare;
           dotShare = WinUIThemeAnimatedValue(controlView, &WinUIThemeRadioDotKey, dotShare,
                                              duration, WinUIThemeCurveSettle);
+          dotMoving = (fabs(dotShare - dotRest) > 0.005);
         }
     }
 
@@ -404,11 +407,11 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   if (radio && (state == NSOnState || (pressed && state == NSOffState)))
     {
       /* A share of the indicator, so the accent ring stays at compact
-         metrics' smaller size (#81). Whole pixels at rest, anything
-         between on the way. */
+         metrics' smaller size (#81). A whole size at rest, whatever the
+         indicator's; anything between on the way. */
       CGFloat dot = indicatorSize * dotShare;
 
-      if (fabs(dot - round(dot)) < 0.02 || [controlView isKindOfClass: [NSButton class]] == NO)
+      if (dotMoving == NO)
         {
           dot = round(dot);
         }
