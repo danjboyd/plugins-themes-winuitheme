@@ -598,6 +598,59 @@ QuirkProbeModuleOfAddress(void *address)
 }
 @end
 
+/* A window and a content view that count themselves, for
+   window-open-close-frees: every one made must go once its window is
+   closed and let go. */
+static int QuirkProbeCountedWindows = 0;
+static int QuirkProbeCountedViews = 0;
+
+@interface QuirkProbeCountedWindow : NSWindow
+@end
+
+@implementation QuirkProbeCountedWindow
+- (id) initWithContentRect: (NSRect)rect
+                 styleMask: (NSUInteger)style
+                   backing: (NSBackingStoreType)backing
+                     defer: (BOOL)defer
+                    screen: (NSScreen *)screen
+{
+  self = [super initWithContentRect: rect styleMask: style backing: backing
+                              defer: defer screen: screen];
+  if (self != nil)
+    {
+      QuirkProbeCountedWindows++;
+    }
+  return self;
+}
+
+- (void) dealloc
+{
+  QuirkProbeCountedWindows--;
+  [super dealloc];
+}
+@end
+
+@interface QuirkProbeCountedView : NSView
+@end
+
+@implementation QuirkProbeCountedView
+- (id) initWithFrame: (NSRect)frame
+{
+  self = [super initWithFrame: frame];
+  if (self != nil)
+    {
+      QuirkProbeCountedViews++;
+    }
+  return self;
+}
+
+- (void) dealloc
+{
+  QuirkProbeCountedViews--;
+  [super dealloc];
+}
+@end
+
 /* controls-draw-no-redisplay's control: a view that marks itself as it
    draws, which the count must see. */
 @interface QuirkProbeSelfMarkingView : NSView
@@ -907,6 +960,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMultilineLabels;
 - (void) checkSwitches;
 - (void) checkButtonDrawsRaiseNothing;
+- (void) checkWindowOpenCloseFrees;
 - (void) checkStepper;
 - (void) checkDefaultButtons;
 - (void) checkPopUpClick;
@@ -1961,6 +2015,132 @@ objectValueForTableColumn: (NSTableColumn *)column
       [self fail: @"overrides-installed" detail:
         @"libs-gui didn't install the theme's overrides (libs-gui before 0.32 misparses them)"];
     }
+}
+
+/* Opening a window of ordinary controls and closing it, 30 times, leaves
+   nothing behind: not the window, its views, nor its Windows objects.  In
+   Invito Agent Workforce's 6 hour soak memory grew as windows opened
+   (workforce-winqa, build 11, 2026-12-15); this tells whether the theme
+   keeps a part of each. */
+- (void) checkWindowOpenCloseFrees
+{
+#ifdef _WIN32
+  DWORD gdi[2] = {0, 0};
+  DWORD user[2] = {0, 0};
+  int windows[2] = {0, 0};
+  int views[2] = {0, 0};
+  NSUInteger drawn = 0;
+  NSUInteger round = 0;
+  NSString *counts = nil;
+
+  for (round = 0; round < 33; round++)
+    {
+      CREATE_AUTORELEASE_POOL(pool);
+      NSWindow *window = nil;
+      NSView *content = nil;
+      NSButton *push = nil;
+      NSButton *check = nil;
+      NSPopUpButton *popUp = nil;
+      NSTextField *field = nil;
+      NSSegmentedControl *segments = nil;
+      NSScrollView *scroll = nil;
+      NSTextView *text = nil;
+
+      /* The first 3 rounds make what stays made: the theme's caches, the
+         field editor's fonts. */
+      if (round == 3)
+        {
+          gdi[0] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+          user[0] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+          windows[0] = QuirkProbeCountedWindows;
+          views[0] = QuirkProbeCountedViews;
+        }
+
+      window = [[QuirkProbeCountedWindow alloc]
+        initWithContentRect: NSMakeRect(120, 200, 420, 260)
+                  styleMask: (NSTitledWindowMask | NSClosableWindowMask | NSResizableWindowMask)
+                    backing: NSBackingStoreBuffered
+                      defer: NO
+                     screen: nil];
+      [window setReleasedWhenClosed: NO];
+      [window setTitle: @"QuirkProbe Open and Close"];
+      content = AUTORELEASE([[QuirkProbeCountedView alloc] initWithFrame: NSMakeRect(0, 0, 420, 260)]);
+      [window setContentView: content];
+
+      push = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(10, 10, 120, 32)]);
+      [push setTitle: @"Create"];
+      [push setBezelStyle: NSRoundedBezelStyle];
+      [push setKeyEquivalent: @"\r"];
+      check = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(150, 12, 140, 24)]);
+      [check setButtonType: NSSwitchButton];
+      [check setTitle: @"Check box"];
+      popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(10, 50, 140, 32) pullsDown: NO]);
+      [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"One", @"Two", nil]];
+      field = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(170, 50, 200, 32)]);
+      segments = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(10, 90, 200, 32)]);
+      [segments setSegmentCount: 2];
+      [segments setLabel: @"Left" forSegment: 0];
+      [segments setLabel: @"Right" forSegment: 1];
+      [segments setSelectedSegment: 0];
+      scroll = AUTORELEASE([[NSScrollView alloc] initWithFrame: NSMakeRect(10, 130, 400, 120)]);
+      [scroll setHasVerticalScroller: YES];
+      text = AUTORELEASE([[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 380, 400)]);
+      [text setString: @"Some text\nin a text view"];
+      [scroll setDocumentView: text];
+      [content addSubview: push];
+      [content addSubview: check];
+      [content addSubview: popUp];
+      [content addSubview: field];
+      [content addSubview: segments];
+      [content addSubview: scroll];
+
+      [window makeKeyAndOrderFront: nil];
+      [window makeFirstResponder: field];
+      [window display];
+      QuirkProbeDispatchEvents(0.1);
+      if ([window isVisible])
+        {
+          drawn++;
+        }
+      [window close];
+      QuirkProbeDispatchEvents(0.2);
+      RELEASE(window);
+      RELEASE(pool);
+    }
+  /* What the last closes left to timers and the next pass of the loop:
+     the theme's animations, delayed performs. */
+  {
+    CREATE_AUTORELEASE_POOL(pool);
+
+    QuirkProbeDispatchEvents(1.0);
+    RELEASE(pool);
+  }
+  gdi[1] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+  user[1] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+  windows[1] = QuirkProbeCountedWindows;
+  views[1] = QuirkProbeCountedViews;
+
+  counts = [NSString stringWithFormat:
+    @"30 windows opened and closed: alive %d to %d, content views %d to %d, GDI objects %lu to %lu, USER objects %lu to %lu",
+    windows[0], windows[1], views[0], views[1],
+    (unsigned long)gdi[0], (unsigned long)gdi[1], (unsigned long)user[0], (unsigned long)user[1]];
+  if (drawn < 33)
+    {
+      [self fail: @"window-open-close-frees" detail: [NSString stringWithFormat:
+        @"the window showed %lu times of 33", (unsigned long)drawn]];
+    }
+  else if (windows[1] > windows[0] + 2 || views[1] > views[0] + 2
+           || gdi[1] > gdi[0] + 10 || user[1] > user[0] + 10)
+    {
+      [self fail: @"window-open-close-frees" detail: counts];
+    }
+  else
+    {
+      [self pass: @"window-open-close-frees" detail: counts];
+    }
+#else
+  [self skip: @"window-open-close-frees" detail: @"Windows only"];
+#endif
 }
 
 /* Overrides reached from a subclass call the original implementation
@@ -19335,6 +19515,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMultilineLabels)];
   [self runCheck: @selector(checkSwitches)];
   [self runCheck: @selector(checkButtonDrawsRaiseNothing)];
+  [self runCheck: @selector(checkWindowOpenCloseFrees)];
   [self runCheck: @selector(checkStepper)];
   [self runCheck: @selector(checkDefaultButtons)];
   [self runCheck: @selector(checkAlertLayout)];
