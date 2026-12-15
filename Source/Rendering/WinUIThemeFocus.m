@@ -29,9 +29,10 @@
 /* WinUI's focus visual (#36): a 2px outer stroke in the primary text
    colour and a 1px inner one in the background colour, 3px outside the
    control and following its corners. Shown only when focus came from the
-   keyboard (FocusState.Keyboard): a key press shows it, a pointer press
-   hides it, as the Adwaita theme's focus-visible. Text inputs have no ring:
-   they show an accent underline instead.
+   keyboard (FocusState.Keyboard): a key press shows it (not a shortcut, see
+   WinUIThemeKeyShowsFocus), a pointer press hides it, as the Adwaita
+   theme's focus-visible. Text inputs have no ring: they show an accent
+   underline instead.
 
    The ring is outside the control, which libs-gui clips its drawing to, so
    it's drawn with the clip widened to the visible part of the nearest
@@ -234,6 +235,24 @@ WinUIThemeDrawFocusRing(NSView *view)
   WinUIThemeRingFrame = [view frame];
 }
 
+/* Whether a key press makes the ring show. A shortcut doesn't: Ctrl+` in
+   a window whose tabs were clicked put a ring round the tabs (#231).
+   Browsers' :focus-visible leaves shortcuts out too. Ctrl+Tab and
+   the arrows move focus, so they count with any modifier. */
+static BOOL
+WinUIThemeKeyShowsFocus(NSEvent *event)
+{
+  NSString *characters = [event charactersIgnoringModifiers];
+  unichar key = [characters length] > 0 ? [characters characterAtIndex: 0] : 0;
+
+  if (([event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask)) == 0)
+    {
+      return YES;
+    }
+  return key == NSTabCharacter || key == NSBackTabCharacter
+    || (key >= NSUpArrowFunctionKey && key <= NSRightArrowFunctionKey);
+}
+
 @implementation WinUITheme (Focus)
 
 - (void) _overrideNSApplicationMethod_sendEvent: (NSEvent *)event
@@ -252,7 +271,7 @@ WinUIThemeDrawFocusRing(NSView *view)
   switch (type)
     {
       case NSKeyDown:
-        visible = YES;
+        visible = visible || WinUIThemeKeyShowsFocus(event);
         watch = YES;
         break;
       case NSLeftMouseDown:

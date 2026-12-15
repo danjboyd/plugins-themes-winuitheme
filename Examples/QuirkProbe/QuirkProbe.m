@@ -921,11 +921,14 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkEarlyTemplateImages;
 - (void) checkButtonChrome;
 - (void) checkSizeToFit;
+- (void) checkTextSizeWidths;
 - (void) checkTypography;
 - (void) checkSlider;
 - (void) checkSliderTicks;
 - (void) checkSliderFirstPaint;
 - (void) checkProgress;
+- (void) checkProgressSquareRing;
+- (void) checkSmallLabelCentred;
 - (void) checkProgressStates;
 - (void) checkLevelIndicator;
 - (void) checkDatePicker;
@@ -957,6 +960,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkScrollOriginSettles;
 - (void) checkOverlayAutohide;
 - (void) checkFocusVisual;
+- (void) checkFocusRingAfterShortcut;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -5708,6 +5712,186 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
   [window orderOut: nil];
 }
 
+/* An indeterminate bar in a square frame is drawn as a ProgressRing: a
+   Trellis app's <progress indeterminate="yes"/> is always a bar, and gets
+   WinUI's loading ring by its size. Wide, it stays a bar. The ring's arc
+   grows and shrinks, so its largest over a cycle counts. */
+- (void) checkProgressSquareRing
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 200, 300, 100)
+                                     title: @"QuirkProbe Progress Square"];
+  NSProgressIndicator *indicators[2];
+  CGFloat tallest[2] = { 0.0, 0.0 };
+  NSInteger index, frame;
+  NSString *detail;
+
+  if (QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"progress-square-ring" detail: @"high contrast's highlight may not be blue"];
+      return;
+    }
+  for (index = 0; index < 2; index++)
+    {
+      indicators[index] = AUTORELEASE([[NSProgressIndicator alloc]
+        initWithFrame: (index == 0) ? NSMakeRect(20, 40, 32, 32) : NSMakeRect(80, 40, 160, 32)]);
+      [indicators[index] setIndeterminate: YES];
+      [[window contentView] addSubview: indicators[index]];
+    }
+  [window orderFront: nil];
+  [window display];
+  for (frame = 0; frame < 24; frame++)
+    {
+      for (index = 0; index < 2; index++)
+        {
+          NSBitmapImageRep *rep;
+          QuirkProbeInk ink;
+
+          /* The render reads what the window last drew. */
+          [indicators[index] display];
+          rep = QuirkProbeRender(indicators[index]);
+          ink = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
+
+          if (ink.height / QuirkProbeScale(rep, indicators[index]) > tallest[index] && index == 0)
+            {
+              [self saveView: indicators[index] named: @"progress-square-ring"];
+            }
+          tallest[index] = MAX(tallest[index], ink.height / QuirkProbeScale(rep, indicators[index]));
+        }
+      QuirkProbeDispatchEvents(0.1);
+    }
+  detail = [NSString stringWithFormat: @"over a cycle, %.0fpt tall in a 32pt square, %.0fpt in a 160x32 frame",
+                                       tallest[0], tallest[1]];
+  if (tallest[0] >= 20.0 && tallest[1] > 0.0 && tallest[1] <= 5.0)
+    {
+      [self pass: @"progress-square-ring" detail: detail];
+    }
+  else
+    {
+      [self fail: @"progress-square-ring" detail: [detail stringByAppendingString:
+        @": expected a ring (20pt or more) and a 3pt bar"]];
+    }
+  [window orderOut: nil];
+}
+
+/* A label smaller than 13pt, in a frame its own -cellSize, shows its whole
+   letters, centred as a larger label's are. The theme placed it by a 13pt
+   line: 9pt text sat 3pt high and lost its top. */
+- (void) checkSmallLabelCentred
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 200, 300, 120)
+                                     title: @"QuirkProbe Small Labels"];
+  NSView *content = [window contentView];
+  CGFloat sizes[3] = { 9.0, 11.0, 12.0 };
+  NSMutableArray *problems = [NSMutableArray array];
+  NSMutableArray *details = [NSMutableArray array];
+  NSTextField *labels[3][2];
+  NSBitmapImageRep *rep = nil;
+  CGFloat scale;
+  NSInteger index, pass;
+
+  for (index = 0; index < 3; index++)
+    {
+      for (pass = 0; pass < 2; pass++)
+        {
+          NSTextField *label = AUTORELEASE([[NSTextField alloc]
+            initWithFrame: NSMakeRect(20 + 120 * pass, 80 - 35 * index, 80, 30)]);
+
+          [label setStringValue: @"HHH"];
+          [label setFont: [NSFont systemFontOfSize: sizes[index]]];
+          [label setEditable: NO];
+          [label setSelectable: NO];
+          [label setBezeled: NO];
+          [label setBordered: NO];
+          [label setDrawsBackground: NO];
+          if (pass == 0)
+            {
+              [label setFrameSize: NSMakeSize(80, ceil([[label cell] cellSize].height))];
+            }
+          [content addSubview: label];
+          labels[index][pass] = label;
+        }
+    }
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(content);
+  scale = QuirkProbeScale(rep, content);
+  [self saveView: content named: @"label-small-centred"];
+  QuirkProbeInkBackground = QuirkProbeBrightnessAt(rep, scale, 4, 4);
+  for (index = 0; index < 3; index++)
+    {
+      NSRect tight = QuirkProbePixelRect(content, [labels[index][0] frame], scale);
+      NSRect roomy = QuirkProbePixelRect(content, [labels[index][1] frame], scale);
+      QuirkProbeInk ink = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, tight);
+      QuirkProbeInk whole = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, roomy);
+      CGFloat offset = (ink.minY + ink.height / 2.0 - NSMidY(tight)) / scale;
+      NSString *detail = [NSString stringWithFormat:
+        @"%.0fpt in %.0fpt: letters %ld px tall (%ld with room), %.1fpt below the middle",
+        sizes[index], NSHeight([labels[index][0] frame]), (long)ink.height, (long)whole.height, offset];
+
+      [details addObject: detail];
+      if (whole.height < 4 || llabs((long long)(ink.height - whole.height)) > 1 || fabs(offset) > 1.6)
+        {
+          [problems addObject: detail];
+        }
+    }
+  if ([problems count] == 0)
+    {
+      [self pass: @"label-small-centred" detail: [details componentsJoinedByString: @"; "]];
+    }
+  else
+    {
+      [self fail: @"label-small-centred" detail: [problems componentsJoinedByString: @"; "]];
+    }
+
+  /* A 9pt icon-font glyph, as a Trellis banner's severity mark: it was
+     placed by another font's line, 2pt high in a 16pt circle. */
+  {
+    NSEnumerator *names = [[NSArray arrayWithObjects: @"Segoe Fluent Icons", @"SegoeFluentIcons",
+                                                      @"Segoe MDL2 Assets", @"SegoeMDL2Assets", nil]
+                            objectEnumerator];
+    NSString *name;
+    NSFont *icons = nil;
+
+    while (icons == nil && (name = [names nextObject]) != nil)
+      {
+        icons = [NSFont fontWithName: name size: 9.0];
+      }
+    if (icons == nil)
+      {
+        [self skip: @"label-icon-centred" detail: @"neither Segoe Fluent Icons nor Segoe MDL2 Assets is installed"];
+      }
+    else
+      {
+        unichar cross = 0xE711;
+        NSTextField *label = labels[0][1];
+        QuirkProbeInk ink;
+        NSRect frame;
+        CGFloat offset;
+        NSString *detail;
+
+        [label setFont: icons];
+        [label setStringValue: [NSString stringWithCharacters: &cross length: 1]];
+        [window display];
+        rep = QuirkProbeRender(content);
+        [self saveView: content named: @"label-icon-centred"];
+        frame = QuirkProbePixelRect(content, [label frame], scale);
+        ink = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, frame);
+        offset = (ink.minY + ink.height / 2.0 - NSMidY(frame)) / scale;
+        detail = [NSString stringWithFormat: @"a 9pt %@ cross, %ld px tall, %.1fpt below the middle of a 30pt label",
+                                             [icons fontName], (long)ink.height, offset];
+        if (ink.height >= 4 && fabs(offset) <= 1.1)
+          {
+            [self pass: @"label-icon-centred" detail: detail];
+          }
+        else
+          {
+            [self fail: @"label-icon-centred" detail: detail];
+          }
+      }
+  }
+  [window orderOut: nil];
+}
+
 - (void) checkProgress
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 200, 300, 100)
@@ -9504,6 +9688,159 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
   [window orderOut: nil];
 }
 
+/* A segmented control sized to fit shows its longest label whole (issue
+   #230): segments with no width of their own are drawn equally wide. And
+   under a larger Windows text size, a button or segment whose width the
+   app fixed for 100% still shows its whole label, smaller. A label cut at
+   its ends is as tall as the whole one, but not as wide for its height;
+   one shortened to fit ends in dots, not a letter. */
+- (void) checkTextSizeWidths
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(220, 140, 900, 300)
+                                     title: @"QuirkProbe Text Size Widths"];
+  NSView *content = [window contentView];
+  CGFloat textScale = [[NSUserDefaults standardUserDefaults] floatForKey: @"WinUIThemeTextScaleFactor"];
+  NSSegmentedControl *fitted[2];
+  NSSegmentedControl *fixedSegments[2];
+  NSButton *fixedButtons[2];
+  NSArray *labels = [NSArray arrayWithObjects: @"OK", @"Organisation chart", @"Go", nil];
+  NSArray *bar = [NSArray arrayWithObjects: @"Needs you", @"Workforce", @"Manage", nil];
+  NSBitmapImageRep *rep = nil;
+  NSInteger pass, index;
+
+  for (pass = 0; pass < 2; pass++)
+    {
+      NSSegmentedControl *control
+        = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(20, 240 - 60 * pass, 60, 40)]);
+      NSSegmentedControl *fixed
+        = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(20, 120 - 60 * pass, 60, 40)]);
+      NSButton *button
+        = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(20 + 200 * pass, 10, 160, 40)]);
+      NSDictionary *unscaled = nil;
+      CGFloat total = 0.0;
+
+      [control setSegmentCount: 3];
+      [fixed setSegmentCount: 3];
+      [button setButtonType: NSMomentaryPushInButton];
+      [button setBezelStyle: NSRoundedBezelStyle];
+      [button setTitle: @"Add position"];
+      unscaled = [NSDictionary dictionaryWithObject:
+        [NSFont fontWithName: [[button font] fontName]
+                        size: [[button font] pointSize] / MAX(1.0, textScale / 100.0)]
+                                             forKey: NSFontAttributeName];
+      for (index = 0; index < 3; index++)
+        {
+          NSString *label = [bar objectAtIndex: index];
+          CGFloat width = ceil([label sizeWithAttributes: unscaled].width) + 20.0 + 120.0 * pass;
+
+          [control setLabel: [labels objectAtIndex: index] forSegment: index];
+          [fixed setLabel: label forSegment: index];
+          [fixed setWidth: width forSegment: index];
+          total += width;
+        }
+      [control setSelectedSegment: 0];
+      [fixed setSelectedSegment: 0];
+      [control sizeToFit];
+      if (pass == 1)
+        {
+          [control setFrameSize: NSMakeSize(NSWidth([fitted[0] frame]) + 300, NSHeight([control frame]))];
+        }
+      [fixed setFrameSize: NSMakeSize(total, 40)];
+      if (pass == 0)
+        {
+          [button setFrameSize: NSMakeSize(ceil([[button title] sizeWithAttributes: unscaled].width) + 24.0, 40)];
+        }
+      else
+        {
+          [button setFrameSize: NSMakeSize(320, 40)];
+        }
+      [content addSubview: control];
+      [content addSubview: fixed];
+      [content addSubview: button];
+      fitted[pass] = control;
+      fixedSegments[pass] = fixed;
+      fixedButtons[pass] = button;
+    }
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(content);
+  [self saveView: content named: @"text-size-widths"];
+
+  {
+    QuirkProbeInk ink[2];
+    NSString *detail;
+
+    for (pass = 0; pass < 2; pass++)
+      {
+        NSRect frame = [fitted[pass] frame];
+
+        frame.size.width /= 3.0;
+        frame.origin.x += frame.size.width;
+        ink[pass] = QuirkProbeTitleInk(rep, content, frame, 2, 2, NSMakePoint(4, NSHeight(frame) / 2.0));
+      }
+    detail = [NSString stringWithFormat:
+      @"%.0fpt wide, \"Organisation chart\" is %ld px of ink (%lu px), %ld px (%lu px) with 300pt more",
+      NSWidth([fitted[0] frame]), (long)ink[0].width, (unsigned long)ink[0].count,
+      (long)ink[1].width, (unsigned long)ink[1].count];
+    if (ink[1].count > 20 && llabs((long long)(ink[0].width - ink[1].width)) <= 1
+        && ink[0].count * 20 >= ink[1].count * 19)
+      {
+        [self pass: @"size-to-fit-segmented" detail: detail];
+      }
+    else
+      {
+        [self fail: @"size-to-fit-segmented" detail: [detail stringByAppendingString: @": the label is cut"]];
+      }
+  }
+
+  for (index = 0; index < 2; index++)
+    {
+      NSString *check = (index == 0) ? @"text-size-fixed-button" : @"text-size-fixed-segment";
+      CGFloat ratio[2];
+      CGFloat lastLetter = 0.0;
+      NSString *detail;
+
+      if (textScale <= 100.0)
+        {
+          [self skip: check detail: @"the text size is 100%"];
+          continue;
+        }
+      for (pass = 0; pass < 2; pass++)
+        {
+          NSRect frame = [(index == 0) ? (NSView *)fixedButtons[pass] : (NSView *)fixedSegments[pass] frame];
+          QuirkProbeInk ink;
+
+          if (index == 1)
+            {
+              frame.origin.x += [fixedSegments[pass] widthForSegment: 0];
+              frame.size.width = [fixedSegments[pass] widthForSegment: 1];
+            }
+          ink = QuirkProbeTitleInk(rep, content, frame, 2, 2, NSMakePoint(4, NSHeight(frame) / 2.0));
+          ratio[pass] = (ink.height > 0) ? (CGFloat)ink.width / ink.height : 0.0;
+          if (pass == 0 && ink.height > 0)
+            {
+              QuirkProbeInk end = QuirkProbeMeasureIn(rep, QuirkProbeIsInk,
+                NSMakeRect(ink.minX + ink.width * 0.94, ink.minY, ceil(ink.width * 0.06) + 1, ink.height));
+
+              lastLetter = (CGFloat)end.height / ink.height;
+            }
+        }
+      detail = [NSString stringWithFormat:
+        @"at %.0f%%, in the width it needs at 100%%, the label is %.2f times as wide as tall, %.2f with room; "
+        @"its end is %.2f of its height",
+        textScale, ratio[0], ratio[1], lastLetter];
+      if (ratio[1] > 2.0 && fabs(ratio[0] - ratio[1]) <= ratio[1] * 0.10 && lastLetter >= 0.3)
+        {
+          [self pass: check detail: detail];
+        }
+      else
+        {
+          [self fail: check detail: [detail stringByAppendingString: @": the label is cut"]];
+        }
+    }
+  [window orderOut: nil];
+}
+
 /* The top and bottom pixel rows of item `index` in a render of `view`. */
 static void
 QuirkProbeMenuRows(NSMenuView *view, NSBitmapImageRep *rep, NSInteger index,
@@ -12649,6 +12986,76 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* Tabs focused by the pointer, in a container just their size: a shortcut
+   shows no ring round them, a plain key the whole ring, and a press of the
+   pointer takes it all away (issue #231: Ctrl+` left a white bracket at
+   their left end). */
+- (void) checkFocusRingAfterShortcut
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
+                                     title: @"QuirkProbe Focus Shortcut"];
+  NSView *bar = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(20, 24, 300, 32)]);
+  NSSegmentedControl *tabs = QuirkProbeSegments(bar, NSMakeRect(0, 0, 300, 32),
+                                                NSSegmentSwitchTrackingSelectOne);
+  NSInteger background, afterShortcut, afterKey, cleared;
+  NSInteger step;
+
+  [tabs setSelectedSegment: 0];
+  [[window contentView] addSubview: bar];
+  [window makeKeyAndOrderFront: nil];
+  if ([tabs acceptsFirstResponder] == NO)
+    {
+      [self skip: @"focus-ring-after-shortcut" detail: @"a segmented control takes no focus here"];
+      [window orderOut: nil];
+      return;
+    }
+  QuirkProbeClickAt(window, NSMakePoint(350, 70));
+  [window makeFirstResponder: tabs];
+  [window display];
+  background = QuirkProbeBrightnessLeftOf(tabs);
+  afterShortcut = afterKey = background;
+  for (step = 0; step < 2; step++)
+    {
+      NSString *characters = (step == 0) ? @"`" : @"x";
+
+      [NSApp sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint
+                                    modifierFlags: (step == 0) ? NSCommandKeyMask : 0 timestamp: 0
+                                     windowNumber: [window windowNumber] context: nil
+                                       characters: characters charactersIgnoringModifiers: characters
+                                        isARepeat: NO keyCode: 0]];
+      [window display];
+      if (step == 0)
+        {
+          afterShortcut = QuirkProbeBrightnessLeftOf(tabs);
+        }
+      else
+        {
+          afterKey = QuirkProbeBrightnessLeftOf(tabs);
+          [self saveView: [window contentView] named: @"focus-ring-after-shortcut"];
+        }
+    }
+  QuirkProbeClickAt(window, NSMakePoint(350, 70));
+  [window display];
+  cleared = QuirkProbeBrightnessLeftOf(tabs);
+  {
+    NSString *detail = [NSString stringWithFormat:
+      @"2px left of clicked tabs: the background %ld, after a shortcut %ld, after a key %ld, after a click %ld (of 765)",
+      (long)background, (long)afterShortcut, (long)afterKey, (long)cleared];
+
+    if (llabs((long long)(afterShortcut - background)) <= 6
+        && llabs((long long)(afterKey - background)) >= 150
+        && llabs((long long)(cleared - background)) <= 6)
+      {
+        [self pass: @"focus-ring-after-shortcut" detail: detail];
+      }
+    else
+      {
+        [self fail: @"focus-ring-after-shortcut" detail: detail];
+      }
+  }
+  [window orderOut: nil];
+}
+
 /* A key redraws no focused view that has no ring (ObjcMarkdown #164): a
    text view, or a custom view that takes focus. The theme redisplayed
    each with its ring's margin on every key, a whole extra redraw of an
@@ -15287,6 +15694,7 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       [self skip: @"menu-bar-overflow-escape" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-keyboard-escape" detail: @"the window has no menu bar"];
       [self skip: @"menu-bar-overflow-frees-windows" detail: @"the window has no menu bar"];
+      [self skip: @"menu-bar-overflow-frees-menus" detail: @"the window has no menu bar"];
       return;
     }
   if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO)
@@ -15501,6 +15909,18 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       DWORD user[2];
       NSUInteger round;
       NSUInteger opened = 0;
+      /* The menus, items, views and panels alive, by class, at round 2 and
+         at the end: the copies the button's menu is made of each time
+         should all go when it closes. */
+      Class counted[4];
+      int live[2][4];
+      NSUInteger c;
+      BOOL wasCounting = GSDebugAllocationActive(YES);
+
+      counted[0] = [NSMenu class];
+      counted[1] = [NSMenuItem class];
+      counted[2] = [NSMenuView class];
+      counted[3] = NSClassFromString(@"NSMenuPanel");
 
       for (round = 0; round < 22; round++)
         {
@@ -15512,6 +15932,10 @@ static BOOL QuirkProbeMenuItemPicked = NO;
             {
               gdi[0] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
               user[0] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+              for (c = 0; c < 4; c++)
+                {
+                  live[0][c] = counted[c] != Nil ? GSDebugAllocationCount(counted[c]) : 0;
+                }
             }
           QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
           QuirkProbeSendKey(window, QuirkProbeKeyString(NSLeftArrowFunctionKey), NSFunctionKeyMask);
@@ -15534,6 +15958,31 @@ static BOOL QuirkProbeMenuItemPicked = NO;
         }
       gdi[1] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
       user[1] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+      for (c = 0; c < 4; c++)
+        {
+          live[1][c] = counted[c] != Nil ? GSDebugAllocationCount(counted[c]) : 0;
+        }
+      GSDebugAllocationActive(wasCounting);
+      {
+        NSString *counts = [NSString stringWithFormat:
+          @"20 openings, alive: NSMenu %d to %d, NSMenuItem %d to %d, NSMenuView %d to %d, NSMenuPanel %d to %d",
+          live[0][0], live[1][0], live[0][1], live[1][1], live[0][2], live[1][2], live[0][3], live[1][3]];
+
+        if (opened < 22)
+          {
+            [self fail: @"menu-bar-overflow-frees-menus" detail: [NSString stringWithFormat:
+              @"the button's menu opened %lu times of 22", (unsigned long)opened]];
+          }
+        else if (live[1][0] > live[0][0] + 5 || live[1][2] > live[0][2] + 5
+                 || live[1][3] > live[0][3] + 5)
+          {
+            [self fail: @"menu-bar-overflow-frees-menus" detail: counts];
+          }
+        else
+          {
+            [self pass: @"menu-bar-overflow-frees-menus" detail: counts];
+          }
+      }
       if (opened < 22)
         {
           [self fail: @"menu-bar-overflow-frees-windows" detail: [NSString stringWithFormat:
@@ -15555,9 +16004,11 @@ static BOOL QuirkProbeMenuItemPicked = NO;
   else
     {
       [self skip: @"menu-bar-overflow-frees-windows" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
+      [self skip: @"menu-bar-overflow-frees-menus" detail: folded < 0 ? @"nothing folds" : @"the window isn't key"];
     }
 #else
   [self skip: @"menu-bar-overflow-frees-windows" detail: @"Windows only"];
+  [self skip: @"menu-bar-overflow-frees-menus" detail: @"Windows only"];
 #endif
 
   [window setFrame: saved display: YES];
@@ -17551,7 +18002,10 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
    libs-back's WM_MOUSELEAVE. As in Workforce, the tip is on a pop-up
    button the theme also tracks for hover, in a panel over the main
    window; the jumps go within the panel, onto the main window's content
-   and onto its title bar. */
+   and onto its title bar. The last jump starts with Windows not asked to
+   report the pointer leaving the panel, though libs-back thinks it was:
+   the state a window going away under the pointer leaves, and what stuck
+   the tips of the large-text configuration (2026-12-12). */
 - (void) checkToolTipHidesAfterJump
 {
 #ifdef _WIN32
@@ -17565,11 +18019,12 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
                                                      pullsDown: NO];
   NSRect anchorOnScreen;
   NSPoint start, onAnchor;
-  NSPoint targets[4], starts[4];
-  NSString *names[4] = { @"within the panel", @"onto the main window's content",
+  NSPoint targets[5], starts[5];
+  NSString *names[5] = { @"within the panel", @"onto the main window's content",
                          @"onto the main window's title bar",
-                         @"onto the main window's content, in from the panel's title bar" };
-  NSString *outcome[4] = { @"no tip", @"no tip", @"no tip", @"no tip" };
+                         @"onto the main window's content, in from the panel's title bar",
+                         @"onto the main window's content, the panel not tracked" };
+  NSString *outcome[5] = { @"no tip", @"no tip", @"no tip", @"no tip", @"no tip" };
   NSWindow *tip;
   NSMutableArray *seen = [NSMutableArray array];
   BOOL anyShown = NO, anyStuck = NO;
@@ -17600,16 +18055,27 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
      caption (danjboyd/libs-back's carry), the client area was then never
      tracked for leaving, and the jump left the tip up. */
   targets[3] = targets[1];
-  starts[0] = starts[1] = starts[2] = start;
+  starts[0] = starts[1] = starts[2] = starts[4] = start;
+  targets[4] = targets[1];
   starts[3] = NSMakePoint(NSMidX(anchorOnScreen), NSMaxY([prefs frame]) - 12);
 
-  for (round = 0; round < 4; round++)
+  for (round = 0; round < 5; round++)
     {
       BOOL hidden = NO;
       NSInteger wait;
 
       QuirkProbeSetPointer(starts[round]);
       QuirkProbeDispatchEvents(0.3);
+      if (round == 4)
+        {
+          TRACKMOUSEEVENT track;
+
+          track.cbSize = sizeof(track);
+          track.dwFlags = TME_CANCEL | TME_LEAVE;
+          track.hwndTrack = (HWND)(intptr_t)[prefs windowNumber];
+          track.dwHoverTime = 0;
+          TrackMouseEvent(&track);
+        }
       QuirkProbeGlidePointer(starts[round], onAnchor);
       for (wait = 0; wait < 15 && QuirkProbeVisibleToolTip() == nil; wait++)
         {
@@ -17659,15 +18125,15 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
   else if (anyStuck == NO)
     {
       [self pass: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@), %@ (%@) and %@ (%@)",
+        @"a pop-up's tip hides within 1.5 s of a jump %@ (%@), %@ (%@), %@ (%@), %@ (%@) and %@ (%@)",
         names[0], outcome[0], names[1], outcome[1], names[2], outcome[2],
-        names[3], outcome[3]]];
+        names[3], outcome[3], names[4], outcome[4]]];
     }
   else
     {
       [self fail: @"tooltip-hides-after-jump" detail: [NSString stringWithFormat:
-        @"%@ %@, %@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
-        names[2], outcome[2], names[3], outcome[3],
+        @"%@ %@, %@ %@, %@ %@, %@ %@, %@ %@; %@", names[0], outcome[0], names[1], outcome[1],
+        names[2], outcome[2], names[3], outcome[3], names[4], outcome[4],
         [seen componentsJoinedByString: @"; "]]];
     }
   QuirkProbeSetPointer(NSMakePoint(10, 10));
@@ -18876,11 +19342,14 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkEarlyTemplateImages)];
   [self runCheck: @selector(checkButtonChrome)];
   [self runCheck: @selector(checkSizeToFit)];
+  [self runCheck: @selector(checkTextSizeWidths)];
   [self runCheck: @selector(checkTypography)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
   [self runCheck: @selector(checkSliderFirstPaint)];
   [self runCheck: @selector(checkProgress)];
+  [self runCheck: @selector(checkProgressSquareRing)];
+  [self runCheck: @selector(checkSmallLabelCentred)];
   [self runCheck: @selector(checkProgressStates)];
   [self runCheck: @selector(checkLevelIndicator)];
   [self runCheck: @selector(checkDatePicker)];
@@ -18911,6 +19380,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkScrollOriginSettles)];
   [self runCheck: @selector(checkOverlayAutohide)];
   [self runCheck: @selector(checkFocusVisual)];
+  [self runCheck: @selector(checkFocusRingAfterShortcut)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];

@@ -77,12 +77,18 @@
 
   /* badge: InfoBadge, an accent pill with the count. */
   .tr-badge { align-self: center; align-items: center; justify-content: center; min-width: 16px; height: 16px;
-              padding: 0 5px; border-radius: 999px; background-color: var(--tr-accent); }
+              flex-shrink: 0; padding: 0 5px; border-radius: 999px; background-color: var(--tr-accent); }
   .tr-badge-label { color: var(--tr-accent-text); font-size: 11px; }
 
   /* card: layer fill, 1 px stroke, 8 px radius, no shadow. */
   .tr-card { gap: 6px; padding: 14px 16px; border-radius: 8px;
              background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  /* A callout card (kind=) as InfoBar marks severity: a stroke in the
+     status colour, and the caution fill on a warning. */
+  .tr-card-info { border-color: var(--tr-accent); }
+  .tr-card-success { border-color: var(--tr-success-text); }
+  .tr-card-warning { background-color: var(--tr-warning); border-color: var(--tr-warning-text); }
+  .tr-card-error { border-color: var(--tr-danger); }
 
   /* group: a BodyStrong header over one SettingsCard, its rows divided by
      1 px lines, as WinUI's settings pages draw a group (the App Starter
@@ -104,6 +110,10 @@
   .tr-empty-state-title { font-size: 18px; font-weight: bold; }
   .tr-empty-state-text { color: var(--tr-muted); font-size: 12px; text-align: center; }
   .tr-empty-state-actions { gap: 8px; margin-top: 6px; }
+  /* compact: in a list or a pane, a 24 px icon over BodyStrong. */
+  .tr-empty-state-compact-yes { flex-grow: 0; gap: 4px; padding: 12px 0; }
+  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }
+  .tr-empty-state-compact-yes .tr-empty-state-title { font-size: 14px; }
 
   /* banner: InfoBar, severity from kind; every button is shown. As
      InfoBar does, the buttons go under the message when both don't fit on
@@ -150,14 +160,16 @@
   /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title.
      Trellis hides an empty start slot's box, margin and all. */
   .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; flex-shrink: 0; }
-  .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; }
+  /* The text wraps before the end slot gives: a four-digit badge was cut
+     at 480 px (Trellis pack gallery, stress). */
+  .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; flex-shrink: 0; }
   /* A Slider in a row's end slot is as wide as a SettingsCard's: with no
      width of its own it got none, and drew as a vertical stub (Trellis pack
      gallery, settings). */
   .tr-list-row-end > slider { width: 200px; min-width: 120px; flex-shrink: 1; }
   .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
   .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
-  .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; margin-left: 12px; }
+  .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; margin-left: 12px; flex-shrink: 0; }
   .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
 
   /* toast: a light-dismiss InfoBar in the corner. */
@@ -184,7 +196,7 @@
   .tr-nav-item-icon { width: 16px; height: 16px; }
   .tr-nav-item-icon- { display: none; }
   .tr-nav-item-space { flex-grow: 1; }
-  .tr-nav-item-badge { align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px;
+  .tr-nav-item-badge { align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px; flex-shrink: 0;
                        border-radius: 999px; background-color: var(--tr-accent); }
   .tr-nav-item-badge-label { color: var(--tr-accent-text); font-size: 11px; }
   .tr-nav-item-badge- { display: none; }
@@ -219,6 +231,38 @@
   .tr-person-image { width: 24px; height: 24px; }
   .tr-person-name { font-size: 14px; }
   .tr-person-remove-no { display: none; }
+
+  /* avatar: PersonPicture, semibold initials on a circle in the person's
+     colour (Trellis picks one of 14 from the name; --tr-avatar-N). It has
+     no align-self: a chat's avatar stays by the message's first line, as
+     its row asks. */
+  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tr-avatar-initials { font-weight: bold; }
+  /* avatar-group: PersonPictures stacked, the "+N" one on the layer fill. */
+  .tr-avatar-group { align-items: center; flex-shrink: 0; }
+  .tr-avatar-group-more { background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-avatar-group-more .tr-avatar-initials { color: var(--tr-text); }
+  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }
+  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }
+  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }
+  .tr-avatar-color-4 { background-color: var(--tr-avatar-4); } .tr-avatar-color-4 .tr-avatar-initials { color: var(--tr-avatar-4-text); }
+  .tr-avatar-color-5 { background-color: var(--tr-avatar-5); } .tr-avatar-color-5 .tr-avatar-initials { color: var(--tr-avatar-5-text); }
+  .tr-avatar-color-6 { background-color: var(--tr-avatar-6); } .tr-avatar-color-6 .tr-avatar-initials { color: var(--tr-avatar-6-text); }
+  .tr-avatar-color-7 { background-color: var(--tr-avatar-7); } .tr-avatar-color-7 .tr-avatar-initials { color: var(--tr-avatar-7-text); }
+  .tr-avatar-color-8 { background-color: var(--tr-avatar-8); } .tr-avatar-color-8 .tr-avatar-initials { color: var(--tr-avatar-8-text); }
+  .tr-avatar-color-9 { background-color: var(--tr-avatar-9); } .tr-avatar-color-9 .tr-avatar-initials { color: var(--tr-avatar-9-text); }
+  .tr-avatar-color-10 { background-color: var(--tr-avatar-10); } .tr-avatar-color-10 .tr-avatar-initials { color: var(--tr-avatar-10-text); }
+  .tr-avatar-color-11 { background-color: var(--tr-avatar-11); } .tr-avatar-color-11 .tr-avatar-initials { color: var(--tr-avatar-11-text); }
+  .tr-avatar-color-12 { background-color: var(--tr-avatar-12); } .tr-avatar-color-12 .tr-avatar-initials { color: var(--tr-avatar-12-text); }
+  .tr-avatar-color-13 { background-color: var(--tr-avatar-13); } .tr-avatar-color-13 .tr-avatar-initials { color: var(--tr-avatar-13-text); }
+  .tr-avatar-color-14 { background-color: var(--tr-avatar-14); } .tr-avatar-color-14 .tr-avatar-initials { color: var(--tr-avatar-14-text); }
+
+  /* disclosure: Expander, a card whose header line (the chevron and title)
+     opens its content, divided from it by a line. */
+  .tr-disclosure { align-self: stretch; border-radius: 4px; background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-disclosure-head { align-items: center; min-height: 32px; padding: 2px 8px; }
+  .tr-disclosure-toggle { color: var(--tr-text); }
+  .tr-disclosure-content { gap: 4px; padding: 10px 12px 12px 12px; border-top: 1px solid var(--tr-border); }
 
   /* form-actions: a form's commit buttons in a footer band at the bottom,
      as Windows 11's forms close: a divider above, a hint (keycaps) at the
@@ -275,8 +319,9 @@
   <prop name="count" type="string" default=""/>
   <row class="tr-badge"><label class="tr-badge-label">{count}</label></row>
 </component>
-<component name="card" description="A grouped block of content">
-  <column class="tr-card"><slot/></column>
+<component name="card" description="A grouped block of content; kind tints it as a callout">
+  <prop name="kind" type="enum" values="neutral, info, success, warning, error" default="neutral"/>
+  <column class="tr-card tr-card-{kind}"><slot/></column>
 </component>
 <component name="group" description="A titled set of rows">
   <prop name="heading" type="string" default=""/>
@@ -290,7 +335,8 @@
 <component name="empty-state" description="Nothing to show yet">
   <prop name="title" type="string" default=""/>
   <prop name="text" type="string" default=""/>
-  <column class="tr-empty-state">
+  <prop name="compact" type="enum" values="no, yes" default="no"/>
+  <column class="tr-empty-state tr-empty-state-compact-{compact}">
     <label class="tr-empty-state-icon tr-empty-state-icon-{icon}" icon="{icon}"/>
     <label class="tr-empty-state-title">{title}</label>
     <label id="tr-empty-state-text" class="tr-empty-state-text" wraps="yes">{text}</label>
@@ -400,6 +446,26 @@
     <label id="tr-person-name" class="tr-person-name">{name}</label>
     <row class="tr-person-remove-{removable}"><slot name="remove"/></row>
   </row>
+</component>
+<component name="avatar" description="A person's initials on a colour picked from their name (PersonPicture)">
+  <prop name="name" type="string" required="yes"/>
+  <prop name="size" type="number" min="16" max="128" default="32"/>
+  <row class="tr-avatar tr-avatar-color-{color}"><label id="tr-avatar-initials" class="tr-avatar-initials">{initials}</label></row>
+</component>
+<component name="avatar-group" description="People's avatars stacked, each overlapping the last (a chat's members)">
+  <prop name="max" type="number" min="1" max="20" default="3"/>
+  <prop name="size" type="number" min="16" max="128" default="24"/>
+  <row class="tr-avatar-group"><slot/><row id="tr-avatar-group-more" class="tr-avatar tr-avatar-group-more"><label id="tr-avatar-group-more-text" class="tr-avatar-initials">{more}</label></row></row>
+</component>
+<component name="disclosure" description="A line that opens to show more (Expander)">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="expanded" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <prop name="autosave" type="string" default=""/>
+  <column class="tr-disclosure tr-disclosure-expanded-{expanded}">
+    <row class="tr-disclosure-head"><button id="tr-fold-toggle" class="tr-disclosure-toggle" bordered="no" icon="chevron-right">{title}</button></row>
+    <column class="tr-disclosure-content"><slot/></column>
+  </column>
 </component>
 <component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">
   <row class="tr-form-actions">

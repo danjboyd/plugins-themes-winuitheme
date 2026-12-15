@@ -16,7 +16,7 @@ Trellis's fallback.
 |---|---|---|
 | tag | small rounded label, 4 px radius, 12 px | colour from kind |
 | badge | InfoBadge: accent pill, 11 px count | |
-| card | Card: layer fill, 1 px stroke, 8 px radius, no shadow | |
+| card | Card: layer fill, 1 px stroke, 8 px radius, no shadow | `kind`: a stroke in the status colour; the caution fill on a warning |
 | group | header over a SettingsCard | |
 | empty-state | centred 48 px icon, 18 px title, caption text, actions | |
 | banner | InfoBar, severity from kind, 4 px radius | every button shown |
@@ -25,6 +25,8 @@ Trellis's fallback.
 | nav-sidebar, nav-item | NavigationView pane: 38 px items, an accent bar on the selection, InfoBadge counts | |
 | toast | light-dismiss InfoBar, 8 px radius | placed by Trellis |
 | dialog | ContentDialog: body, then the buttons in a footer band, equal widths | |
+| avatar, avatar-group | PersonPicture: semibold initials on a circle; stacked in a group, with a "+N" circle | the colour is the person's, picked by Trellis from the name |
+| disclosure | Expander: a card whose header line opens its content under a divider | Trellis turns the chevron |
 
 Colours come only from Trellis's `--tr-*` tokens, which follow the system
 colours this theme sets, so light, dark and high contrast all work. Sizes are
@@ -32,7 +34,8 @@ the WinUI boards' (gnustep-mail-ai `docs/plans/roles-boards`, a054a54).
 
 ## Kinds, placement and tokens
 
-Needs Trellis draft/0.13-integration ac86918 or later.
+Needs Trellis 0.13.1 or later: an older one doesn't know `avatar`,
+`avatar-group` and `disclosure`, and refuses a pack that names them.
 
 - **Button and field kinds** use the theme's own controls, not CSS fills:
   - `primary`: AccentButton (`-tr-theme-style: accent`, which calls
@@ -52,6 +55,20 @@ Needs Trellis draft/0.13-integration ac86918 or later.
   `var(--tr-radius)` match WinUI too.
 - **view-switcher** stays the native segmented control as the theme draws it;
   WinUI's SelectorBar comes later.
+
+## Loading ring
+
+Trellis's `<progress>` is always a bar. WinUI shows a ProgressRing for a page
+or pane that's loading, so the theme draws an indeterminate bar in a square
+frame as one:
+
+```xml
+<progress indeterminate="yes" a11y-label="Loading"
+          style="width: 32px; min-width: 32px; height: 32px"/>
+```
+
+Under another theme it stays a short bar. QuirkProbe's `progress-square-ring`
+covers it.
 
 ## Icons
 
