@@ -43,8 +43,10 @@ def load(path):
 def analyse(path):
     width, height, times, frames = load(path)
     first, last = frames[0], frames[-1]
-    # Only the bytes that end up different (alpha is always one of the same).
-    moved = [i for i in range(len(first)) if i % 4 != 3 and first[i] != last[i]]
+    # Only the bytes that end up different (alpha is always one of the same);
+    # in a large picture, those of a pixel in every few.
+    thin = 4 * max(1, width * height // 25000)
+    moved = [i + c for i in range(0, len(first), thin) for c in range(3) if first[i + c] != last[i + c]]
     result = {"size": (width, height), "times": times, "frames": frames,
               "peak": max((abs(first[i] - last[i]) for i in moved), default=0)}
     if result["peak"] < VISIBLE:
@@ -176,7 +178,8 @@ def main():
             cells = " | ".join(f"{a[k]:.0f} / {b[k]:.0f}" for k in ("half", "most", "settled", "steps"))
             lines.append(f"| {control} | {phase} | {cells} | {apart:.0f} | {later:+d} | {'**off**' if bad else 'ok'} |")
         if "reference" in apps and "theme" in apps:
-            top, bottom = strip(apps["reference"][0]), strip(apps["theme"][0])
+            top, bottom = (strip(apps[app][0], 1 if apps[app][0]["size"][0] > 300 else 2)
+                           for app in ("reference", "theme"))
             sheet = Image.new("RGB", (max(top.width, bottom.width), top.height + bottom.height + 6), (128, 128, 128))
             sheet.paste(top, (0, 0))
             sheet.paste(bottom, (0, top.height + 6))

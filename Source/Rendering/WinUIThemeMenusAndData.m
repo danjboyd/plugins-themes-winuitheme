@@ -941,6 +941,7 @@ WinUIThemeEndRow(BOOL began)
         }
 
       placementSelectedItem = -1;
+      WinUIThemeSetDropDownList(menuView, MAX(0, selectedItem), cellFrame);
     }
 
   [super displayPopUpMenu: menuView
@@ -948,6 +949,7 @@ WinUIThemeEndRow(BOOL began)
         controlViewWindow: controlViewWindow
             preferredEdge: edge
              selectedItem: placementSelectedItem];
+  WinUIThemeSetDropDownList(nil, -1, NSZeroRect);
 }
 
 - (void) drawBackgroundForMenuView: (NSMenuView *)menuView

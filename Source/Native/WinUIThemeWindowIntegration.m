@@ -1975,3 +1975,45 @@ WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked)
   return NO;
 #endif
 }
+
+BOOL
+WinUIThemeWindowIntegrationReveal(NSWindow *window, CGFloat bottom, CGFloat top)
+{
+#ifdef _WIN32
+  HWND hwnd = WinUIThemeWindowHandle(window);
+  CGFloat height = NSHeight([window frame]);
+  RECT rect;
+  HRGN region = NULL;
+  CGFloat scale;
+  int corner;
+
+  if (hwnd == NULL || height <= 0.0 || GetWindowRect(hwnd, &rect) == FALSE)
+    {
+      return NO;
+    }
+  if (bottom <= 0.0 && top >= height)
+    {
+      return SetWindowRgn(hwnd, NULL, TRUE) != 0;
+    }
+  scale = (rect.bottom - rect.top) / height;
+  corner = (int)ceil(16.0 * scale);
+  region = CreateRoundRectRgn(0, (int)floor((height - top) * scale), rect.right - rect.left + 1,
+                              (int)ceil((height - bottom) * scale) + 1, corner, corner);
+  if (region == NULL)
+    {
+      return NO;
+    }
+  /* The region is Windows' once it's set. */
+  if (SetWindowRgn(hwnd, region, TRUE) == 0)
+    {
+      DeleteObject(region);
+      return NO;
+    }
+  return YES;
+#else
+  (void)window;
+  (void)bottom;
+  (void)top;
+  return NO;
+#endif
+}

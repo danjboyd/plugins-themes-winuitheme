@@ -442,11 +442,14 @@ WinUIThemeCheckAmount(NSView *view, BOOL checked)
   NSPoint _last;
   CGFloat _scaleFrom;
   WinUIThemeDialogScaleView *_scaled;
+  BOOL _reveals;
+  CGFloat _revealFrom;
 }
 - (id) initWithWindow: (NSWindow *)window
              duration: (NSTimeInterval)duration
                 slide: (NSSize)slide;
 - (void) scaleContentFrom: (CGFloat)scale;
+- (void) revealFrom: (CGFloat)height;
 - (void) scaleTo: (CGFloat)eased;
 - (void) finish;
 @end
@@ -494,6 +497,13 @@ static NSMapTable *WinUIThemeWindowFades = nil;
     {
       _scaleFrom = scale;
     }
+}
+
+/* The window grows both ways from `height`, in points up from its foot. */
+- (void) revealFrom: (CGFloat)height
+{
+  _revealFrom = height;
+  _reveals = WinUIThemeWindowIntegrationReveal(_window, height - 0.5, height + 0.5);
 }
 
 /* The snapshot over the content, once the window has drawn it: on the
@@ -571,6 +581,18 @@ static NSMapTable *WinUIThemeWindowFades = nil;
       [self finish];
       return;
     }
+  if (_reveals)
+    {
+      CGFloat eased = WinUIThemeEase(WinUIThemeCurveReposition, MAX(0.0, t));
+
+      WinUIThemeWindowIntegrationReveal(_window, _revealFrom * (1.0 - eased) - 0.5 * (1.0 - eased),
+        _revealFrom + (NSHeight([_window frame]) - _revealFrom) * eased + 0.5 * (1.0 - eased));
+      if ([_window alphaValue] < 1.0)
+        {
+          [_window setAlphaValue: 1.0];
+        }
+      return;
+    }
   if (_scaleFrom > 1.0)
     {
       [self coverContent];
@@ -592,6 +614,10 @@ static NSMapTable *WinUIThemeWindowFades = nil;
     {
       [self slideTo: 1.0];
       [self scaleTo: 1.0];
+      if (_reveals)
+        {
+          WinUIThemeWindowIntegrationReveal(window, 0.0, NSHeight([window frame]));
+        }
       _window = nil;
       [window setAlphaValue: 1.0];
       NSMapRemove(WinUIThemeWindowFades, window);
@@ -738,6 +764,47 @@ WinUIThemeWindowSlideOffset(NSWindow *window)
    foot opens upwards from it; it then stays on the screen. A context menu
    is a menu panel with no supermenu whose top-left corner is at the
    pointer: pop-up lists and the menu bar's menus are placed elsewhere. */
+/* WinUI's SplitOpenThemeAnimation, as recorded: a ComboBox's list grows
+   from the middle of the control, and its shadow comes after. */
+static const NSTimeInterval WinUIThemeDropDownOpenDuration = 0.25;
+static NSMenuView *WinUIThemeDropDownMenuView = nil;
+static NSInteger WinUIThemeDropDownIndex = -1;
+static NSRect WinUIThemeDropDownCell;
+
+void
+WinUIThemeSetDropDownList(NSMenuView *menuView, NSInteger index, NSRect cell)
+{
+  WinUIThemeDropDownMenuView = menuView;
+  WinUIThemeDropDownIndex = index;
+  WinUIThemeDropDownCell = cell;
+}
+
+/* Puts the list over its control, the selected item on it, on the screen.
+   Answers where the control's middle is, up from the list's foot; -1 for
+   another window. */
+static CGFloat
+WinUIThemePlaceDropDownList(NSWindow *window)
+{
+  NSMenuView *view = WinUIThemeDropDownMenuView;
+  NSRect frame = [window frame];
+  NSRect visible = [[window screen] visibleFrame];
+  NSRect item;
+  CGFloat middle = NSMidY(WinUIThemeDropDownCell);
+
+  if (view == nil || [view window] != window || WinUIThemeDropDownIndex >= [[view menu] numberOfItems])
+    {
+      return -1.0;
+    }
+  item = [view convertRect: [view rectOfItemAtIndex: WinUIThemeDropDownIndex] toView: nil];
+  frame.origin.y = round(middle - NSMidY(item));
+  if (NSIsEmptyRect(visible) == NO)
+    {
+      frame.origin.y = MAX(NSMinY(visible), MIN(NSMinY(frame), NSMaxY(visible) - NSHeight(frame)));
+    }
+  [window setFrameOrigin: frame.origin];
+  return MIN(NSHeight(frame), MAX(0.0, middle - NSMinY(frame)));
+}
+
 static BOOL WinUIThemeWindowIsDialog(NSWindow *window);
 
 static BOOL WinUIThemeContextMenuAnchored = NO;
@@ -1011,6 +1078,7 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL shown = NO;
   BOOL hold = NO;
   BOOL cloaked = NO;
+  CGFloat dropDown = -1.0;
 
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
@@ -1062,17 +1130,26 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
         }
       /* Before the slide, which comes from the side it opens on. */
       WinUIThemeFlipContextMenu(window);
+      dropDown = WinUIThemePlaceDropDownList(window);
       if (swap)
         {
           hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
         }
       else if (WinUIThemeWindowFadesInWhenShown(window))
         {
+          WinUIThemeWindowFade *fade = (dropDown >= 0.0)
+            ? WinUIThemeOpenWindow(window, WinUIThemeDropDownOpenDuration, NSZeroSize)
+            : WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
+                                   WinUIThemeWindowSlideOffset(window));
+
           /* Animations off: no fade to hide the first frame. */
-          if (WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
-                                   WinUIThemeWindowSlideOffset(window)) == nil)
+          if (fade == nil)
             {
               hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
+            }
+          else if (dropDown >= 0.0)
+            {
+              [fade revealFrom: dropDown];
             }
         }
       else if (WinUIThemeWindowIsDialog(window))

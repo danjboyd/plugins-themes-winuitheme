@@ -331,6 +331,9 @@ void WinUIThemeMenuOpensFromKeyboard(BOOL keyboard);
    place of the pointer (WinUIThemeMotion.m). */
 void WinUIThemeSetContextMenuAnchor(NSPoint point);
 void WinUIThemeClearContextMenuAnchor(void);
+/* A drop-down's list about to open from a control at `cell`, on the
+   screen: it goes over it, its item `index` on the control. nil after. */
+void WinUIThemeSetDropDownList(NSMenuView *menuView, NSInteger index, NSRect cell);
 /* Whether menu titles show their access keys underlined (Alt held, or the
    bar reached from the keyboard), and the part of a title to underline. */
 BOOL WinUIThemeMenuAccessKeysVisible(void);

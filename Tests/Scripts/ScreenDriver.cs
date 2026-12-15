@@ -77,7 +77,10 @@ namespace WinUIThemeMotion
         // Topmost at the screen's top left, so nothing covers it.
         public static void Raise(IntPtr hWnd)
         {
+            // To the front, but not kept there: an app's menus and dialogs
+            // are windows of their own, and would open behind it.
             SetWindowPos(hWnd, (IntPtr)(-1), 0, 0, 0, 0, 0x0001 | 0x0040);
+            SetWindowPos(hWnd, (IntPtr)(-2), 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0040);
             SetForegroundWindow(hWnd);
         }
 
@@ -175,6 +178,7 @@ namespace WinUIThemeMotion
                     else if (action == "down") Mouse(0x0002, 0, 0);
                     else if (action == "up") Mouse(0x0004, 0, 0);
                     else if (action == "click") { Mouse(0x0002, 0, 0); Mouse(0x0004, 0, 0); }
+                    else if (action == "rightclick") { Mouse(0x0008, 0, 0); Mouse(0x0010, 0, 0); }
                     else throw new ArgumentException(action);
                     while (clock.ElapsedMilliseconds < milliseconds)
                     {
