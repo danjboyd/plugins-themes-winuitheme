@@ -612,6 +612,59 @@ QuirkProbeModuleOfAddress(void *address)
 }
 @end
 
+/* A window and a content view that count themselves, for
+   window-open-close-frees: every one made must go once its window is
+   closed and let go. */
+static int QuirkProbeCountedWindows = 0;
+static int QuirkProbeCountedViews = 0;
+
+@interface QuirkProbeCountedWindow : NSWindow
+@end
+
+@implementation QuirkProbeCountedWindow
+- (id) initWithContentRect: (NSRect)rect
+                 styleMask: (NSUInteger)style
+                   backing: (NSBackingStoreType)backing
+                     defer: (BOOL)defer
+                    screen: (NSScreen *)screen
+{
+  self = [super initWithContentRect: rect styleMask: style backing: backing
+                              defer: defer screen: screen];
+  if (self != nil)
+    {
+      QuirkProbeCountedWindows++;
+    }
+  return self;
+}
+
+- (void) dealloc
+{
+  QuirkProbeCountedWindows--;
+  [super dealloc];
+}
+@end
+
+@interface QuirkProbeCountedView : NSView
+@end
+
+@implementation QuirkProbeCountedView
+- (id) initWithFrame: (NSRect)frame
+{
+  self = [super initWithFrame: frame];
+  if (self != nil)
+    {
+      QuirkProbeCountedViews++;
+    }
+  return self;
+}
+
+- (void) dealloc
+{
+  QuirkProbeCountedViews--;
+  [super dealloc];
+}
+@end
+
 /* controls-draw-no-redisplay's control: a view that marks itself as it
    draws, which the count must see. */
 @interface QuirkProbeSelfMarkingView : NSView
@@ -921,6 +974,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMultilineLabels;
 - (void) checkSwitches;
 - (void) checkButtonDrawsRaiseNothing;
+- (void) checkWindowOpenCloseFrees;
 - (void) checkStepper;
 - (void) checkDefaultButtons;
 - (void) checkPopUpClick;
@@ -998,6 +1052,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFluentIcons;
 - (void) checkTextFieldInvalid;
 - (void) checkLiveAppearanceSwitch;
+- (void) checkLiveContrastSwitch;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -1975,6 +2030,132 @@ objectValueForTableColumn: (NSTableColumn *)column
       [self fail: @"overrides-installed" detail:
         @"libs-gui didn't install the theme's overrides (libs-gui before 0.32 misparses them)"];
     }
+}
+
+/* Opening a window of ordinary controls and closing it, 30 times, leaves
+   nothing behind: not the window, its views, nor its Windows objects.  In
+   Invito Agent Workforce's 6 hour soak memory grew as windows opened
+   (workforce-winqa, build 11, 2026-12-15); this tells whether the theme
+   keeps a part of each. */
+- (void) checkWindowOpenCloseFrees
+{
+#ifdef _WIN32
+  DWORD gdi[2] = {0, 0};
+  DWORD user[2] = {0, 0};
+  int windows[2] = {0, 0};
+  int views[2] = {0, 0};
+  NSUInteger drawn = 0;
+  NSUInteger round = 0;
+  NSString *counts = nil;
+
+  for (round = 0; round < 33; round++)
+    {
+      CREATE_AUTORELEASE_POOL(pool);
+      NSWindow *window = nil;
+      NSView *content = nil;
+      NSButton *push = nil;
+      NSButton *check = nil;
+      NSPopUpButton *popUp = nil;
+      NSTextField *field = nil;
+      NSSegmentedControl *segments = nil;
+      NSScrollView *scroll = nil;
+      NSTextView *text = nil;
+
+      /* The first 3 rounds make what stays made: the theme's caches, the
+         field editor's fonts. */
+      if (round == 3)
+        {
+          gdi[0] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+          user[0] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+          windows[0] = QuirkProbeCountedWindows;
+          views[0] = QuirkProbeCountedViews;
+        }
+
+      window = [[QuirkProbeCountedWindow alloc]
+        initWithContentRect: NSMakeRect(120, 200, 420, 260)
+                  styleMask: (NSTitledWindowMask | NSClosableWindowMask | NSResizableWindowMask)
+                    backing: NSBackingStoreBuffered
+                      defer: NO
+                     screen: nil];
+      [window setReleasedWhenClosed: NO];
+      [window setTitle: @"QuirkProbe Open and Close"];
+      content = AUTORELEASE([[QuirkProbeCountedView alloc] initWithFrame: NSMakeRect(0, 0, 420, 260)]);
+      [window setContentView: content];
+
+      push = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(10, 10, 120, 32)]);
+      [push setTitle: @"Create"];
+      [push setBezelStyle: NSRoundedBezelStyle];
+      [push setKeyEquivalent: @"\r"];
+      check = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(150, 12, 140, 24)]);
+      [check setButtonType: NSSwitchButton];
+      [check setTitle: @"Check box"];
+      popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(10, 50, 140, 32) pullsDown: NO]);
+      [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"One", @"Two", nil]];
+      field = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(170, 50, 200, 32)]);
+      segments = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(10, 90, 200, 32)]);
+      [segments setSegmentCount: 2];
+      [segments setLabel: @"Left" forSegment: 0];
+      [segments setLabel: @"Right" forSegment: 1];
+      [segments setSelectedSegment: 0];
+      scroll = AUTORELEASE([[NSScrollView alloc] initWithFrame: NSMakeRect(10, 130, 400, 120)]);
+      [scroll setHasVerticalScroller: YES];
+      text = AUTORELEASE([[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, 380, 400)]);
+      [text setString: @"Some text\nin a text view"];
+      [scroll setDocumentView: text];
+      [content addSubview: push];
+      [content addSubview: check];
+      [content addSubview: popUp];
+      [content addSubview: field];
+      [content addSubview: segments];
+      [content addSubview: scroll];
+
+      [window makeKeyAndOrderFront: nil];
+      [window makeFirstResponder: field];
+      [window display];
+      QuirkProbeDispatchEvents(0.1);
+      if ([window isVisible])
+        {
+          drawn++;
+        }
+      [window close];
+      QuirkProbeDispatchEvents(0.2);
+      RELEASE(window);
+      RELEASE(pool);
+    }
+  /* What the last closes left to timers and the next pass of the loop:
+     the theme's animations, delayed performs. */
+  {
+    CREATE_AUTORELEASE_POOL(pool);
+
+    QuirkProbeDispatchEvents(1.0);
+    RELEASE(pool);
+  }
+  gdi[1] = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+  user[1] = GetGuiResources(GetCurrentProcess(), GR_USEROBJECTS);
+  windows[1] = QuirkProbeCountedWindows;
+  views[1] = QuirkProbeCountedViews;
+
+  counts = [NSString stringWithFormat:
+    @"30 windows opened and closed: alive %d to %d, content views %d to %d, GDI objects %lu to %lu, USER objects %lu to %lu",
+    windows[0], windows[1], views[0], views[1],
+    (unsigned long)gdi[0], (unsigned long)gdi[1], (unsigned long)user[0], (unsigned long)user[1]];
+  if (drawn < 33)
+    {
+      [self fail: @"window-open-close-frees" detail: [NSString stringWithFormat:
+        @"the window showed %lu times of 33", (unsigned long)drawn]];
+    }
+  else if (windows[1] > windows[0] + 2 || views[1] > views[0] + 2
+           || gdi[1] > gdi[0] + 10 || user[1] > user[0] + 10)
+    {
+      [self fail: @"window-open-close-frees" detail: counts];
+    }
+  else
+    {
+      [self pass: @"window-open-close-frees" detail: counts];
+    }
+#else
+  [self skip: @"window-open-close-frees" detail: @"Windows only"];
+#endif
 }
 
 /* Overrides reached from a subclass call the original implementation
@@ -11033,6 +11214,123 @@ QuirkProbeViewPixelBrightness(NSView *view)
     }
 }
 
+/* Turns Windows' contrast theme on or off, as Settings does, and has
+   Windows tell every window (SPIF_SENDCHANGE). */
+static BOOL
+QuirkProbeSetHighContrast(HIGHCONTRASTW *settings, BOOL on)
+{
+  if (on)
+    {
+      settings->dwFlags |= HCF_HIGHCONTRASTON;
+    }
+  else
+    {
+      settings->dwFlags &= ~HCF_HIGHCONTRASTON;
+    }
+  return SystemParametersInfoW(SPI_SETHIGHCONTRAST, sizeof(*settings), settings, SPIF_SENDCHANGE) != FALSE;
+}
+
+/* Runs the loop until the system's window colour is, or isn't, `color`,
+   for up to 15 seconds: Windows applies a contrast theme in its own time.
+   Then leaves the theme a second to follow. */
+static BOOL
+QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
+{
+  NSDate *limit = [NSDate dateWithTimeIntervalSinceNow: 15.0];
+  BOOL reached = NO;
+
+  while ((reached = ((GetSysColor(COLOR_WINDOW) == color) == same)) == NO
+         && [limit timeIntervalSinceNow] > 0.0)
+    {
+      QuirkProbeDispatchEvents(0.2);
+    }
+  QuirkProbeDispatchEvents(1.0);
+  return reached;
+}
+
+/* The theme follows a contrast theme switched on and off in Windows
+   itself (#184): no message is sent by hand, so this also proves that
+   Windows' own broadcast reaches the theme and that the colours come from
+   GetSysColor.  It changes the desktop, so it runs only on a CI runner,
+   in the "system" configuration, and puts the runner's setting back. */
+- (void) checkLiveContrastSwitch
+{
+  const char *ci = getenv("GITHUB_ACTIONS");
+  wchar_t scheme[] = L"High Contrast Black";
+  HIGHCONTRASTW original;
+  HIGHCONTRASTW settings;
+  NSWindow *window = nil;
+  COLORREF before = 0;
+  COLORREF contrast = 0;
+  CGFloat expected = 0.0;
+  CGFloat startPixel = 0.0;
+  CGFloat onPixel = 0.0;
+  CGFloat backPixel = 0.0;
+  BOOL changed = NO;
+  BOOL restored = NO;
+  NSString *detail = nil;
+
+  if (ci == NULL || strcmp(ci, "true") != 0)
+    {
+      [self skip: @"live-contrast-switch" detail: @"switches Windows' contrast theme, so it runs only on a CI runner"];
+      return;
+    }
+  if (QuirkProbeHasArgument(@"--mode", nil) || QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"live-contrast-switch" detail: @"the scheme is pinned (--mode or high contrast); the system configuration runs it"];
+      return;
+    }
+  memset(&original, 0, sizeof(original));
+  original.cbSize = sizeof(original);
+  if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(original), &original, 0) == FALSE
+      || (original.dwFlags & HCF_HIGHCONTRASTON) != 0)
+    {
+      [self skip: @"live-contrast-switch" detail: @"a contrast theme is already on, or Windows won't say"];
+      return;
+    }
+
+  window = [self windowWithFrame: NSMakeRect(420, 300, 200, 80) title: @"QuirkProbe Live Contrast"];
+  [window orderFront: nil];
+  before = GetSysColor(COLOR_WINDOW);
+  startPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  settings = original;
+  settings.lpszDefaultScheme = scheme;
+  changed = QuirkProbeSetHighContrast(&settings, YES) && QuirkProbeWaitForWindowColor(before, NO);
+  contrast = GetSysColor(COLOR_WINDOW);
+  expected = (GetRValue(contrast) + GetGValue(contrast) + GetBValue(contrast)) / (3.0 * 255.0);
+  onPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  settings = original;
+  QuirkProbeSetHighContrast(&settings, NO);
+  restored = QuirkProbeWaitForWindowColor(before, YES);
+  backPixel = QuirkProbeViewPixelBrightness([window contentView]);
+  [window orderOut: nil];
+
+  detail = [NSString stringWithFormat:
+    @"window pixel: before %.2f, contrast on %.2f (Windows' Window colour %.2f), off again %.2f",
+    startPixel, onPixel, expected, backPixel];
+  if (changed == NO)
+    {
+      [self skip: @"live-contrast-switch" detail: [NSString stringWithFormat:
+        @"Windows didn't change its colours within 15 s here; %@", detail]];
+    }
+  else if (restored == NO)
+    {
+      [self fail: @"live-contrast-switch" detail: [NSString stringWithFormat:
+        @"Windows' own colours didn't come back within 15 s; %@", detail]];
+    }
+  else if (fabs(onPixel - expected) < 0.03 && fabs(startPixel - onPixel) > 0.3
+           && fabs(backPixel - startPixel) < 0.03)
+    {
+      [self pass: @"live-contrast-switch" detail: detail];
+    }
+  else
+    {
+      [self fail: @"live-contrast-switch" detail: detail];
+    }
+}
+
 /* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
    invalid=) draws its bottom edge in SystemFillColorCritical: the same
    field, plain and invalid, differs only along its foot; and any other
@@ -19269,11 +19567,13 @@ QuirkProbeFilterPatterns(NSArray *filters)
    the late-window checks already do. */
 - (void) runCheck: (SEL)check
 {
-  /* -ProbeOnly checkName runs only that check (the harness's "system"
-     configuration runs checkLiveAppearanceSwitch alone). */
+  /* -ProbeOnly checkName runs only that check, or those, with colons
+     between them (the harness's "system" configuration runs the two live
+     switches alone). */
   NSString *only = [[NSUserDefaults standardUserDefaults] stringForKey: @"ProbeOnly"];
 
-  if ([only length] > 0 && [only isEqualToString: NSStringFromSelector(check)] == NO)
+  if ([only length] > 0
+      && [[only componentsSeparatedByString: @":"] containsObject: NSStringFromSelector(check)] == NO)
     {
       return;
     }
@@ -19350,6 +19650,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMultilineLabels)];
   [self runCheck: @selector(checkSwitches)];
   [self runCheck: @selector(checkButtonDrawsRaiseNothing)];
+  [self runCheck: @selector(checkWindowOpenCloseFrees)];
   [self runCheck: @selector(checkStepper)];
   [self runCheck: @selector(checkDefaultButtons)];
   [self runCheck: @selector(checkAlertLayout)];
@@ -19428,6 +19729,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFluentIcons)];
   [self runCheck: @selector(checkTextFieldInvalid)];
   [self runCheck: @selector(checkLiveAppearanceSwitch)];
+  [self runCheck: @selector(checkLiveContrastSwitch)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];
