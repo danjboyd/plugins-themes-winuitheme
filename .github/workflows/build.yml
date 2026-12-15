@@ -165,6 +165,29 @@ jobs:
           Write-Output "::notice::$off measurement(s) differ from WinUI 3 by more than the tolerance"
           exit 0
 
+      # How the controls move: the same pointer input in both, recorded frame
+      # by frame. Differences are reported, not failed.
+      - name: Compare the motion
+        if: always()
+        shell: pwsh
+        run: |
+          $out = "$env:RUNNER_TEMP/motion"
+          $exe = (Get-ChildItem -Recurse Reference/WinUI3ReferenceApp/bin -Filter WinUI3ReferenceApp.exe | Select-Object -First 1).FullName
+          ./Tests/Scripts/Record-Motion.ps1 -OutputDirectory $out -ReferenceExe $exe
+          $off = $LASTEXITCODE
+          if (-not (Test-Path "$out/motion-light.md")) { Write-Output "::error::the motion comparison made no report"; exit 1 }
+          Get-Content "$out/motion-light.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+          Write-Output "::notice::$off change(s) move differently from WinUI 3"
+          exit 0
+
+      - name: Upload the motion recordings
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winui-motion
+          path: ${{ runner.temp }}/motion
+          if-no-files-found: ignore
+
       - name: Upload the comparison
         if: always()
         uses: actions/upload-artifact@v4
