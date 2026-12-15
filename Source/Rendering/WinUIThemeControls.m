@@ -109,6 +109,13 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
   CGFloat press = (view != nil) ? WinUIThemePressAmount(view, enabled && pressed)
                                 : ((enabled && pressed) ? 1.0 : 0.0);
 
+  /* A combo box's fills change at once, as WinUI's do. */
+  if ([view isKindOfClass: [NSPopUpButton class]] || [view isKindOfClass: [NSComboBox class]])
+    {
+      hover = (enabled && WinUIThemeViewIsHovered(view)) ? 1.0 : 0.0;
+      press = (enabled && pressed) ? 1.0 : 0.0;
+    }
+
   /* High contrast (#45): ButtonFace with ButtonText at rest, the
      highlight when default, hovered or pressed, GrayText disabled. */
   if (highContrast)

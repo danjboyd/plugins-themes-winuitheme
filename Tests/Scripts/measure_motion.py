@@ -3,9 +3,11 @@
 Each recording is the screen around one control, frame by frame, as the
 pointer enters, presses, lets go or leaves. A frame's progress is how far it
 is from the first frame towards the last: 0 before the change, 1 once it has
-settled. Times count from the first frame that moved, so how quickly each
-app answers its input (reported apart) doesn't blur how the change itself
-runs.
+settled. WinUI starts its animations a frame or so after the input, where
+the theme draws at once, so the two are lined up at their best match before
+they're compared: "apart" is the area between the two curves, in ms (a fade
+over 83ms against a change at once is about 20), and "starts" is how much
+later the theme's runs.
 
 usage: measure_motion.py DIRECTORY [--report MD]
 
@@ -21,7 +23,8 @@ import sys
 
 from PIL import Image
 
-TIME_TOLERANCE = 34     # ms: two frames at 60Hz
+APART_TOLERANCE = 14    # ms between the curves, lined up
+SHIFT_MOST = 100        # ms either way that lining up may move them
 MOVED = 0.03            # progress that counts as having started
 VISIBLE = 3             # a channel's change that counts as visible
 STRIP = [0, 17, 33, 50, 67, 83, 117, 167, 250, 400]
@@ -70,6 +73,44 @@ def analyse(path):
     return result
 
 
+def mean_curve(runs):
+    """Progress at each 4ms, averaged over the repeats: each joins the
+    moments its picture changed."""
+    lines = []
+    for run in runs:
+        points = [(0.0, 0.0)]
+        for k in range(1, len(run["frames"])):
+            if run["frames"][k] != run["frames"][k - 1]:
+                if run["times"][k - 1] > points[-1][0] and run["progress"][k - 1] != points[-1][1]:
+                    points.append((run["times"][k - 1], run["progress"][k - 1]))
+                points.append((max(run["times"][k], 0.0), run["progress"][k]))
+        lines.append(points)
+
+    def at(points, t):
+        for (t0, p0), (t1, p1) in zip(points, points[1:]):
+            if t <= t1:
+                return p0 + (p1 - p0) * (t - t0) / (t1 - t0) if t1 > t0 else p1
+        return points[-1][1]
+
+    return [sum(at(points, 4.0 * n) for points in lines) / len(lines) for n in range(125)]
+
+
+def compare(reference, theme):
+    """(ms between the curves at their best match, ms the theme's is later)"""
+    a, b = mean_curve(reference), mean_curve(theme)
+    best = None
+    for shift in range(-SHIFT_MOST // 4, SHIFT_MOST // 4 + 1):
+        area = 0.0
+        for n in range(-25, 125):
+            other = n + shift
+            va = 0.0 if n < 0 else a[min(n, 124)]
+            vb = 0.0 if other < 0 else b[min(other, 124)]
+            area += abs(va - vb) * 4.0
+        if best is None or area < best[0]:
+            best = (area, shift * 4)
+    return best
+
+
 def strip(result, scale=2):
     """The frames at the STRIP's moments, side by side."""
     width, height = result["size"]
@@ -104,10 +145,11 @@ def main():
     off = 0
     frame_gaps = []
     lines = ["# Motion against WinUI 3", "",
-             "Times in ms, WinUI 3 / the theme, counted from when the control starts to change "
-             "(answer: from the input). Medians of the repeats.", "",
-             "| Control | Change | Half way | 90% | Settled | Distinct frames | Answer | |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "Times in ms, WinUI 3 / the theme, counted from when the control starts to change. "
+             "Medians of the repeats. Apart: between the two curves once lined up; starts: "
+             "how much later the theme's runs.", "",
+             "| Control | Change | Half way | 90% | Settled | Distinct frames | Apart | Starts | |",
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for (control, phase), apps in sorted(recordings.items()):
         row = {}
         for app in ("reference", "theme"):
@@ -118,20 +160,21 @@ def main():
             # A change most of the repeats show.
             if runs and len(changing) * 2 > len(runs):
                 row[app] = {k: statistics.median(r[k] for r in changing)
-                            for k in ("half", "most", "settled", "steps", "answer")}
+                            for k in ("half", "most", "settled", "steps")}
+                row[app]["runs"] = changing
         if not row:
-            lines.append(f"| {control} | {phase} | | | | | | nothing changes in either |")
+            lines.append(f"| {control} | {phase} | | | | | | | nothing changes in either |")
         elif len(row) == 1:
             off += 1
-            lines.append(f"| {control} | {phase} | | | | | | **changes only in "
+            lines.append(f"| {control} | {phase} | | | | | | | **changes only in "
                          f"{'WinUI 3' if 'reference' in row else 'the theme'}** |")
         else:
             a, b = row["reference"], row["theme"]
-            bad = [label for key, label in (("half", "half way"), ("most", "90%"))
-                   if abs(a[key] - b[key]) > TIME_TOLERANCE]
-            off += bool(bad)
-            cells = " | ".join(f"{a[k]:.0f} / {b[k]:.0f}" for k in ("half", "most", "settled", "steps", "answer"))
-            lines.append(f"| {control} | {phase} | {cells} | {'**off: ' + ', '.join(bad) + '**' if bad else 'ok'} |")
+            apart, later = compare(a["runs"], b["runs"])
+            bad = apart > APART_TOLERANCE
+            off += bad
+            cells = " | ".join(f"{a[k]:.0f} / {b[k]:.0f}" for k in ("half", "most", "settled", "steps"))
+            lines.append(f"| {control} | {phase} | {cells} | {apart:.0f} | {later:+d} | {'**off**' if bad else 'ok'} |")
         if "reference" in apps and "theme" in apps:
             top, bottom = strip(apps["reference"][0]), strip(apps["theme"][0])
             sheet = Image.new("RGB", (max(top.width, bottom.width), top.height + bottom.height + 6), (128, 128, 128))
