@@ -17288,7 +17288,7 @@ QuirkProbeHoverFirstRow(NSView *view, BOOL hovered)
   [table mouseMoved: moved];
 }
 
-/* A state change as it's drawn at once, and 300ms later, each against the
+/* A state change as it's drawn at once, and 450ms later, each against the
    new state drawn with animations off: the first is on its way, the last
    has arrived. The new state is drawn as the animation's frames are, from
    -setNeedsDisplay:, since libs-gui's redraw of a view marked for display
@@ -17314,13 +17314,13 @@ QuirkProbeAnimatesBy(NSView *view, void (*change)(NSView *, BOOL), NSUInteger mi
   change(view, YES);
   [view display];
   start = QuirkProbeDifferingPixels(QuirkProbeRender(view), target);
-  QuirkProbeDispatchEvents(0.3);
+  QuirkProbeDispatchEvents(0.45);
   end = QuirkProbeDifferingPixels(QuirkProbeRender(view), target);
   [defaults setBool: NO forKey: @"WinUIThemeAnimations"];
   change(view, NO);
   [view display];
   [defaults setBool: YES forKey: @"WinUIThemeAnimations"];
-  *detail = [NSString stringWithFormat: @"%lu px from the new state as it changes, %lu after 300ms",
+  *detail = [NSString stringWithFormat: @"%lu px from the new state as it changes, %lu after 450ms",
                                         (unsigned long)start, (unsigned long)end];
   return start >= minimum && end <= 2;
 }
@@ -18689,7 +18689,8 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
       [self fail: @"motion-check-draws-in" detail: detail];
     }
 
-  /* A radio's dot grows in as it's checked (#105). */
+  /* A radio's dot grows as it's pressed (#105): WinUI's does then, and
+     checking one in code shows its dot at once. */
   {
     NSButton *radio = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(290, 26, 30, 20)]);
 
@@ -18697,8 +18698,8 @@ QuirkProbeGlidePointer(NSPoint from, NSPoint to)
     [radio setTitle: @""];
     [[window contentView] addSubview: radio];
     [radio display];
-    /* The dot alone changes as it grows: a 12px circle's pixels. */
-    if (QuirkProbeAnimatesBy(radio, QuirkProbeCheck, 16, &detail))
+    /* The dot alone changes as it grows, from 4 to 10px across. */
+    if (QuirkProbeAnimatesBy(radio, QuirkProbePress, 16, &detail))
       {
         [self pass: @"motion-radio-dot-grows" detail: detail];
       }

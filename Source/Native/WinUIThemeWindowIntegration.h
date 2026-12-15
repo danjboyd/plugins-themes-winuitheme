@@ -76,5 +76,9 @@ void WinUIThemeWindowIntegrationSuspendTransitions(NSWindow *window, NSWindow *o
    screen as far as Windows and libs-back know, and paints, but the
    desktop doesn't show it. NO when it can't be done. */
 BOOL WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked);
+/* Shows only the part of the window between `bottom` and `top`, in points
+   up from its foot; the whole window, with its shadow, once that's all of
+   it. NO where it can't. */
+BOOL WinUIThemeWindowIntegrationReveal(NSWindow *window, CGFloat bottom, CGFloat top);
 
 #endif

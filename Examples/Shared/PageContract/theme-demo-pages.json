@@ -218,6 +218,22 @@
       ]
     },
     {
+      "id": "behaviour",
+      "title": "Behaviour",
+      "description": "Controls that report their state, for comparing the keyboard and pointer with WinUI's.",
+      "sections": [
+        {
+          "id": "behaviour",
+          "title": "Behaviour",
+          "fixtures": [
+            { "id": "button", "kind": "button", "title": "Button" },
+            { "id": "menu", "kind": "menu", "title": "Context menu" },
+            { "id": "dialog", "kind": "dialog", "title": "Dialog" }
+          ]
+        }
+      ]
+    },
+    {
       "id": "specimens",
       "title": "Specimens",
       "description": "One of each control at fixed positions, measured against the WinUI 3 reference app's.",

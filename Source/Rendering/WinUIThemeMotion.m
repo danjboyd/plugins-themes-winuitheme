@@ -31,10 +31,14 @@
 #endif
 
 /* Motion (#105). WinUI eases between visual states rather than jumping:
-   a control's fills cross-fade when the pointer comes and goes and when
+   a button's fills cross-fade when the pointer comes and goes and when
    it's pressed (BrushTransition, 83ms); a toggle switch's knob slides and
    a checkbox's tick draws in; flyouts and menus fade in as they open,
-   sliding into place, and dialogs fade in.
+   sliding into place, and dialogs fade in. Accent fills, check boxes and
+   radio buttons change at once, as WinUI's do. The durations and curves
+   are those of WinUI's control templates (generic.xaml); the tick's and
+   the knob's, which are built into WinUI, were measured from it
+   (Tests/Scripts/Record-Motion.ps1).
 
    One clock drives it all. A drawing function asks for an animated value
    (WinUIThemeAnimatedValue) with the state it wants to show; while a
@@ -57,6 +61,7 @@ static const NSTimeInterval WinUIThemeMotionTick = 1.0 / 60.0;
   CGFloat to;
   NSTimeInterval start;
   NSTimeInterval duration;
+  WinUIThemeCurve curve;
 }
 @end
 
@@ -190,8 +195,56 @@ WinUIThemeEaseOut(CGFloat t)
   return 1.0 - (inverse * inverse * inverse);
 }
 
+/* A cubic Bezier easing from (0,0) to (1,1), as a XAML KeySpline or a
+   composition easing function gives it: how far along at time t. */
+static CGFloat
+WinUIThemeBezier(CGFloat x1, CGFloat y1, CGFloat x2, CGFloat y2, CGFloat t)
+{
+  CGFloat low = 0.0, high = 1.0, s = t;
+  int step;
+
+  if (t <= 0.0 || t >= 1.0)
+    {
+      return t <= 0.0 ? 0.0 : 1.0;
+    }
+  for (step = 0; step < 24; step++)
+    {
+      CGFloat u = 1.0 - s;
+
+      if (3.0 * u * u * s * x1 + 3.0 * u * s * s * x2 + s * s * s < t)
+        {
+          low = s;
+        }
+      else
+        {
+          high = s;
+        }
+      s = (low + high) / 2.0;
+    }
+  return 3.0 * (1.0 - s) * (1.0 - s) * s * y1 + 3.0 * (1.0 - s) * s * s * y2 + s * s * s;
+}
+
+static CGFloat
+WinUIThemeEase(WinUIThemeCurve curve, CGFloat t)
+{
+  switch (curve)
+    {
+      case WinUIThemeCurveLinear:
+        return MIN(1.0, MAX(0.0, t));
+      case WinUIThemeCurveReposition:
+        return WinUIThemeBezier(0.1, 0.9, 0.2, 1.0, t);
+      case WinUIThemeCurveTick:
+        return WinUIThemeBezier(0.55, 0.0, 0.0, 1.0, t);
+      case WinUIThemeCurveSettle:
+      default:
+        /* ControlFastOutSlowInKeySpline. */
+        return WinUIThemeBezier(0.0, 0.0, 0.0, 1.0, t);
+    }
+}
+
 CGFloat
-WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInterval duration)
+WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInterval duration,
+                        WinUIThemeCurve curve)
 {
   WinUIThemeTransition *transition = nil;
   NSTimeInterval now;
@@ -217,7 +270,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
   now = WinUIThemeMotionNow();
   if (transition->to != target)
     {
-      CGFloat current = WinUIThemeAnimatedValue(view, key, transition->to, 0.0);
+      CGFloat current = WinUIThemeAnimatedValue(view, key, transition->to, 0.0, transition->curve);
 
       if (WinUIThemeAnimationsEnabled() == NO || duration <= 0.0 || [view window] == nil)
         {
@@ -229,6 +282,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
           /* Turning back part way runs from where the value is now. */
           transition->from = current;
           transition->duration = duration;
+          transition->curve = curve;
           [[WinUIThemeMotionClock sharedClock] animate: view until: now + duration];
         }
       transition->to = target;
@@ -246,7 +300,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
       transition->from = transition->to;
       return transition->to;
     }
-  return transition->from + (transition->to - transition->from) * WinUIThemeEaseOut(MAX(0.0, t));
+  return transition->from + (transition->to - transition->from) * WinUIThemeEase(transition->curve, t);
 }
 
 /* WinUI's ControlFasterAnimationDuration, the brush transitions of a
@@ -260,28 +314,39 @@ CGFloat
 WinUIThemeHoverAmount(NSView *view, BOOL hovered)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeHoverAmountKey, hovered ? 1.0 : 0.0,
-                                 WinUIThemeStateFadeDuration);
+                                 WinUIThemeStateFadeDuration, WinUIThemeCurveLinear);
 }
 
 CGFloat
 WinUIThemePressAmount(NSView *view, BOOL pressed)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemePressAmountKey, pressed ? 1.0 : 0.0,
-                                 WinUIThemeStateFadeDuration);
+                                 WinUIThemeStateFadeDuration, WinUIThemeCurveLinear);
 }
 
-/* ControlFastAnimationDuration: a toggle switch's knob crossing, and a
-   checkbox's tick drawing in. */
-static const NSTimeInterval WinUIThemeToggleDuration = 0.167;
+/* A toggle switch's knob crossing: RepositionThemeAnimation. */
+static const NSTimeInterval WinUIThemeRepositionDuration = 0.367;
+/* A checkbox's tick drawing in: WinUI's AnimatedAcceptVisualSource. */
+static const NSTimeInterval WinUIThemeTickDuration = 0.317;
 
 static char WinUIThemeToggleAmountKey;
+static char WinUIThemeToggleColorKey;
 static char WinUIThemeCheckAmountKey;
 
 CGFloat
 WinUIThemeToggleAmount(NSView *view, BOOL on)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeToggleAmountKey, on ? 1.0 : 0.0,
-                                 WinUIThemeToggleDuration);
+                                 WinUIThemeRepositionDuration, WinUIThemeCurveReposition);
+}
+
+/* The switch's colours: turning on, the accent track fades in over the off
+   one; turning off, the off track is there at once. */
+CGFloat
+WinUIThemeToggleColorAmount(NSView *view, BOOL on)
+{
+  return WinUIThemeAnimatedValue(view, &WinUIThemeToggleColorKey, on ? 1.0 : 0.0,
+                                 on ? WinUIThemeStateFadeDuration : 0.0, WinUIThemeCurveLinear);
 }
 
 /* Checking draws the tick in; unchecking takes it away at once. */
@@ -289,7 +354,7 @@ CGFloat
 WinUIThemeCheckAmount(NSView *view, BOOL checked)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeCheckAmountKey, checked ? 1.0 : 0.0,
-                                 checked ? WinUIThemeToggleDuration : 0.0);
+                                 checked ? WinUIThemeTickDuration : 0.0, WinUIThemeCurveTick);
 }
 
 /* Fading a window in as it opens: menus and flyouts (WinUI's popup
@@ -307,9 +372,12 @@ WinUIThemeCheckAmount(NSView *view, BOOL checked)
   NSImage *_snapshot;
   NSColor *_background;
   CGFloat _scale;
+  CGFloat _offset;
 }
 - (id) initWithFrame: (NSRect)frame snapshot: (NSImage *)snapshot background: (NSColor *)background;
 - (void) setScale: (CGFloat)scale;
+- (void) setOffset: (CGFloat)offset;
+- (void) setSnapshot: (NSImage *)snapshot;
 @end
 
 @implementation WinUIThemeDialogScaleView
@@ -349,6 +417,19 @@ WinUIThemeCheckAmount(NSView *view, BOOL checked)
   [self setNeedsDisplay: YES];
 }
 
+/* How far up from its place the content is drawn. */
+- (void) setOffset: (CGFloat)offset
+{
+  _offset = offset;
+  [self setNeedsDisplay: YES];
+}
+
+- (void) setSnapshot: (NSImage *)snapshot
+{
+  ASSIGN(_snapshot, snapshot);
+  [self setNeedsDisplay: YES];
+}
+
 - (void) drawRect: (NSRect)rect
 {
   NSRect bounds = [self bounds];
@@ -357,7 +438,7 @@ WinUIThemeCheckAmount(NSView *view, BOOL checked)
   [_background set];
   NSRectFill(rect);
   [_snapshot drawInRect: NSMakeRect(NSMidX(bounds) - size.width / 2.0,
-                                    NSMidY(bounds) - size.height / 2.0,
+                                    NSMidY(bounds) - size.height / 2.0 + _offset,
                                     size.width, size.height)
                fromRect: NSZeroRect
               operation: NSCompositeSourceOver
@@ -377,11 +458,18 @@ WinUIThemeCheckAmount(NSView *view, BOOL checked)
   NSPoint _last;
   CGFloat _scaleFrom;
   WinUIThemeDialogScaleView *_scaled;
+  BOOL _reveals;
+  CGFloat _revealFrom;
+  CGFloat _dropFrom;
+  BOOL _contentChanged;
 }
 - (id) initWithWindow: (NSWindow *)window
              duration: (NSTimeInterval)duration
                 slide: (NSSize)slide;
 - (void) scaleContentFrom: (CGFloat)scale;
+- (void) revealFrom: (CGFloat)height;
+- (void) dropContentFrom: (CGFloat)offset;
+- (void) contentChanged;
 - (void) scaleTo: (CGFloat)eased;
 - (void) finish;
 @end
@@ -431,30 +519,65 @@ static NSMapTable *WinUIThemeWindowFades = nil;
     }
 }
 
+/* The window grows both ways from `height`, in points up from its foot. */
+- (void) revealFrom: (CGFloat)height
+{
+  _revealFrom = height;
+  _reveals = WinUIThemeWindowIntegrationReveal(_window, height - 0.5, height + 0.5);
+}
+
+/* The content slides into the window from `offset` above its place (below,
+   when negative), cut off at the edge it comes from. The window stays
+   put: one that moved had its items pass under a still pointer. */
+- (void) dropContentFrom: (CGFloat)offset
+{
+  _dropFrom = offset;
+}
+
+/* What the menu shows changed while its snapshot is over it. */
+- (void) contentChanged
+{
+  _contentChanged = YES;
+  [_scaled setNeedsDisplay: YES];
+}
+
+- (NSImage *) contentSnapshot
+{
+  NSView *content = [_window contentView];
+  NSBitmapImageRep *rep = [content bitmapImageRepForCachingDisplayInRect: [content bounds]];
+  NSImage *snapshot = nil;
+
+  if (rep == nil)
+    {
+      return nil;
+    }
+  [content cacheDisplayInRect: [content bounds] toBitmapImageRep: rep];
+  snapshot = AUTORELEASE([[NSImage alloc] initWithSize: [content bounds].size]);
+  [snapshot addRepresentation: rep];
+  return snapshot;
+}
+
 /* The snapshot over the content, once the window has drawn it: on the
    first frame, as the window is shown after the fade begins. */
 - (void) coverContent
 {
   NSView *content = [_window contentView];
   NSView *frameView = [content superview];
-  NSBitmapImageRep *rep = nil;
   NSImage *snapshot = nil;
 
-  if (_scaled != nil || _scaleFrom <= 1.0 || content == nil || frameView == nil
+  if (_scaled != nil || (_scaleFrom <= 1.0 && _dropFrom == 0.0) || content == nil || frameView == nil
       || [_window isVisible] == NO)
     {
       return;
     }
   [_window displayIfNeeded];
-  rep = [content bitmapImageRepForCachingDisplayInRect: [content bounds]];
-  if (rep == nil)
+  snapshot = [self contentSnapshot];
+  if (snapshot == nil)
     {
       _scaleFrom = 0.0;
+      _dropFrom = 0.0;
       return;
     }
-  [content cacheDisplayInRect: [content bounds] toBitmapImageRep: rep];
-  snapshot = AUTORELEASE([[NSImage alloc] initWithSize: [content bounds].size]);
-  [snapshot addRepresentation: rep];
   _scaled = [[WinUIThemeDialogScaleView alloc] initWithFrame: [content frame]
                                                     snapshot: snapshot
                                                   background: [_window backgroundColor]];
@@ -478,6 +601,31 @@ static NSMapTable *WinUIThemeWindowFades = nil;
       return;
     }
   [_scaled setScale: _scaleFrom + (1.0 - _scaleFrom) * eased];
+}
+
+/* The content `eased` of the way to its place, and the part of the window
+   it has reached. */
+- (void) dropTo: (CGFloat)eased
+{
+  CGFloat height = NSHeight([_window frame]);
+  CGFloat offset = round(_dropFrom * (1.0 - eased));
+
+  if (_scaled == nil || NSEqualRects([_scaled frame], [[_window contentView] frame]) == NO)
+    {
+      return;
+    }
+  if (_contentChanged)
+    {
+      NSImage *snapshot = [self contentSnapshot];
+
+      if (snapshot != nil)
+        {
+          [_scaled setSnapshot: snapshot];
+        }
+    }
+  [_scaled setOffset: offset];
+  [_window displayIfNeeded];
+  WinUIThemeWindowIntegrationReveal(_window, MAX(0.0, offset), height - MAX(0.0, -offset));
 }
 
 /* Where the slide has the window at `eased`, unless the app moved it. */
@@ -506,11 +654,33 @@ static NSMapTable *WinUIThemeWindowFades = nil;
       [self finish];
       return;
     }
+  if (_reveals)
+    {
+      CGFloat eased = WinUIThemeEase(WinUIThemeCurveReposition, MAX(0.0, t));
+
+      WinUIThemeWindowIntegrationReveal(_window, _revealFrom * (1.0 - eased) - 0.5 * (1.0 - eased),
+        _revealFrom + (NSHeight([_window frame]) - _revealFrom) * eased + 0.5 * (1.0 - eased));
+      if ([_window alphaValue] < 1.0)
+        {
+          [_window setAlphaValue: 1.0];
+        }
+      return;
+    }
+  if (_dropFrom != 0.0)
+    {
+      [self coverContent];
+      [self dropTo: WinUIThemeEase(WinUIThemeCurveSettle, MAX(0.0, t))];
+      if ([_window alphaValue] < 1.0)
+        {
+          [_window setAlphaValue: 1.0];
+        }
+      return;
+    }
   if (_scaleFrom > 1.0)
     {
       [self coverContent];
       [_window setAlphaValue: MIN(1.0, MAX(0.0, t) * 3.0)];
-      [self scaleTo: WinUIThemeEaseOut(MAX(0.0, t))];
+      [self scaleTo: WinUIThemeEase(WinUIThemeCurveSettle, t)];
       return;
     }
   [_window setAlphaValue: WinUIThemeEaseOut(MAX(0.0, t))];
@@ -527,6 +697,10 @@ static NSMapTable *WinUIThemeWindowFades = nil;
     {
       [self slideTo: 1.0];
       [self scaleTo: 1.0];
+      if (_reveals || _dropFrom != 0.0)
+        {
+          WinUIThemeWindowIntegrationReveal(window, 0.0, NSHeight([window frame]));
+        }
       _window = nil;
       [window setAlphaValue: 1.0];
       NSMapRemove(WinUIThemeWindowFades, window);
@@ -564,6 +738,15 @@ void
 WinUIThemeFadeInWindow(NSWindow *window, NSTimeInterval duration)
 {
   WinUIThemeOpenWindow(window, duration, NSZeroSize);
+}
+
+void
+WinUIThemeOpeningContentChanged(NSWindow *window)
+{
+  if (window != nil && WinUIThemeWindowFades != nil)
+    {
+      [(WinUIThemeWindowFade *)NSMapGet(WinUIThemeWindowFades, window) contentChanged];
+    }
 }
 
 BOOL
@@ -611,6 +794,10 @@ WinUIThemeWindowFadesInWhenShown(NSWindow *window)
 /* WinUI's popup theme transition, about 167ms, and its distance. */
 static const NSTimeInterval WinUIThemeOpenFadeDuration = 0.167;
 static const CGFloat WinUIThemeOpenSlideDistance = 8.0;
+/* WinUI's MenuFlyout, as recorded: opaque at once, its content slides from
+   half its height over 250ms, cut off at the edge it opens from. */
+static const NSTimeInterval WinUIThemeMenuOpenDuration = 0.25;
+static const CGFloat WinUIThemeMenuClosedRatio = 0.5;
 /* WinUI's ContentDialog opening: 250ms, from 105%. */
 static const NSTimeInterval WinUIThemeDialogOpenDuration = 0.25;
 static const CGFloat WinUIThemeDialogOpenScale = 1.05;
@@ -673,6 +860,67 @@ WinUIThemeWindowSlideOffset(NSWindow *window)
    foot opens upwards from it; it then stays on the screen. A context menu
    is a menu panel with no supermenu whose top-left corner is at the
    pointer: pop-up lists and the menu bar's menus are placed elsewhere. */
+/* WinUI's SplitOpenThemeAnimation, as recorded: a ComboBox's list grows
+   from the middle of the control, and its shadow comes after. */
+static const NSTimeInterval WinUIThemeDropDownOpenDuration = 0.25;
+static NSMenuView *WinUIThemeDropDownMenuView = nil;
+static NSInteger WinUIThemeDropDownIndex = -1;
+static NSRect WinUIThemeDropDownCell;
+
+void
+WinUIThemeSetDropDownList(NSMenuView *menuView, NSInteger index, NSRect cell)
+{
+  WinUIThemeDropDownMenuView = menuView;
+  WinUIThemeDropDownIndex = index;
+  WinUIThemeDropDownCell = cell;
+}
+
+/* Puts the list over its control, the selected item on it, on the screen.
+   Answers where the control's middle is, up from the list's foot; -1 for
+   another window. */
+static CGFloat
+WinUIThemePlaceDropDownList(NSWindow *window)
+{
+  NSMenuView *view = WinUIThemeDropDownMenuView;
+  NSRect frame = [window frame];
+  NSRect visible = [[window screen] visibleFrame];
+  NSRect item;
+  CGFloat middle = NSMidY(WinUIThemeDropDownCell);
+
+  if (view == nil || [view window] != window || WinUIThemeDropDownIndex >= [[view menu] numberOfItems])
+    {
+      return -1.0;
+    }
+  item = [view convertRect: [view rectOfItemAtIndex: WinUIThemeDropDownIndex] toView: nil];
+  frame.origin.y = round(middle - NSMidY(item));
+  if (NSIsEmptyRect(visible) == NO)
+    {
+      frame.origin.y = MAX(NSMinY(visible), MIN(NSMinY(frame), NSMaxY(visible) - NSHeight(frame)));
+    }
+  [window setFrameOrigin: frame.origin];
+  return MIN(NSHeight(frame), MAX(0.0, middle - NSMinY(frame)));
+}
+
+static BOOL WinUIThemeWindowIsDialog(NSWindow *window);
+
+static BOOL WinUIThemeContextMenuAnchored = NO;
+static NSPoint WinUIThemeContextMenuAnchor;
+
+/* A context menu asked for from the keyboard opens at its view, not at
+   the pointer. */
+void
+WinUIThemeSetContextMenuAnchor(NSPoint point)
+{
+  WinUIThemeContextMenuAnchored = YES;
+  WinUIThemeContextMenuAnchor = point;
+}
+
+void
+WinUIThemeClearContextMenuAnchor(void)
+{
+  WinUIThemeContextMenuAnchored = NO;
+}
+
 static void
 WinUIThemeFlipContextMenu(NSWindow *window)
 {
@@ -693,6 +941,13 @@ WinUIThemeFlipContextMenu(NSWindow *window)
       return;
     }
   menu = [window performSelector: @selector(_menu)];
+  if (WinUIThemeContextMenuAnchored && menu != nil && [menu supermenu] == nil && [menu isTransient])
+    {
+      WinUIThemeContextMenuAnchored = NO;
+      pointer = WinUIThemeContextMenuAnchor;
+      [window setFrameTopLeftPoint: pointer];
+      frame = [window frame];
+    }
   if (menu == nil || [menu supermenu] != nil || menu == [NSApp mainMenu]
       || fabs(NSMinX(frame) - pointer.x) > 2.0 || fabs(NSMaxY(frame) - pointer.y) > 2.0)
     {
@@ -722,6 +977,12 @@ WinUIThemeFlipContextMenu(NSWindow *window)
     {
       [window setFrameOrigin: origin];
     }
+}
+
+BOOL
+WinUIThemeWindowIsAlert(NSWindow *window)
+{
+  return WinUIThemeWindowIsDialog(window);
 }
 
 /* A dialog: an alert, as WinUI's ContentDialog fades in. */
@@ -913,6 +1174,7 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL shown = NO;
   BOOL hold = NO;
   BOOL cloaked = NO;
+  CGFloat dropDown = -1.0;
 
   if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
     {
@@ -964,17 +1226,41 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
         }
       /* Before the slide, which comes from the side it opens on. */
       WinUIThemeFlipContextMenu(window);
+      dropDown = WinUIThemePlaceDropDownList(window);
       if (swap)
         {
           hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
         }
       else if (WinUIThemeWindowFadesInWhenShown(window))
         {
+          NSSize slide = WinUIThemeWindowSlideOffset(window);
+          /* A submenu comes from its menu's side and keeps the fade. */
+          BOOL drops = dropDown < 0.0 && WinUIThemeWindowIsMenuPanel(window) && slide.height != 0.0;
+          WinUIThemeWindowFade *fade = nil;
+
+          if (dropDown >= 0.0)
+            {
+              fade = WinUIThemeOpenWindow(window, WinUIThemeDropDownOpenDuration, NSZeroSize);
+            }
+          else if (drops)
+            {
+              fade = WinUIThemeOpenWindow(window, WinUIThemeMenuOpenDuration, NSZeroSize);
+              [fade dropContentFrom: (slide.height > 0.0 ? 1.0 : -1.0)
+                * ceil(NSHeight([window frame]) * WinUIThemeMenuClosedRatio)];
+            }
+          else
+            {
+              fade = WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration, slide);
+            }
+
           /* Animations off: no fade to hide the first frame. */
-          if (WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
-                                   WinUIThemeWindowSlideOffset(window)) == nil)
+          if (fade == nil)
             {
               hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
+            }
+          else if (dropDown >= 0.0)
+            {
+              [fade revealFrom: dropDown];
             }
         }
       else if (WinUIThemeWindowIsDialog(window))
@@ -1027,6 +1313,10 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       [window display];
       [window flushWindow];
+    }
+  if (dialog && [window isVisible])
+    {
+      WinUIThemeFocusAlert(window);
     }
   if (cloaked)
     {

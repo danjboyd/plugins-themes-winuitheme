@@ -121,6 +121,7 @@ public sealed partial class MainWindow : Window
         _pages.Add(new ReferencePage("surfaces", "More Surfaces", "Colour, date and level controls, groups, forms, column browsing, tool tips and icons.", BuildSurfacesPage));
         _pages.Add(new ReferencePage("specimens", "Specimens", "One of each control at fixed positions, measured against ThemeDemo's.", BuildSpecimensPage));
         _pages.Add(new ReferencePage("states", "States", "Disabled, off, on and empty controls at fixed positions, measured against ThemeDemo's.", BuildStatesPage));
+        _pages.Add(new ReferencePage("behaviour", "Behaviour", "Controls that report their state, for comparing the keyboard and pointer with ThemeDemo's.", BehaviourPage.Build));
         _pages.Add(new ReferencePage("segmented", "Segmented", "The Toolkit's Segmented and WinUI's SelectorBar alone, for capturing them.", BuildSegmentedPage));
     }
 

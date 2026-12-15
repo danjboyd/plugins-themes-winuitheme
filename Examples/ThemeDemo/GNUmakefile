@@ -9,6 +9,7 @@ ADDITIONAL_LDFLAGS += -L/clang64/lib
 ThemeDemo_OBJC_FILES = \
 	main.m \
 	TDAppDelegate.m \
+	TDBehaviourView.m \
 	TDCommandRunner.m \
 	TDContractLoader.m
 

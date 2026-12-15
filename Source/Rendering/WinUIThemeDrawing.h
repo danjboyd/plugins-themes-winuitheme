@@ -88,11 +88,22 @@ void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
    states as 0 to 1, fading over WinUI's 83ms; and a window fading in as it
    opens. */
 BOOL WinUIThemeAnimationsEnabled(void);
+/* How a value gets there: evenly, as colours fade; settling, WinUI's
+   ControlFastOutSlowInKeySpline, as sizes change; as a moved element
+   slides (RepositionThemeAnimation); or as the check glyph draws in. */
+typedef enum
+{
+  WinUIThemeCurveLinear,
+  WinUIThemeCurveSettle,
+  WinUIThemeCurveReposition,
+  WinUIThemeCurveTick
+} WinUIThemeCurve;
 CGFloat WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target,
-                                NSTimeInterval duration);
+                                NSTimeInterval duration, WinUIThemeCurve curve);
 CGFloat WinUIThemeHoverAmount(NSView *view, BOOL hovered);
 CGFloat WinUIThemePressAmount(NSView *view, BOOL pressed);
 CGFloat WinUIThemeToggleAmount(NSView *view, BOOL on);
+CGFloat WinUIThemeToggleColorAmount(NSView *view, BOOL on);
 CGFloat WinUIThemeCheckAmount(NSView *view, BOOL checked);
 void WinUIThemeFadeInWindow(NSWindow *window, NSTimeInterval duration);
 BOOL WinUIThemeWindowIsFadingIn(NSWindow *window);
@@ -300,6 +311,31 @@ BOOL WinUIThemeAppIsForeground(void);
    WinUIThemeMenuBarKeyboard.m. -[NSApplication sendEvent:] offers it each
    event first; YES when it took the event. */
 BOOL WinUIThemeMenuBarHandleEvent(NSEvent *event);
+/* Alt's release, when it comes, isn't Alt pressed alone. */
+void WinUIThemeMenuBarAltIsNotAlone(void);
+
+/* The controls from the keyboard (#105), WinUIThemeControlKeyboard.m.
+   -[NSApplication sendEvent:] offers it each key after the menu bar; YES
+   when it took the key. `focusWasVisible`: whether the focus ring showed
+   before this key. */
+BOOL WinUIThemeControlHandleKey(NSEvent *event, BOOL focusWasVisible);
+BOOL WinUIThemePopupItemIsStop(NSMenu *menu, NSInteger index);
+NSInteger WinUIThemePopupIndexForKey(NSMenu *menu, NSInteger from, unichar key);
+/* An alert (NSAlert's panel), and the keyboard given to it as it shows. */
+BOOL WinUIThemeWindowIsAlert(NSWindow *window);
+void WinUIThemeFocusAlert(NSWindow *window);
+/* The next menu tracked was opened by a key: it starts with an item
+   highlighted (WinUIThemeMenuTracking.m). */
+void WinUIThemeMenuOpensFromKeyboard(BOOL keyboard);
+/* Where the next context menu's top-left corner goes, on the screen, in
+   place of the pointer (WinUIThemeMotion.m). */
+void WinUIThemeSetContextMenuAnchor(NSPoint point);
+void WinUIThemeClearContextMenuAnchor(void);
+/* A menu's highlight moved, perhaps while it's still opening. */
+void WinUIThemeOpeningContentChanged(NSWindow *window);
+/* A drop-down's list about to open from a control at `cell`, on the
+   screen: it goes over it, its item `index` on the control. nil after. */
+void WinUIThemeSetDropDownList(NSMenuView *menuView, NSInteger index, NSRect cell);
 /* Whether menu titles show their access keys underlined (Alt held, or the
    bar reached from the keyboard), and the part of a title to underline. */
 BOOL WinUIThemeMenuAccessKeysVisible(void);
