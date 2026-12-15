@@ -23,7 +23,7 @@ from PIL import Image
 
 TIME_TOLERANCE = 34     # ms: two frames at 60Hz
 MOVED = 0.03            # progress that counts as having started
-VISIBLE = 6             # a channel's change that counts as visible
+VISIBLE = 3             # a channel's change that counts as visible
 STRIP = [0, 17, 33, 50, 67, 83, 117, 167, 250, 400]
 
 

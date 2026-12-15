@@ -842,8 +842,8 @@ WinUIThemeDrawTableHover(WinUITheme *theme, NSTableView *tableView, NSRect clipR
     NSNumber *stored = objc_getAssociatedObject(tableView, &WinUIThemeHoverRowKey);
     NSNumber *last = objc_getAssociatedObject(tableView, &WinUIThemeHoverLastRowKey);
     BOOL over = (WinUIThemeTableHoverRow(tableView) >= 0);
-    CGFloat amountIn = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, over ? 1.0 : 0.0, 0.083);
-    CGFloat amountOut = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, 0.0, 0.083);
+    CGFloat amountIn = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, over ? 1.0 : 0.0, 0.083, WinUIThemeCurveLinear);
+    CGFloat amountOut = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
     NSInteger rows[2];
     CGFloat amounts[2];
     int i;
@@ -1141,7 +1141,7 @@ WinUIThemeMenuItemFade(NSMenuItemCell *cell, NSView *controlView, BOOL highlight
     }
   if (highlighted)
     {
-      return WinUIThemeAnimatedValue(controlView, &WinUIThemeMenuFadeInKey, 1.0, 0.083);
+      return WinUIThemeAnimatedValue(controlView, &WinUIThemeMenuFadeInKey, 1.0, 0.083, WinUIThemeCurveLinear);
     }
   last = objc_getAssociatedObject(controlView, &WinUIThemeMenuFadeLastKey);
   index = [[(NSMenuView *)controlView menu] indexOfItem: [cell menuItem]];
@@ -1149,7 +1149,7 @@ WinUIThemeMenuItemFade(NSMenuItemCell *cell, NSView *controlView, BOOL highlight
     {
       return 0.0;
     }
-  return WinUIThemeAnimatedValue(controlView, &WinUIThemeMenuFadeOutKey, 0.0, 0.083);
+  return WinUIThemeAnimatedValue(controlView, &WinUIThemeMenuFadeOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
 }
 
 - (void) drawBorderAndBackgroundForMenuItemCell: (NSMenuItemCell *)cell
@@ -2517,17 +2517,17 @@ WinUIThemeScreenUnderPointer(void)
     }
   if (old >= 0)
     {
-      CGFloat current = WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 1.0, 0.083);
+      CGFloat current = WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 1.0, 0.083, WinUIThemeCurveLinear);
 
       objc_setAssociatedObject(menuView, &WinUIThemeMenuFadeLastKey, [NSNumber numberWithInteger: old],
                                OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeOutKey, current, 0.0);
-      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeOutKey, 0.0, 0.083);
+      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeOutKey, current, 0.0, WinUIThemeCurveLinear);
+      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
     }
   if (index >= 0)
     {
-      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 0.0, 0.0);
-      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 1.0, 0.083);
+      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 0.0, 0.0, WinUIThemeCurveLinear);
+      WinUIThemeAnimatedValue(menuView, &WinUIThemeMenuFadeInKey, 1.0, 0.083, WinUIThemeCurveLinear);
     }
 }
 
@@ -2560,15 +2560,15 @@ WinUIThemeScreenUnderPointer(void)
              fades in from nothing. */
           if (old != nil && [old integerValue] >= 0)
             {
-              CGFloat current = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 1.0, 0.083);
+              CGFloat current = WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 1.0, 0.083, WinUIThemeCurveLinear);
 
               objc_setAssociatedObject(tableView, &WinUIThemeHoverLastRowKey, old,
                                        OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-              WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, current, 0.0);
-              WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, 0.0, 0.083);
+              WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, current, 0.0, WinUIThemeCurveLinear);
+              WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
             }
-          WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 0.0, 0.0);
-          WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 1.0, 0.083);
+          WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 0.0, 0.0, WinUIThemeCurveLinear);
+          WinUIThemeAnimatedValue(tableView, &WinUIThemeHoverInKey, 1.0, 0.083, WinUIThemeCurveLinear);
           objc_setAssociatedObject(tableView, &WinUIThemeHoverRowKey,
                                    [NSNumber numberWithInteger: row],
                                    OBJC_ASSOCIATION_RETAIN_NONATOMIC);

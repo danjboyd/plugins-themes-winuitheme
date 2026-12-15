@@ -88,11 +88,22 @@ void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
    states as 0 to 1, fading over WinUI's 83ms; and a window fading in as it
    opens. */
 BOOL WinUIThemeAnimationsEnabled(void);
+/* How a value gets there: evenly, as colours fade; settling, WinUI's
+   ControlFastOutSlowInKeySpline, as sizes change; as a moved element
+   slides (RepositionThemeAnimation); or as the check glyph draws in. */
+typedef enum
+{
+  WinUIThemeCurveLinear,
+  WinUIThemeCurveSettle,
+  WinUIThemeCurveReposition,
+  WinUIThemeCurveTick
+} WinUIThemeCurve;
 CGFloat WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target,
-                                NSTimeInterval duration);
+                                NSTimeInterval duration, WinUIThemeCurve curve);
 CGFloat WinUIThemeHoverAmount(NSView *view, BOOL hovered);
 CGFloat WinUIThemePressAmount(NSView *view, BOOL pressed);
 CGFloat WinUIThemeToggleAmount(NSView *view, BOOL on);
+CGFloat WinUIThemeToggleColorAmount(NSView *view, BOOL on);
 CGFloat WinUIThemeCheckAmount(NSView *view, BOOL checked);
 void WinUIThemeFadeInWindow(NSWindow *window, NSTimeInterval duration);
 BOOL WinUIThemeWindowIsFadingIn(NSWindow *window);

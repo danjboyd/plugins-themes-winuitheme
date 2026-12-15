@@ -31,10 +31,14 @@
 #endif
 
 /* Motion (#105). WinUI eases between visual states rather than jumping:
-   a control's fills cross-fade when the pointer comes and goes and when
+   a button's fills cross-fade when the pointer comes and goes and when
    it's pressed (BrushTransition, 83ms); a toggle switch's knob slides and
    a checkbox's tick draws in; flyouts and menus fade in as they open,
-   sliding into place, and dialogs fade in.
+   sliding into place, and dialogs fade in. Accent fills, check boxes and
+   radio buttons change at once, as WinUI's do. The durations and curves
+   are those of WinUI's control templates (generic.xaml); the tick's and
+   the knob's, which are built into WinUI, were measured from it
+   (Tests/Scripts/Record-Motion.ps1).
 
    One clock drives it all. A drawing function asks for an animated value
    (WinUIThemeAnimatedValue) with the state it wants to show; while a
@@ -57,6 +61,7 @@ static const NSTimeInterval WinUIThemeMotionTick = 1.0 / 60.0;
   CGFloat to;
   NSTimeInterval start;
   NSTimeInterval duration;
+  WinUIThemeCurve curve;
 }
 @end
 
@@ -190,8 +195,56 @@ WinUIThemeEaseOut(CGFloat t)
   return 1.0 - (inverse * inverse * inverse);
 }
 
+/* A cubic Bezier easing from (0,0) to (1,1), as a XAML KeySpline or a
+   composition easing function gives it: how far along at time t. */
+static CGFloat
+WinUIThemeBezier(CGFloat x1, CGFloat y1, CGFloat x2, CGFloat y2, CGFloat t)
+{
+  CGFloat low = 0.0, high = 1.0, s = t;
+  int step;
+
+  if (t <= 0.0 || t >= 1.0)
+    {
+      return t <= 0.0 ? 0.0 : 1.0;
+    }
+  for (step = 0; step < 24; step++)
+    {
+      CGFloat u = 1.0 - s;
+
+      if (3.0 * u * u * s * x1 + 3.0 * u * s * s * x2 + s * s * s < t)
+        {
+          low = s;
+        }
+      else
+        {
+          high = s;
+        }
+      s = (low + high) / 2.0;
+    }
+  return 3.0 * (1.0 - s) * (1.0 - s) * s * y1 + 3.0 * (1.0 - s) * s * s * y2 + s * s * s;
+}
+
+static CGFloat
+WinUIThemeEase(WinUIThemeCurve curve, CGFloat t)
+{
+  switch (curve)
+    {
+      case WinUIThemeCurveLinear:
+        return MIN(1.0, MAX(0.0, t));
+      case WinUIThemeCurveReposition:
+        return WinUIThemeBezier(0.1, 0.9, 0.2, 1.0, t);
+      case WinUIThemeCurveTick:
+        return WinUIThemeBezier(0.55, 0.0, 0.0, 1.0, t);
+      case WinUIThemeCurveSettle:
+      default:
+        /* ControlFastOutSlowInKeySpline. */
+        return WinUIThemeBezier(0.0, 0.0, 0.0, 1.0, t);
+    }
+}
+
 CGFloat
-WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInterval duration)
+WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInterval duration,
+                        WinUIThemeCurve curve)
 {
   WinUIThemeTransition *transition = nil;
   NSTimeInterval now;
@@ -217,7 +270,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
   now = WinUIThemeMotionNow();
   if (transition->to != target)
     {
-      CGFloat current = WinUIThemeAnimatedValue(view, key, transition->to, 0.0);
+      CGFloat current = WinUIThemeAnimatedValue(view, key, transition->to, 0.0, transition->curve);
 
       if (WinUIThemeAnimationsEnabled() == NO || duration <= 0.0 || [view window] == nil)
         {
@@ -229,6 +282,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
           /* Turning back part way runs from where the value is now. */
           transition->from = current;
           transition->duration = duration;
+          transition->curve = curve;
           [[WinUIThemeMotionClock sharedClock] animate: view until: now + duration];
         }
       transition->to = target;
@@ -246,7 +300,7 @@ WinUIThemeAnimatedValue(NSView *view, const void *key, CGFloat target, NSTimeInt
       transition->from = transition->to;
       return transition->to;
     }
-  return transition->from + (transition->to - transition->from) * WinUIThemeEaseOut(MAX(0.0, t));
+  return transition->from + (transition->to - transition->from) * WinUIThemeEase(transition->curve, t);
 }
 
 /* WinUI's ControlFasterAnimationDuration, the brush transitions of a
@@ -260,28 +314,39 @@ CGFloat
 WinUIThemeHoverAmount(NSView *view, BOOL hovered)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeHoverAmountKey, hovered ? 1.0 : 0.0,
-                                 WinUIThemeStateFadeDuration);
+                                 WinUIThemeStateFadeDuration, WinUIThemeCurveLinear);
 }
 
 CGFloat
 WinUIThemePressAmount(NSView *view, BOOL pressed)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemePressAmountKey, pressed ? 1.0 : 0.0,
-                                 WinUIThemeStateFadeDuration);
+                                 WinUIThemeStateFadeDuration, WinUIThemeCurveLinear);
 }
 
-/* ControlFastAnimationDuration: a toggle switch's knob crossing, and a
-   checkbox's tick drawing in. */
-static const NSTimeInterval WinUIThemeToggleDuration = 0.167;
+/* A toggle switch's knob crossing: RepositionThemeAnimation. */
+static const NSTimeInterval WinUIThemeRepositionDuration = 0.367;
+/* A checkbox's tick drawing in: WinUI's AnimatedAcceptVisualSource. */
+static const NSTimeInterval WinUIThemeTickDuration = 0.317;
 
 static char WinUIThemeToggleAmountKey;
+static char WinUIThemeToggleColorKey;
 static char WinUIThemeCheckAmountKey;
 
 CGFloat
 WinUIThemeToggleAmount(NSView *view, BOOL on)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeToggleAmountKey, on ? 1.0 : 0.0,
-                                 WinUIThemeToggleDuration);
+                                 WinUIThemeRepositionDuration, WinUIThemeCurveReposition);
+}
+
+/* The switch's colours: turning on, the accent track fades in over the off
+   one; turning off, the off track is there at once. */
+CGFloat
+WinUIThemeToggleColorAmount(NSView *view, BOOL on)
+{
+  return WinUIThemeAnimatedValue(view, &WinUIThemeToggleColorKey, on ? 1.0 : 0.0,
+                                 on ? WinUIThemeStateFadeDuration : 0.0, WinUIThemeCurveLinear);
 }
 
 /* Checking draws the tick in; unchecking takes it away at once. */
@@ -289,7 +354,7 @@ CGFloat
 WinUIThemeCheckAmount(NSView *view, BOOL checked)
 {
   return WinUIThemeAnimatedValue(view, &WinUIThemeCheckAmountKey, checked ? 1.0 : 0.0,
-                                 checked ? WinUIThemeToggleDuration : 0.0);
+                                 checked ? WinUIThemeTickDuration : 0.0, WinUIThemeCurveTick);
 }
 
 /* Fading a window in as it opens: menus and flyouts (WinUI's popup
@@ -510,7 +575,7 @@ static NSMapTable *WinUIThemeWindowFades = nil;
     {
       [self coverContent];
       [_window setAlphaValue: MIN(1.0, MAX(0.0, t) * 3.0)];
-      [self scaleTo: WinUIThemeEaseOut(MAX(0.0, t))];
+      [self scaleTo: WinUIThemeEase(WinUIThemeCurveSettle, t)];
       return;
     }
   [_window setAlphaValue: WinUIThemeEaseOut(MAX(0.0, t))];

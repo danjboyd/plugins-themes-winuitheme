@@ -200,8 +200,8 @@ WinUIThemeBrowserRowHoverAmount(NSView *view, NSCell *cell)
   stored = objc_getAssociatedObject(matrix, &WinUIThemeBrowserHoverRowKey);
   last = objc_getAssociatedObject(matrix, &WinUIThemeBrowserHoverLastRowKey);
   over = (stored != nil && [stored integerValue] >= 0 && WinUIThemeViewIsHovered(scrollView));
-  amountIn = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, over ? 1.0 : 0.0, 0.083);
-  amountOut = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, 0.0, 0.083);
+  amountIn = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, over ? 1.0 : 0.0, 0.083, WinUIThemeCurveLinear);
+  amountOut = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
   if (stored != nil && [stored integerValue] == row)
     {
       return amountIn;
@@ -477,15 +477,15 @@ WinUIThemeBrowserRowHoverAmount(NSView *view, NSCell *cell)
              fades in from nothing. */
           if (old != nil && [old integerValue] >= 0)
             {
-              CGFloat current = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 1.0, 0.083);
+              CGFloat current = WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 1.0, 0.083, WinUIThemeCurveLinear);
 
               objc_setAssociatedObject(matrix, &WinUIThemeBrowserHoverLastRowKey, old,
                                        OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-              WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, current, 0.0);
-              WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, 0.0, 0.083);
+              WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, current, 0.0, WinUIThemeCurveLinear);
+              WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverOutKey, 0.0, 0.083, WinUIThemeCurveLinear);
             }
-          WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 0.0, 0.0);
-          WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 1.0, 0.083);
+          WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 0.0, 0.0, WinUIThemeCurveLinear);
+          WinUIThemeAnimatedValue(matrix, &WinUIThemeBrowserHoverInKey, 1.0, 0.083, WinUIThemeCurveLinear);
           objc_setAssociatedObject(matrix, &WinUIThemeBrowserHoverRowKey,
                                    [NSNumber numberWithInteger: row],
                                    OBJC_ASSOCIATION_RETAIN_NONATOMIC);

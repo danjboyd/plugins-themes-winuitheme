@@ -4,7 +4,7 @@ param(
   [string]$ReferenceExe,
   [ValidateSet("light", "dark")]
   [string]$Mode = "light",
-  [int]$Repeats = 3,
+  [int]$Repeats = 6,
   [int]$TimeoutSeconds = 60
 )
 
@@ -71,6 +71,7 @@ namespace WinUIThemeMotion
         [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hWnd);
         [DllImport("user32.dll", SetLastError = true)] static extern uint SendInput(uint count, INPUT[] inputs, int size);
         [DllImport("user32.dll")] static extern int GetSystemMetrics(int index);
+        [DllImport("user32.dll")] static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
         [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
         [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr hWnd);
         [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr hWnd, IntPtr dc);
@@ -130,6 +131,7 @@ namespace WinUIThemeMotion
                 throw new InvalidOperationException("SendInput failed: " + Marshal.GetLastWin32Error());
         }
         public static void Move(int x, int y) { Mouse(0x8001, x, y); }
+        public static void Escape() { keybd_event(0x1B, 1, 0, IntPtr.Zero); keybd_event(0x1B, 1, 2, IntPtr.Zero); }
 
         sealed class Grabber : IDisposable
         {
@@ -198,6 +200,7 @@ namespace WinUIThemeMotion
                     if (action == "move") Move(px, py);
                     else if (action == "down") Mouse(0x0002, 0, 0);
                     else if (action == "up") Mouse(0x0004, 0, 0);
+                    else if (action == "click") { Mouse(0x0002, 0, 0); Mouse(0x0004, 0, 0); }
                     else throw new ArgumentException(action);
                     while (clock.ElapsedMilliseconds < milliseconds)
                     {
@@ -226,6 +229,7 @@ namespace WinUIThemeMotion
 $controls = @(
   @{ Page = "specimens"; Name = "button"; Slot = 12, 20, 128, 44; Point = 76, 40; Clicks = 1; Reset = $true },
   @{ Page = "specimens"; Name = "accent-button"; Slot = 148, 20, 128, 44; Point = 212, 40; Clicks = 1; Reset = $true },
+  @{ Page = "specimens"; Name = "combo-box"; Slot = 492, 8, 184, 120; Point = 560, 40; Clicks = 1; Reset = $true; Opens = $true },
   @{ Page = "states"; Name = "check-box"; Slot = 12, 84, 30, 40; Point = 26, 104; Clicks = 2; Reset = $true },
   @{ Page = "states"; Name = "toggle-switch"; Slot = 556, 84, 52, 40; Point = 582, 104; Clicks = 2; Reset = $true },
   @{ Page = "states"; Name = "radio-button"; Slot = 420, 84, 30, 40; Point = 434, 104; Clicks = 1; Reset = $false }
@@ -288,10 +292,22 @@ try {
             $sx, $sy, $sw, $sh = $control.Slot
             $px = $ox + $control.Point[0]; $py = $oy + $control.Point[1]
             for ($click = 1; $click -le $control.Clicks; $click++) {
-              foreach ($phase in @(@("enter", "move", $px, $py), @("press", "down", 0, 0), @("release", "up", 0, 0), @("leave", "move", $restX, $restY))) {
+              $phases = if ($control.Opens) {
+                # Its list opens; Escape closes it, unrecorded.
+                @(@("enter", "move", $px, $py), @("open", "click", 0, 0), @("leave", "move", $restX, $restY))
+              } else {
+                @(@("enter", "move", $px, $py), @("press", "down", 0, 0), @("release", "up", 0, 0), @("leave", "move", $restX, $restY))
+              }
+              foreach ($phase in $phases) {
                 $file = Join-Path $OutputDirectory "$app--$($control.Name)--$click-$($phase[0])--$repeat.frames"
                 $count = $recorder::Record($file, $ox + $sx, $oy + $sy, $sw, $sh, $phase[1], $phase[2], $phase[3], 500)
-                Start-Sleep -Milliseconds 150
+                if ($phase[0] -eq "open") {
+                  $recorder::Escape()
+                  Start-Sleep -Milliseconds 500
+                }
+                # Not a whole number of frames, so the repeats fall at
+                # different moments between them.
+                Start-Sleep -Milliseconds (150 + 7 * $repeat)
               }
             }
           }
