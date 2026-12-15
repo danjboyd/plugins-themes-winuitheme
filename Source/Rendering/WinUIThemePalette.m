@@ -89,7 +89,8 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
       headerBackground = WinUIThemeRGB(36, 36, 36);
       textColor = WinUIThemeRGB(245, 245, 245);
       secondaryTextColor = WinUIThemeRGB(198, 198, 198);
-      disabledTextColor = WinUIThemeRGB(155, 155, 155);
+      /* TextFillColorDisabled (white at 36%) over a disabled control. */
+      disabledTextColor = WinUIThemeRGB(120, 120, 120);
       shadowColor = WinUIThemeRGB(74, 74, 74);
       darkShadowColor = WinUIThemeRGB(16, 16, 16);
       separatorColor = WinUIThemeRGB(66, 66, 66);
@@ -118,7 +119,8 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
       headerBackground = WinUIThemeRGB(247, 247, 248);
       textColor = WinUIThemeRGB(22, 22, 22);
       secondaryTextColor = WinUIThemeRGB(84, 84, 84);
-      disabledTextColor = WinUIThemeRGB(118, 118, 118);
+      /* TextFillColorDisabled (black at 36%) over a disabled control. */
+      disabledTextColor = WinUIThemeRGB(157, 157, 157);
       shadowColor = WinUIThemeRGB(209, 209, 209);
       darkShadowColor = WinUIThemeRGB(168, 168, 168);
       separatorColor = WinUIThemeRGB(226, 226, 226);

@@ -66,9 +66,9 @@ $configurationArguments = @{
   # between pixels where 1.5 often lands on them. CI runs it.
   "scaled-125"    = @("--mode", "light", "-GSScaleFactor", "1.25")
   # The scheme unpinned (no --mode), so the theme follows Windows: only the
-  # live light/dark switch check runs (#46). It writes HKCU AppsUseLightTheme
-  # and restores it, so it does nothing outside a CI runner. CI runs it.
-  "system"        = @("-ProbeOnly", "checkLiveAppearanceSwitch")
+  # live light/dark (#46) and contrast (#184) switch checks run. They change the
+  # user's Windows settings and restore them, so they skip outside a CI runner.
+  "system"        = @("-ProbeOnly", "checkLiveAppearanceSwitch:checkLiveContrastSwitch")
   # A live switch between WinUITheme and a second theme overriding the same
   # method, there and back 5 times (gui-theme-live-switch). Alone, since a
   # loop between the two overrides can overflow the stack and end the
