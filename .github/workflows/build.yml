@@ -2,8 +2,9 @@ name: build
 
 # Builds the theme, QuirkProbe and ThemeDemo on Windows on every push and pull request,
 # with MSYS2's CLANG64 GNUstep packages (the stock libs-back, not the carried
-# one), then runs QuirkProbe's light and scaled-125 configurations. The full matrix, the
-# carried backend and the pointer checks still run by hand (see
+# one), then runs QuirkProbe's light and scaled-125 configurations. quirkprobe-matrix.yml runs
+# all eleven configurations on demand (backend=carry for the carried libs-back); the
+# pointer checks still run by hand (see
 # Docs/RELEASE_READINESS.md, "Tests and measurements").
 
 on:
@@ -74,10 +75,10 @@ jobs:
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           make -C Examples/ThemeDemo -j4
 
-      - name: QuirkProbe (light, scaled-125)
+      - name: QuirkProbe (light, scaled-125, live light/dark switch)
         shell: pwsh
         run: |
-          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration light,scaled-125 -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
+          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration light,scaled-125,system -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
           exit $LASTEXITCODE
 
       - name: Upload QuirkProbe output

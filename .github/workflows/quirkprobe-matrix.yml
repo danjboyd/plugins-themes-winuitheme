@@ -1,0 +1,168 @@
+name: quirkprobe-matrix
+
+# Runs every QuirkProbe configuration on a GitHub-hosted Windows runner, one
+# job per configuration, with MSYS2's CLANG64 GNUstep packages (the stock
+# libs-back). build.yml runs only light and scaled-125 on each push; this
+# runs all of them on demand (Actions > quirkprobe-matrix > Run workflow, or
+# gh workflow run quirkprobe-matrix.yml). App tests no longer run on the shared
+# Windows VM (GNUstep apps write their port names to the user's
+# HKCU\Software\GNUstepNSMessagePort), so this is where the matrix runs.
+# Pointer checks stay off (-Pointer is not passed).
+#
+# backend=carry lays danjboyd/libs-back's carry-0.32.0.5 package (the back end
+# WinUITheme's installers ship, and gnustep-packager's MSI workflow installs)
+# over the runner's MSYS2 after checking its SHA-256. The scaled-* configurations
+# force GSScaleFactor, which contradicts the carried back end's per-monitor DPI
+# on a 100% monitor (see Invoke-QuirkProbe.ps1), so run them on stock.
+
+on:
+  workflow_dispatch:
+    inputs:
+      configurations:
+        description: "Comma-separated configurations (empty runs all)"
+        required: false
+        default: ""
+      backend:
+        description: "libs-back to run on: stock (MSYS2's), carry (danjboyd/libs-back carry-0.32.0.5), or carry-src (built from libs_back_ref)"
+        required: false
+        default: stock
+        type: choice
+        options:
+          - stock
+          - carry
+          - carry-src
+      libs_back_ref:
+        description: "carry-src only: danjboyd/libs-back full commit SHA to build and install over MSYS2's libs-back"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  configurations:
+    name: Pick configurations
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.pick.outputs.list }}
+    steps:
+      - id: pick
+        env:
+          REQUESTED: ${{ github.event.inputs.configurations }}
+        run: |
+          all='light dark high-contrast light-150 dark-150 large-text compact dusk desert scaled-125 scaled-150'
+          if [ -n "$REQUESTED" ]; then all=$(echo "$REQUESTED" | tr ',' ' '); fi
+          list=$(printf '%s\n' $all | jq -R . | jq -cs .)
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  probe:
+    name: QuirkProbe ${{ matrix.configuration }} (${{ github.event.inputs.backend || 'stock' }})
+    needs: configurations
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: ${{ fromJSON(needs.configurations.outputs.list) }}
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          release: false
+          update: true
+          install: >-
+            make
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-gnustep-make
+            mingw-w64-clang-x86_64-gnustep-base
+            mingw-w64-clang-x86_64-gnustep-gui
+            mingw-w64-clang-x86_64-gnustep-back
+            mingw-w64-clang-x86_64-lldb
+
+      - name: Carried libs-back
+        if: github.event.inputs.backend == 'carry'
+        env:
+          URL: https://github.com/danjboyd/libs-back/releases/download/carry-0.32.0.5/mingw-w64-clang-x86_64-gnustep-back-0.32.0.5-1-any.pkg.tar.zst
+          SHA256: 6c8ca789443246b5208f5ecfb9021e98e95eaeefa8bd74022356da427fe1ed94
+        run: |
+          curl -sSfL -o /tmp/back.pkg.tar.zst "$URL"
+          echo "$SHA256  /tmp/back.pkg.tar.zst" | sha256sum -c -
+          pacman -U --noconfirm /tmp/back.pkg.tar.zst
+
+      # backend=carry-src: a carry candidate not yet packaged, built from
+      # danjboyd/libs-back at an exact commit and installed over MSYS2's
+      # libs-back (no package, no release), as for the 0.33 carry.
+      - name: Check out libs-back (carry-src)
+        if: github.event.inputs.backend == 'carry-src'
+        uses: actions/checkout@v4
+        with:
+          repository: danjboyd/libs-back
+          ref: ${{ github.event.inputs.libs_back_ref }}
+          path: libs-back
+
+      - name: Build libs-back (carry-src)
+        if: github.event.inputs.backend == 'carry-src'
+        env:
+          REF: ${{ github.event.inputs.libs_back_ref }}
+        run: |
+          case "$REF" in
+            [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
+            *) echo "::error::libs_back_ref must be a full 40-character commit SHA"; exit 1 ;;
+          esac
+          grep -qx "$REF" libs-back/.git/HEAD  # no git in this MSYS2; a SHA checkout is detached
+          pacman -S --noconfirm --needed mingw-w64-clang-x86_64-autotools mingw-w64-clang-x86_64-lld mingw-w64-clang-x86_64-cairo
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          cd libs-back
+          # As the carry's packaging/msys2/PKGBUILD builds it.
+          export LDFLAGS="-lc++"
+          ./configure --enable-graphics=cairo --prefix=/clang64 \
+            --build=x86_64-w64-mingw32 --host=x86_64-w64-mingw32 --target=x86_64-w64-mingw32 \
+            CC=/clang64/bin/clang CXX=/clang64/bin/clang++
+          make -j4 messages=yes CC=/clang64/bin/clang CXX=/clang64/bin/clang++ \
+            OBJCFLAGS="-U__block -D__block= -Wno-error=incompatible-pointer-types -Wno-int-to-pointer-cast -Wno-pointer-to-int-cast -Wno-format"
+          make install
+          echo "libs-back $REF installed over MSYS2's"
+
+      - name: Toolchain
+        run: |
+          clang --version | head -1
+          pacman -Q mingw-w64-clang-x86_64-gnustep-make mingw-w64-clang-x86_64-gnustep-base \
+            mingw-w64-clang-x86_64-gnustep-gui mingw-w64-clang-x86_64-gnustep-back
+
+      # See build.yml: gnustep-base 1.31.1-10's header needs libs-base#809.
+      - name: Patch gnustep-base header
+        run: |
+          sed -i 's/BLOCK_SCOPE GSScheduledBlock _block;/GSScheduledBlock _block;/' \
+            /clang64/include/Foundation/NSBackgroundActivityScheduler.h
+
+      - name: Build the theme and QuirkProbe
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          make -j4 messages=yes
+          make -C Examples/QuirkProbe -j4
+
+      - name: QuirkProbe (${{ matrix.configuration }})
+        shell: pwsh
+        run: |
+          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration ${{ matrix.configuration }} -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
+          exit $LASTEXITCODE
+
+      - name: Upload QuirkProbe output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quirkprobe-${{ matrix.configuration }}-${{ github.event.inputs.backend || 'stock' }}
+          path: |
+            ${{ runner.temp }}/quirkprobe.txt
+            ${{ runner.temp }}/quirkprobe
+          if-no-files-found: ignore

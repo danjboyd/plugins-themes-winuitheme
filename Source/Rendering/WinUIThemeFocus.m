@@ -19,6 +19,7 @@
 */
 
 #import "WinUIThemeDrawing.h"
+#import "WinUIThemeNibWindows.h"
 #import "../Settings/WinUIThemeSettings.h"
 
 #import <AppKit/AppKit.h>
@@ -28,13 +29,15 @@
 /* WinUI's focus visual (#36): a 2px outer stroke in the primary text
    colour and a 1px inner one in the background colour, 3px outside the
    control and following its corners. Shown only when focus came from the
-   keyboard (FocusState.Keyboard): a key press shows it, a pointer press
-   hides it, as the Adwaita theme's focus-visible. Text inputs have no ring:
-   they show an accent underline instead.
+   keyboard (FocusState.Keyboard): a key press shows it (not a shortcut, see
+   WinUIThemeKeyShowsFocus), a pointer press hides it, as the Adwaita
+   theme's focus-visible. Text inputs have no ring: they show an accent
+   underline instead.
 
    The ring is outside the control, which libs-gui clips its drawing to, so
-   it's drawn with the clip widened to the superview's visible part, and
-   the superview redraws that margin when the ring goes. */
+   it's drawn with the clip widened to the visible part of the nearest
+   ancestor with room for it (WinUIThemeRingHolder), and that ancestor
+   redraws the margin when the ring goes. */
 
 static BOOL WinUIThemeFocusVisible = NO;
 /* The view the ring was last drawn around, and its frame then. */
@@ -49,15 +52,48 @@ WinUIThemeKeyboardFocusVisible(void)
   return WinUIThemeFocusVisible;
 }
 
-/* The view, and the ring's margin around it in its superview. */
+/* The view the ring's margin is drawn in: the nearest ancestor whose
+   visible part holds the whole ring. A container that fits its controls
+   tightly (Trellis's form-actions, a switch's wrapper) has no room for it,
+   and the ring clipped to that showed only between two buttons (App
+   Starter on Windows, 2026-12-04). `frame` is the view's frame in its
+   superview. Without one that holds it all, the outermost: the ring is
+   clipped only where the window ends. */
+static NSView *
+WinUIThemeRingHolder(NSView *view, NSRect frame, NSRect *ring)
+{
+  NSView *holder = [view superview];
+  NSRect rect = NSInsetRect(frame, -(WinUIThemeFocusMargin + 1.0), -(WinUIThemeFocusMargin + 1.0));
+
+  while (holder != nil)
+    {
+      NSView *above = [holder superview];
+
+      if (NSContainsRect([holder visibleRect], rect) || above == nil)
+        {
+          break;
+        }
+      rect = [holder convertRect: rect toView: above];
+      holder = above;
+    }
+  if (ring != NULL)
+    {
+      *ring = rect;
+    }
+  return holder;
+}
+
+/* The view, and the ring's margin around it. */
 static void
 WinUIThemeRedisplayWithMargin(NSView *view, NSRect frame)
 {
+  NSRect ring;
+  NSView *holder = WinUIThemeRingHolder(view, frame, &ring);
+
   [view setNeedsDisplay: YES];
-  if ([view superview] != nil)
+  if (holder != nil)
     {
-      [[view superview] setNeedsDisplayInRect:
-        NSInsetRect(frame, -(WinUIThemeFocusMargin + 1.0), -(WinUIThemeFocusMargin + 1.0))];
+      [holder setNeedsDisplayInRect: ring];
     }
 }
 
@@ -147,7 +183,7 @@ WinUIThemeDrawFocusRing(NSView *view)
   GSTheme *current = [GSTheme theme];
   WinUITheme *theme = [current isKindOfClass: [WinUITheme class]] ? (WinUITheme *)current : nil;
   NSGraphicsContext *context = [NSGraphicsContext currentContext];
-  NSView *superview = [view superview];
+  NSView *holder = nil;
   NSRect control = [view bounds];
   NSRect allowed;
   CGFloat radius;
@@ -172,8 +208,9 @@ WinUIThemeDrawFocusRing(NSView *view)
     ? WinUIThemeColorFromTheme(theme, @"windowBackgroundColor", [NSColor windowBackgroundColor])
     : WinUIThemeColorWithAlpha(dark ? [NSColor blackColor] : [NSColor whiteColor], 0.70);
 
-  allowed = (superview != nil)
-    ? [view convertRect: [superview visibleRect] fromView: superview]
+  holder = WinUIThemeRingHolder(view, [view frame], NULL);
+  allowed = (holder != nil)
+    ? [view convertRect: [holder visibleRect] fromView: holder]
     : [view bounds];
 
   [context saveGraphicsState];
@@ -198,6 +235,24 @@ WinUIThemeDrawFocusRing(NSView *view)
   WinUIThemeRingFrame = [view frame];
 }
 
+/* Whether a key press makes the ring show. A shortcut doesn't: Ctrl+` in
+   a window whose tabs were clicked put a ring round the tabs (#231).
+   Browsers' :focus-visible leaves shortcuts out too. Ctrl+Tab and
+   the arrows move focus, so they count with any modifier. */
+static BOOL
+WinUIThemeKeyShowsFocus(NSEvent *event)
+{
+  NSString *characters = [event charactersIgnoringModifiers];
+  unichar key = [characters length] > 0 ? [characters characterAtIndex: 0] : 0;
+
+  if (([event modifierFlags] & (NSCommandKeyMask | NSControlKeyMask | NSAlternateKeyMask)) == 0)
+    {
+      return YES;
+    }
+  return key == NSTabCharacter || key == NSBackTabCharacter
+    || (key >= NSUpArrowFunctionKey && key <= NSRightArrowFunctionKey);
+}
+
 @implementation WinUITheme (Focus)
 
 - (void) _overrideNSApplicationMethod_sendEvent: (NSEvent *)event
@@ -216,7 +271,7 @@ WinUIThemeDrawFocusRing(NSView *view)
   switch (type)
     {
       case NSKeyDown:
-        visible = YES;
+        visible = visible || WinUIThemeKeyShowsFocus(event);
         watch = YES;
         break;
       case NSLeftMouseDown:
@@ -269,11 +324,14 @@ WinUIThemeDrawFocusRing(NSView *view)
   typedef void (*DrawRectIMP)(id, SEL, NSRect);
   DrawRectIMP originalIMP = (DrawRectIMP)WinUIThemeOriginalMethod(_cmd, self, [NSControl class]);
 
+  /* A control in a window from a nib draws at compact metrics (#182). */
+  WinUIThemeBeginDrawingInView((NSView *)self);
   if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, rect);
     }
   WinUIThemeDrawFocusRing((NSView *)self);
+  WinUIThemeEndDrawingInView((NSView *)self);
 }
 
 - (void) _overrideNSSwitchMethod_drawRect: (NSRect)rect

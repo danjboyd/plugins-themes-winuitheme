@@ -47,6 +47,9 @@ $configurationArguments = @{
   "dark"          = @("--mode", "dark")
   "high-contrast" = @("--mode", "light", "--high-contrast", "yes")
   "light-150"     = @("--mode", "light", "--scale", "1.5")
+  # Dark at 150% (#209): card fills and washes at a scaled desktop. Not in
+  # the default list; run it with -Configuration dark-150.
+  "dark-150"      = @("--mode", "dark", "--scale", "1.5")
   # Windows' Text size at 150% (Accessibility).
   "large-text"    = @("--mode", "light", "-WinUIThemeTextScaleFactor", "150")
   # Compact metrics (#31), as apps with a main nib or Gorm file get them.
@@ -62,6 +65,15 @@ $configurationArguments = @{
   # The same at 1.25, on the stock backend too: its corners and strokes land
   # between pixels where 1.5 often lands on them. CI runs it.
   "scaled-125"    = @("--mode", "light", "-GSScaleFactor", "1.25")
+  # The scheme unpinned (no --mode), so the theme follows Windows: only the
+  # live light/dark switch check runs (#46). It writes HKCU AppsUseLightTheme
+  # and restores it, so it does nothing outside a CI runner. CI runs it.
+  "system"        = @("-ProbeOnly", "checkLiveAppearanceSwitch")
+  # A live switch between WinUITheme and a second theme overriding the same
+  # method, there and back 5 times (gui-theme-live-switch). Alone, since a
+  # loop between the two overrides can overflow the stack and end the
+  # process. Not in the default list: run it with -Configuration theme-roundtrip.
+  "theme-roundtrip" = @("--mode", "light", "-ProbeOnly", "checkThemeRoundTrip")
   "dusk"          = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "dusk")
   "desert"        = @("--mode", "light", "--high-contrast", "yes", "--contrast-theme", "desert")
 }
@@ -89,6 +101,15 @@ foreach ($name in $Configuration) {
   # A fresh home for each configuration, so one can't leave defaults that
   # change the next.
   $testHome = Enter-GNUstepTestHome -Backend $Backend
+  # The pasteboard daemon (gpbs) a probe starts with --auto outlives it by
+  # about 8 s, then exits. The next configuration started inside that
+  # window found the dying gpbs, and its first pasteboard request (an
+  # editable combo box taking focus) failed with "port was invalidated":
+  # desert, after the quick dusk, every time. So each configuration waits
+  # for the gpbs its predecessor started to exit. Nothing is stopped: gpbs
+  # is the desktop's pasteboard server, and ones already running are left
+  # alone.
+  $gpbsBefore = @(Get-Process -Name gpbs -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
   try {
     $process = Start-Process -FilePath $probeExe `
                              -WorkingDirectory (Split-Path -Parent $probeExe) `
@@ -101,18 +122,50 @@ foreach ($name in $Configuration) {
 
     Write-Output "== $name"
     $finished = $process.WaitForExit($TimeoutSeconds * 1000)
+    $hangLog = $null
     if (-not $finished) {
+      # Where it hung: every thread's backtrace, from MSYS2's lldb when
+      # there is one, before the probe is killed. lldb's batch mode treats
+      # the attach break as a crash, so the commands go in -k.
+      $lldb = "C:\msys64\clang64\bin\lldb.exe"
+      if (Test-Path $lldb) {
+        $hangLog = Join-Path $logDirectory "$name.hang.txt"
+        $debugger = Start-Process -FilePath $lldb -PassThru -WindowStyle Hidden `
+                                  -ArgumentList @("--batch", "-p", $process.Id, "-k", "`"thread backtrace all`"",
+                                                  "-k", "`"process detach`"", "-k", "quit") `
+                                  -RedirectStandardOutput $hangLog `
+                                  -RedirectStandardError (Join-Path $logDirectory "$name.hang.err")
+        if (-not $debugger.WaitForExit(90000)) {
+          Stop-Process -Id $debugger.Id -Force -ErrorAction SilentlyContinue
+        }
+      }
       Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
       $null = $process.WaitForExit(5000)
     }
   } finally {
     Exit-GNUstepTestHome $testHome
   }
+  $started = @(Get-Process -Name gpbs -ErrorAction SilentlyContinue | Where-Object { $gpbsBefore -notcontains $_.Id })
+  foreach ($daemon in $started) {
+    if (-not $daemon.WaitForExit(20000)) {
+      Write-Output "NOTE  gpbs $($daemon.Id), started by this run, still running after 20 s; the next configuration may meet it"
+    }
+  }
   if (-not $finished) {
     Write-Output "FAIL  probe: timed out after $TimeoutSeconds s"
     # What it had got through, and anything it said, to show where it hung.
     Get-Content $stdout -Tail 20 -ErrorAction SilentlyContinue | ForEach-Object { "  out: $_" }
     Get-Content $stderr -Tail 40 -ErrorAction SilentlyContinue | ForEach-Object { "  err: $_" }
+    if ($hangLog -and (Test-Path $hangLog)) {
+      # The main thread's innermost frames; the whole dump is in the file.
+      $main = @(Get-Content $hangLog | Select-String -Pattern '^\*? *thread #1\b' -Context 0, 12)
+      if ($main.Count -gt 0) {
+        "  hang: thread #1 (all threads in $hangLog)"
+        $main[0].Context.PostContext | Where-Object { $_ -match 'frame #' } | ForEach-Object { "  hang: $($_.Trim())" }
+      } else {
+        "  hang: no backtrace in $hangLog"
+      }
+    }
     $totalFailed += 1
     continue
   }

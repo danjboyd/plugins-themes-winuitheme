@@ -73,6 +73,32 @@ WinUIThemePointerIsOver(NSView *view)
 #endif
 }
 
+void
+WinUIThemeAskForPointerLeave(void)
+{
+#ifdef _WIN32
+  POINT cursor;
+  HWND under;
+  DWORD process = 0;
+  TRACKMOUSEEVENT track;
+
+  if (GetCursorPos(&cursor) == FALSE || (under = WindowFromPoint(cursor)) == NULL)
+    {
+      return;
+    }
+  GetWindowThreadProcessId(under, &process);
+  if (process != GetCurrentProcessId())
+    {
+      return;
+    }
+  track.cbSize = sizeof(track);
+  track.dwFlags = TME_LEAVE;
+  track.hwndTrack = under;
+  track.dwHoverTime = 0;
+  TrackMouseEvent(&track);
+#endif
+}
+
 static void
 WinUIThemeRecordHover(NSView *view, BOOL hover)
 {
@@ -116,6 +142,7 @@ WinUIThemeRecordHover(NSView *view, BOOL hover)
 - (void) mouseEntered: (NSEvent *)event
 {
   [self setHover: YES forEvent: event];
+  WinUIThemeAskForPointerLeave();
 }
 
 - (void) mouseExited: (NSEvent *)event

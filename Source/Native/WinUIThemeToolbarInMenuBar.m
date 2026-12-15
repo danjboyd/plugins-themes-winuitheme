@@ -472,6 +472,14 @@ WinUIThemeLayoutToolbarInMenuBar(GSWindowDecorationView *decoration, NSWindow *w
     {
       menusWidth += WinUIThemeToolbarInMenuBarGap;
     }
+  /* The split on a whole pixel: gui 0.33 snaps views' edges to the
+     pixel grid, which at 125% isn't the point grid, and a split between
+     pixels put the first command a pixel inside the menus' end. */
+  {
+    CGFloat factor = WinUIThemeWindowFrameFactor(window);
+
+    menusWidth = ceil((NSMinX(row) + menusWidth) * factor - 0.001) / factor - NSMinX(row);
+  }
   toolbarWidth = MAX(NSWidth(row) - menusWidth - WinUIThemeToolbarInMenuBarEndInset,
                      MIN(NSWidth(row), WinUIThemeToolbarInMenuBarMinWidth));
   menusWidth = MAX(0.0, NSWidth(row) - toolbarWidth - WinUIThemeToolbarInMenuBarEndInset);
@@ -711,18 +719,22 @@ WinUIThemeToolbarInMenuBarSettingChanged(void)
   static int more = -1;
   BOOL nowMore;
   BOOL now;
+  BOOL changed;
   NSEnumerator *enumerator = nil;
   NSWindow *window = nil;
 
   WinUIThemeMenuStyleMore = -1;
   nowMore = WinUIThemeMenuStyleIsMore();
   now = WinUIThemeToolbarInMenuBarEnabled();
-  if (enabled == (int)now && more == (int)nowMore)
-    {
-      return;
-    }
+  changed = (enabled != (int)now || more != (int)nowMore);
   enabled = now;
   more = nowMore;
+  /* Every window is checked against the setting, not only when it
+     differs from the last one seen: a window placed its toolbar by the
+     setting when it was made, which may be newer than the last change
+     notified (gnustep-base 1.32 notifies the app's own changes only at
+     its next -synchronize). Placing a toolbar where it already is does
+     nothing. */
   enumerator = [[NSApp windows] objectEnumerator];
   while ((window = [enumerator nextObject]) != nil)
     {
@@ -734,6 +746,10 @@ WinUIThemeToolbarInMenuBarSettingChanged(void)
           NSMenuView *menuView = WinUIThemeDecorationMenuView(decoration);
 
           [(GSWindowDecorationView *)decoration winUIThemePlaceToolbarForSetting];
+          if (changed == NO)
+            {
+              continue;
+            }
           /* The menu titles fold or come back: the row is shared out
              again. */
           [(GSWindowDecorationView *)decoration layout];

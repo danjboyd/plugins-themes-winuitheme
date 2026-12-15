@@ -62,6 +62,11 @@ WinUIThemeButtonHeightForFont(WinUITheme *theme, NSFont *font)
 
 @implementation WinUITheme (CellSizes)
 
+/* Its width too (#230): libs-gui adds up each label with 6pt a side, but
+   draws the segments with no width of their own equally wide, so the
+   longest label was cut, more so at a larger text size. Each of those is
+   as wide as the widest needs: its label in the font it's drawn in, with
+   the 12pt a side of WinUI's SegmentedItem. Widths the app set stay. */
 - (NSSize) _overrideNSSegmentedCellMethod_cellSize
 {
   typedef NSSize (*CellSizeIMP)(id, SEL);
@@ -71,6 +76,43 @@ WinUIThemeButtonHeightForFont(WinUITheme *theme, NSFont *font)
 
   if (theme != nil)
     {
+      NSSegmentedCell *cell = (NSSegmentedCell *)self;
+      NSFont *font = WinUIThemePreferredControlFont(theme, [cell font], NO);
+      NSDictionary *attributes = (font != nil)
+        ? [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName] : nil;
+      NSInteger count = [cell segmentCount];
+      NSInteger flexible = 0;
+      CGFloat fixed = 0.0;
+      CGFloat widest = 0.0;
+      NSInteger index;
+
+      for (index = 0; index < count; index++)
+        {
+          NSString *label = [cell labelForSegment: index];
+          NSImage *image = [cell imageForSegment: index];
+          CGFloat width = [cell widthForSegment: index];
+          CGFloat content = 0.0;
+
+          if (width > 0.0)
+            {
+              fixed += width;
+              continue;
+            }
+          flexible++;
+          if ([label length] > 0)
+            {
+              content = ceil([label sizeWithAttributes: attributes].width);
+            }
+          if (image != nil)
+            {
+              content += [image size].width + ((content > 0.0) ? 3.0 : 0.0);
+            }
+          widest = MAX(widest, content + 24.0);
+        }
+      if (flexible > 0)
+        {
+          size.width = MAX(size.width, fixed + flexible * widest);
+        }
       size.height = MAX(size.height, WinUIThemeButtonHeightForFont(theme, [(NSCell *)self font]));
     }
   return size;

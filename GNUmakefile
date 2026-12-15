@@ -22,7 +22,10 @@ WinUITheme_INSTALL_DIR = $(GNUSTEP_LIBRARY)/Themes
 # plist without GSThemeDomain.
 WinUITheme_RESOURCE_FILES = \
 	Resources/ThemeImages \
-	Resources/ThemeTiles
+	Resources/ThemeTiles \
+	Resources/ThemeSettings.plist \
+	Resources/Trellis \
+	Resources/FluentIcons.plist
 
 WinUITheme_OBJC_FILES = \
 	Source/WinUITheme.m \
@@ -43,11 +46,13 @@ WinUITheme_OBJC_FILES = \
 	Source/Rendering/WinUIThemeApplicationMenu.m \
 	Source/Rendering/WinUIThemeAlerts.m \
 	Source/Rendering/WinUIThemeTemplateImages.m \
+	Source/Rendering/WinUIThemeFluentIcons.m \
 	Source/Rendering/WinUIThemeToolbar.m \
 	Source/Rendering/WinUIThemeHover.m \
 	Source/Rendering/WinUIThemeMotion.m \
 	Source/Rendering/WinUIThemeScrollers.m \
 	Source/Rendering/WinUIThemeFocus.m \
+	Source/Rendering/WinUIThemeNibWindows.m \
 	Source/Rendering/WinUIThemeTextScale.m \
 	Source/Native/WinUIThemeShellDialogs.m \
 	Source/Native/WinUIThemeWindowIntegration.m \

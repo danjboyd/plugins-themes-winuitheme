@@ -19,6 +19,7 @@
 */
 
 #import "WinUIThemeDrawing.h"
+#import "WinUIThemeNibWindows.h"
 
 #import "../Settings/WinUIThemeMetrics.h"
 #import "../Settings/WinUIThemeSettings.h"
@@ -80,7 +81,8 @@ WinUIThemeTextFieldUsesChromeFill(NSTextFieldCell *cell)
    the bottom; 4pt corners (#35); no gloss (#10). An accent button fills
    with the accent, at 90% under the pointer and 80% pressed. Fluent's
    colours are white or black at an opacity over the layer; these blend
-   them over the window background. The border lies over the window, not
+   them over the surface the button sits on: the window, or a card behind
+   it (WinUIThemeSurfaceColorBehindView). The border lies over that, not
    the fill (BackgroundSizing InnerBorderEdge), and in dark mode its
    lighter Secondary is the top. Pop-ups and combo boxes (#40) use it
    too. `hover` runs from 0 to 1 as the pointer-over state fades in
@@ -95,6 +97,8 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
   NSColor *accent = WinUIThemeColorFromTheme(theme, @"accentColor", [NSColor selectedControlColor]);
   NSColor *window = WinUIThemeColorFromTheme(theme, @"windowBackgroundColor",
                                              [NSColor windowBackgroundColor]);
+  NSColor *surface = (view != nil && highContrast == NO)
+    ? WinUIThemeSurfaceColorBehindView(theme, view) : window;
   NSColor *text = WinUIThemeColorFromTheme(theme, @"labelColor", [NSColor controlTextColor]);
   NSColor *fillColor = nil;
   NSColor *strokeColor = nil;
@@ -127,7 +131,7 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
 
       CGFloat over = 1.0 - 0.10 * hover;
 
-      fillColor = WinUIThemeBlendColor(window, accent, over + (0.80 - over) * press);
+      fillColor = WinUIThemeBlendColor(surface, accent, over + (0.80 - over) * press);
       /* ControlStrokeColorOnAccentDefault and ...Secondary. */
       strokeColor = WinUIThemeBlendColor(fillColor, [NSColor whiteColor], 0.08);
       bottomStrokeColor = WinUIThemeBlendColor(WinUIThemeBlendColor(fillColor, [NSColor blackColor],
@@ -139,8 +143,8 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
   else if (enabled == NO)
     {
       /* ControlFillColorDisabled and TextFillColorDisabled. */
-      fillColor = WinUIThemeBlendColor(window, [NSColor whiteColor], dark ? 0.04 : 0.30);
-      strokeColor = WinUIThemeBlendColor(window, dark ? [NSColor whiteColor] : [NSColor blackColor],
+      fillColor = WinUIThemeBlendColor(surface, [NSColor whiteColor], dark ? 0.04 : 0.30);
+      strokeColor = WinUIThemeBlendColor(surface, dark ? [NSColor whiteColor] : [NSColor blackColor],
                                          dark ? 0.07 : 0.058);
       bottomStrokeColor = strokeColor;
       titleColor = WinUIThemeColorFromTheme(theme, @"disabledControlTextColor",
@@ -155,10 +159,10 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
       NSColor *ink = dark ? [NSColor whiteColor] : [NSColor blackColor];
       /* ControlStrokeColorDefault and ...Secondary; pressed, Default all
          round. */
-      NSColor *strokeDefault = WinUIThemeBlendColor(window, ink, dark ? 0.07 : 0.058);
-      NSColor *strokeSecondary = WinUIThemeBlendColor(window, ink, dark ? 0.094 : 0.16);
+      NSColor *strokeDefault = WinUIThemeBlendColor(surface, ink, dark ? 0.07 : 0.058);
+      NSColor *strokeSecondary = WinUIThemeBlendColor(surface, ink, dark ? 0.094 : 0.16);
 
-      fillColor = WinUIThemeBlendColor(window, [NSColor whiteColor], fill);
+      fillColor = WinUIThemeBlendColor(surface, [NSColor whiteColor], fill);
       strokeColor = dark ? WinUIThemeBlendColor(strokeSecondary, strokeDefault, press) : strokeDefault;
       bottomStrokeColor = dark ? strokeDefault
         : WinUIThemeBlendColor(strokeSecondary, strokeDefault, press);
@@ -287,6 +291,10 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
                                     indicatorSize);
   NSColor *window = WinUIThemeColorFromTheme(theme, @"windowBackgroundColor",
                                              [NSColor windowBackgroundColor]);
+  /* Fluent's fills are washes over the layer below: the card the box
+     sits on, or the window (#211). */
+  NSColor *surface = (controlView != nil && highContrast == NO)
+    ? WinUIThemeSurfaceColorBehindView(theme, controlView) : window;
   NSColor *ink = dark ? [NSColor whiteColor] : [NSColor blackColor];
   NSColor *accent = WinUIThemeColorFromTheme(theme, @"accentColor", [NSColor selectedControlColor]);
   NSColor *onAccent = WinUIThemeColorFromTheme(theme, @"accentTextColor",
@@ -322,8 +330,8 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   else if (on)
     {
       fillColor = enabled
-        ? WinUIThemeBlendColor(window, accent, (1.0 - 0.10 * hover) + (0.80 - (1.0 - 0.10 * hover)) * press)
-        : WinUIThemeBlendColor(window, ink, dark ? 0.16 : 0.22);
+        ? WinUIThemeBlendColor(surface, accent, (1.0 - 0.10 * hover) + (0.80 - (1.0 - 0.10 * hover)) * press)
+        : WinUIThemeBlendColor(surface, ink, dark ? 0.16 : 0.22);
       borderColor = fillColor;
       markColor = enabled ? onAccent
         : (dark ? WinUIThemeBlendColor(fillColor, [NSColor whiteColor], 0.53) : [NSColor whiteColor]);
@@ -331,19 +339,19 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
   else
     {
       /* Dark's ControlAltFillColorSecondary is black at 10%. */
-      NSColor *rest = dark ? WinUIThemeBlendColor(window, [NSColor blackColor], 0.10)
-                           : WinUIThemeBlendColor(window, ink, 0.024);
-      NSColor *over = WinUIThemeBlendColor(window, ink, dark ? 0.04 : 0.06);
+      NSColor *rest = dark ? WinUIThemeBlendColor(surface, [NSColor blackColor], 0.10)
+                           : WinUIThemeBlendColor(surface, ink, 0.024);
+      NSColor *over = WinUIThemeBlendColor(surface, ink, dark ? 0.04 : 0.06);
 
       fillColor = WinUIThemeBlendColor(WinUIThemeBlendColor(rest, over, hover),
-                                       WinUIThemeBlendColor(window, ink, dark ? 0.07 : 0.09), press);
+                                       WinUIThemeBlendColor(surface, ink, dark ? 0.07 : 0.09), press);
       borderColor = enabled
-        ? WinUIThemeBlendColor(window, ink, dark ? 0.54 : 0.45)
-        : WinUIThemeBlendColor(window, ink, dark ? 0.16 : 0.22);
+        ? WinUIThemeBlendColor(surface, ink, dark ? 0.54 : 0.45)
+        : WinUIThemeBlendColor(surface, ink, dark ? 0.16 : 0.22);
       markColor = borderColor;
       if (enabled == NO)
         {
-          fillColor = window;
+          fillColor = surface;
         }
     }
 
@@ -391,6 +399,43 @@ WinUIThemeDrawCheckboxOrRadioIndicator(WinUITheme *theme,
     }
 }
 
+/* Where a check box or radio draws its indicator and its title: the 20px
+   indicator 1pt in, centred on the frame, and the title WinUI's 8px after
+   it. The box goes after the title (NSImageRight), as Gorm's inspectors
+   lay out their switches in a column (#80): the title first, in the
+   cell's alignment, then the gap and the box at the trailing edge. */
+static NSRect
+WinUIThemeIndicatorTitleRect(WinUITheme *theme,
+                             NSButtonCell *cell,
+                             NSRect cellFrame,
+                             NSRect *indicatorRectOut)
+{
+  NSRect contentRect = [cell drawingRectForBounds: cellFrame];
+  CGFloat indicatorSize = WinUIThemeIndicatorSizeForHeight(theme, contentRect.size.height);
+  BOOL trailing = ([cell imagePosition] == NSImageRight);
+  NSRect indicatorRect = NSMakeRect(trailing ? NSMaxX(contentRect) - WinUIThemeIndicatorLeading - indicatorSize
+                                             : contentRect.origin.x + WinUIThemeIndicatorLeading,
+                                    floor(NSMidY(contentRect) - (indicatorSize / 2.0)),
+                                    indicatorSize,
+                                    indicatorSize);
+  NSRect titleRect = contentRect;
+
+  if (trailing)
+    {
+      titleRect.size.width = MAX(0.0, NSMinX(indicatorRect) - WinUIThemeIndicatorLabelGap - NSMinX(contentRect));
+    }
+  else
+    {
+      titleRect.origin.x = NSMaxX(indicatorRect) + WinUIThemeIndicatorLabelGap;
+      titleRect.size.width = MAX(0.0, NSMaxX(contentRect) - titleRect.origin.x);
+    }
+  if (indicatorRectOut != NULL)
+    {
+      *indicatorRectOut = indicatorRect;
+    }
+  return titleRect;
+}
+
 static BOOL
 WinUIThemeDrawCheckboxOrRadioCell(NSButtonCell *cell,
                                   NSRect cellFrame,
@@ -407,28 +452,9 @@ WinUIThemeDrawCheckboxOrRadioCell(NSButtonCell *cell,
 
   {
     BOOL enabled = [cell isEnabled];
-    NSRect contentRect = [cell drawingRectForBounds: cellFrame];
-    CGFloat indicatorSize = WinUIThemeIndicatorSizeForHeight(theme, contentRect.size.height);
-    /* The box after the title (NSImageRight), as Gorm's inspectors lay
-       out their switches in a column (#80): the title first, in the cell's
-       alignment, then the gap and the box at the trailing edge. */
-    BOOL trailing = ([cell imagePosition] == NSImageRight);
-    NSRect indicatorRect = NSMakeRect(trailing ? NSMaxX(contentRect) - WinUIThemeIndicatorLeading - indicatorSize
-                                               : contentRect.origin.x + WinUIThemeIndicatorLeading,
-                                      floor(NSMidY(contentRect) - (indicatorSize / 2.0)),
-                                      indicatorSize,
-                                      indicatorSize);
-    NSRect titleRect = contentRect;
+    NSRect indicatorRect = NSZeroRect;
+    NSRect titleRect = WinUIThemeIndicatorTitleRect(theme, cell, cellFrame, &indicatorRect);
 
-    if (trailing)
-      {
-        titleRect.size.width = MAX(0.0, NSMinX(indicatorRect) - WinUIThemeIndicatorLabelGap - NSMinX(contentRect));
-      }
-    else
-      {
-        titleRect.origin.x = NSMaxX(indicatorRect) + WinUIThemeIndicatorLabelGap;
-        titleRect.size.width = MAX(0.0, NSMaxX(contentRect) - titleRect.origin.x);
-      }
     WinUIThemeDrawCheckboxOrRadioIndicator(theme, cell, indicatorRect, controlView, radio);
 
     WinUIThemeDrawIndicatorLabel(cell, titleRect, controlView, enabled);
@@ -549,6 +575,30 @@ WinUIThemeDrawSegmentedLabel(NSSegmentedCell *cell,
 
   attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, selected, enabled);
   titleSize = [label sizeWithAttributes: attributes];
+
+  /* In a segment the app fixed the width of, a label that Windows' text
+     size made too wide: its padding gives way to 2pt, then its size
+     (#230). */
+  {
+    CGFloat ends = (roundedLeft ? 3.0 : 1.0) + (roundedRight ? 3.0 : 1.0);
+    NSFont *font = [attributes objectForKey: NSFontAttributeName];
+    NSFont *fitted = WinUIThemeFontForRoom(theme, font, label,
+                                           NSWidth(frame) - ends - 4.0);
+
+    if (fitted != font)
+      {
+        NSMutableDictionary *smaller = [attributes mutableCopy];
+
+        [smaller setObject: fitted forKey: NSFontAttributeName];
+        RELEASE(attributes);
+        attributes = smaller;
+        titleSize = [label sizeWithAttributes: attributes];
+      }
+    if (ceil(titleSize.width) > NSWidth(frame) - ends - leftInset - rightInset)
+      {
+        leftInset = rightInset = MAX(2.0, floor((NSWidth(frame) - ends - ceil(titleSize.width)) / 2.0));
+      }
+  }
 
   if ([cell _shouldShortenStringForRect: frame
                                    size: titleSize
@@ -742,9 +792,29 @@ WinUIThemeRangeColors(WinUITheme *theme, BOOL enabled,
                       NSColor **trackOut, NSColor **valueOut,
                       NSColor **thumbOut, NSColor **borderOut, NSColor **bottomOut)
 {
+  WinUIThemeRangeColorsOver(theme, nil, enabled, trackOut, valueOut, thumbOut, borderOut, bottomOut);
+}
+
+NSColor *
+WinUIThemeRangeSurface(WinUITheme *theme, NSView *view)
+{
+  if (view == nil || [[theme settings] highContrastEnabled])
+    {
+      return nil;
+    }
+  return WinUIThemeSurfaceColorBehindView(theme, view);
+}
+
+void
+WinUIThemeRangeColorsOver(WinUITheme *theme, NSColor *surface, BOOL enabled,
+                          NSColor **trackOut, NSColor **valueOut,
+                          NSColor **thumbOut, NSColor **borderOut, NSColor **bottomOut)
+{
   BOOL dark = [[theme settings] prefersDarkAppearance];
   NSColor *window = WinUIThemeColorFromTheme(theme, @"windowBackgroundColor",
                                              [NSColor windowBackgroundColor]);
+  /* The track's washes over the card under it (#209, #211). */
+  NSColor *under = (surface != nil) ? surface : window;
   NSColor *ink = dark ? [NSColor whiteColor] : [NSColor blackColor];
   NSColor *accent = WinUIThemeColorFromTheme(theme, @"accentColor", [NSColor selectedControlColor]);
   NSColor *track = nil, *value = nil, *thumb = nil, *border = nil, *bottom = nil;
@@ -762,8 +832,8 @@ WinUIThemeRangeColors(WinUITheme *theme, BOOL enabled,
     }
   else
     {
-      track = WinUIThemeBlendColor(window, ink, enabled ? (dark ? 0.54 : 0.45) : (dark ? 0.25 : 0.22));
-      value = enabled ? accent : WinUIThemeBlendColor(window, ink, dark ? 0.16 : 0.22);
+      track = WinUIThemeBlendColor(under, ink, enabled ? (dark ? 0.54 : 0.45) : (dark ? 0.25 : 0.22));
+      value = enabled ? accent : WinUIThemeBlendColor(under, ink, dark ? 0.16 : 0.22);
       thumb = dark ? [NSColor colorWithCalibratedWhite: 0x45 / 255.0 alpha: 1.0]
                    : [NSColor whiteColor];
       border = WinUIThemeBlendColor(thumb, ink, dark ? 0.07 : 0.06);
@@ -868,6 +938,64 @@ static char WinUIThemeProgressStateKey;
 
 @end
 
+/* A text field marked invalid: -setGSThemeStyle: @"invalid" (Trellis's
+   entry-row invalid=, a theme-neutral name like the buttons' "accent"),
+   drawn with SystemFillColorCritical along its bottom edge
+   (WinUIThemeDrawTextBoxChromeInState). Any other value, nil included,
+   is a plain field. */
+static char WinUIThemeTextFieldStyleKey;
+
+@implementation NSTextField (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
+/* The same for a multi-line TextBox: a text view (Trellis's <textarea>). */
+@implementation NSTextView (WinUIThemeTextFieldStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"invalid"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeTextFieldStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [self setNeedsDisplay: YES];
+  [[self enclosingScrollView] setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeTextFieldStyleKey);
+}
+
+@end
+
+BOOL
+WinUIThemeTextFieldIsInvalid(NSView *view)
+{
+  if ([view isKindOfClass: [NSScrollView class]])
+    {
+      view = [(NSScrollView *)view documentView];
+    }
+  return ([view isKindOfClass: [NSTextField class]] || [view isKindOfClass: [NSTextView class]])
+    && [objc_getAssociatedObject(view, &WinUIThemeTextFieldStyleKey) isEqualToString: @"invalid"];
+}
+
 /* An accent button without a default button's Return (ScreenshotTool's
    Copy, ScreenshotTool#221): -setGSThemeStyle: @"accent" on a button or
    its cell, a theme-neutral name the Adwaita theme also implements (its
@@ -956,6 +1084,15 @@ static char WinUIThemeButtonStyleKey;
   CGFloat hover = 0.0;
   NSColor *titleColor = nil;
 
+  /* gui draws a toggle turned on in the highlighted state, as if pressed:
+     the lighter pressed accent, with the pressed title. WinUI's checked
+     ToggleButton rests on the accent, and is pressed only under the
+     mouse. */
+  if (WinUIThemeButtonIsCheckedToggle(cell))
+    {
+      pressed = [cell isHighlighted];
+    }
+
   /* A pop-up button is WinUI's ComboBox: a button with a chevron (#40). */
   if (popupButton == NO && WinUIThemeUsesModernPushButton(style) == NO)
     {
@@ -993,6 +1130,9 @@ static char WinUIThemeButtonStyleKey;
                                   state: (GSThemeControlState)state
 {
   GSThemeMargins margins;
+  /* Compact metrics, for the app or for the cell's window from a nib (#182). */
+  BOOL compact = WinUIThemeCompactMetricsInEffect(self)
+    || WinUIThemeWindowUsesCompactMetrics([[cell controlView] window]);
 
   if ([cell isKindOfClass: [NSPopUpButtonCell class]])
     {
@@ -1000,7 +1140,7 @@ static char WinUIThemeButtonStyleKey;
 
       /* Compact (#31): the title from 8pt in, clear of the chevron 20pt
          from the trailing edge, and no more height than GNUstep's. */
-      if ([[self metrics] compact])
+      if (compact)
         {
           margins.left = 8.0;
           margins.right = WinUIThemeComboBoxGlyphInset + 8.0;
@@ -1017,7 +1157,7 @@ static char WinUIThemeButtonStyleKey;
 
   /* Compact (#31): GNUstep's own margins, which nib and Gorm layouts were
      made with. */
-  if (WinUIThemeUsesModernPushButton(style) == NO || [[self metrics] compact])
+  if (WinUIThemeUsesModernPushButton(style) == NO || compact)
     {
       return [super buttonMarginsForCell: cell style: style state: state];
     }
@@ -1108,7 +1248,12 @@ static char WinUIThemeButtonStyleKey;
   /* WinUI's Segmented control (#48): one rounded container,
      ControlAltFillColorSecondary inside ControlStrokeColorDefault, with no
      dividers between segments. Each segment draws its share; at a join the
-     outline runs past the segment's edge, so no line is drawn there. */
+     outline runs past the segment's edge, so no line is drawn there. The
+     fill is a wash (black at 2.4%, 10% dark) over the surface the control
+     sits on, a card or the window, as the Toolkit's is: over the window
+     alone it was 14-15 levels below a card instead of 5-6 (#162). It's
+     blended here, not drawn translucent, so a redraw over the control's
+     old pixels doesn't darken it. */
   if (highContrast)
     {
       containerFill = window;
@@ -1118,7 +1263,8 @@ static char WinUIThemeButtonStyleKey;
     }
   else
     {
-      containerFill = WinUIThemeBlendColor(window, [NSColor blackColor], dark ? 0.10 : 0.024);
+      containerFill = WinUIThemeBlendColor(WinUIThemeSurfaceColorBehindView(self, controlView),
+                                           [NSColor blackColor], dark ? 0.10 : 0.024);
       containerStroke = WinUIThemeBlendColor(containerFill, ink, dark ? 0.08 : 0.07);
     }
   if (roundedLeft == NO)
@@ -1263,6 +1409,7 @@ static char WinUIThemeButtonStyleKey;
    opacity; these blend it over the window background. */
 static void
 WinUIThemeSwitchColors(WinUITheme *theme,
+                       NSColor *surface,
                        BOOL on,
                        BOOL enabled,
                        NSColor **fillOut,
@@ -1271,9 +1418,10 @@ WinUIThemeSwitchColors(WinUITheme *theme,
 {
   BOOL dark = [[theme settings] prefersDarkAppearance];
   NSColor *text = WinUIThemeColorFromTheme(theme, @"labelColor", [NSColor controlTextColor]);
-  NSColor *window = WinUIThemeColorFromTheme(theme,
-                                             @"windowBackgroundColor",
-                                             [NSColor windowBackgroundColor]);
+  /* Over the card under the switch, if any (WinUIThemeRangeSurface). */
+  NSColor *window = (surface != nil)
+    ? surface
+    : WinUIThemeColorFromTheme(theme, @"windowBackgroundColor", [NSColor windowBackgroundColor]);
   NSColor *accent = WinUIThemeColorFromTheme(theme,
                                              @"accentColor",
                                              [NSColor selectedControlColor]);
@@ -1347,8 +1495,10 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
       return;
     }
 
-  WinUIThemeSwitchColors(self, YES, enabled, &onFill, &onStroke, &onKnob);
-  WinUIThemeSwitchColors(self, NO, enabled, &offFill, &offStroke, &offKnob);
+  WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, [NSView focusView]), YES, enabled,
+                         &onFill, &onStroke, &onKnob);
+  WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, [NSView focusView]), NO, enabled,
+                         &offFill, &offStroke, &offKnob);
   /* Off's outline fades out as on's fill fades in. */
   if (offStroke != nil && on < 1.0)
     {
@@ -1403,8 +1553,10 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
   width = height + NSHeight(trackRect) * 0.15 * press;
   centerX += (width - height) / 2.0 * (1.0 - 2.0 * on);
 
-  WinUIThemeSwitchColors(self, YES, enabled, &fillColor, &strokeColor, &onKnob);
-  WinUIThemeSwitchColors(self, NO, enabled, &fillColor, &strokeColor, &offKnob);
+  WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, view), YES, enabled,
+                         &fillColor, &strokeColor, &onKnob);
+  WinUIThemeSwitchColors(self, WinUIThemeRangeSurface(self, view), NO, enabled,
+                         &fillColor, &strokeColor, &offKnob);
   [WinUIThemeBlendColor(offKnob, onKnob, on) set];
   [[NSBezierPath bezierPathWithRoundedRect:
      NSMakeRect(centerX - width / 2.0, NSMidY(trackRect) - height / 2.0, width, height)
@@ -1447,9 +1599,16 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
 
   (void)rect;
   (void)count;
-  WinUIThemeRangeColors(self, enabled, &track, &bar, NULL, NULL, NULL);
+  WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, progress), enabled,
+                            &track, &bar, NULL, NULL, NULL);
 
-  if ([progress style] == NSProgressIndicatorSpinningStyle)
+  /* An indeterminate bar as tall as it's wide has no room to be a bar:
+     it's a ProgressRing too. A toolkit whose progress element is always a
+     bar (Trellis's <progress indeterminate="yes"/>) gets WinUI's loading
+     ring by giving it a square size. */
+  if ([progress style] == NSProgressIndicatorSpinningStyle
+      || (indeterminate && NSHeight(bounds) >= 16.0
+          && NSWidth(bounds) <= NSHeight(bounds) * 1.25))
     {
       WinUIThemeDrawProgressRing(self, bounds, bar, indeterminate, fraction);
       return;
@@ -1559,7 +1718,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     {
       return;
     }
-  WinUIThemeRangeColors(theme, WinUIThemeControlEnabled(cell), &color, NULL, NULL, NULL, NULL);
+  WinUIThemeRangeColorsOver(theme, WinUIThemeRangeSurface(theme, [cell controlView]),
+                            WinUIThemeControlEnabled(cell), &color, NULL, NULL, NULL, NULL);
   [color set];
   for (index = 0; index < count; index++)
     {
@@ -1600,7 +1760,7 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
                           isHorizontal: (BOOL)horizontal
 {
   NSSliderCell *sliderCell = (NSSliderCell *)cell;
-  NSRect trackRect = NSIntegralRect(WinUIThemeSliderTrackRect(self, cellFrame, horizontal));
+  NSRect trackRect;
   NSColor *track = nil;
 
   if ([sliderCell sliderType] != NSLinearSlider)
@@ -1612,7 +1772,16 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
       return;
     }
 
-  WinUIThemeRangeColors(self, WinUIThemeControlEnabled(cell), &track, NULL, NULL, NULL, NULL);
+  /* Orientation from the frame, as -drawBarInside:... and NSSliderCell's
+     -drawInteriorWithFrame:inView: work it out. The cell passes
+     ![self isVertical], but _isVertical is -1 until the first interior
+     draw, which comes after this one, so a new horizontal slider's first
+     paint would get a vertical track. */
+  horizontal = (NSWidth(cellFrame) >= NSHeight(cellFrame));
+  trackRect = NSIntegralRect(WinUIThemeSliderTrackRect(self, cellFrame, horizontal));
+
+  WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, [cell controlView]),
+                            WinUIThemeControlEnabled(cell), &track, NULL, NULL, NULL, NULL);
   WinUIThemeFillAndStrokeRoundedRect(trackRect, 2.0, track, nil, 0.0);
 }
 
@@ -1661,7 +1830,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
       return;
     }
 
-  WinUIThemeRangeColors(self, WinUIThemeControlEnabled(cell), NULL, &value, NULL, NULL, NULL);
+  WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, [cell controlView]),
+                            WinUIThemeControlEnabled(cell), NULL, &value, NULL, NULL, NULL);
   WinUIThemeFillAndStrokeRoundedRect(NSIntegralRect(activeRect), 2.0, value, nil, 0.0);
 }
 
@@ -1708,7 +1878,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
                               floor(NSMidY(knobRect) - track / 2.0) + track / 2.0 - thumb / 2.0 + 0.5,
                               thumb - 1.0, thumb - 1.0);
     }
-  WinUIThemeRangeColors(self, enabled, NULL, &dot, &fill, &border, &bottom);
+  WinUIThemeRangeColorsOver(self, WinUIThemeRangeSurface(self, controlView), enabled,
+                            NULL, &dot, &fill, &border, &bottom);
 
   if ([controlView isKindOfClass: [NSView class]])
     {
@@ -1819,20 +1990,47 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
      the full rect; centring them on one line showed only their first line,
      e.g. an NSAlert's informative text. Only when the frame has room for a
      second line: a one-line label that's too long stays centred. Cells drawn
-     by table and header views stay single-line. */
+     by table and header views stay single-line. A line is measured in the
+     label's own font: the editor font's was taller than a smaller label's
+     (a 12pt description wrapped to 2 x 17 = 34pt failed a 2 x 19 test),
+     so the label was centred and drew only its first line. */
   if ([cell isBezeled] == NO && [cell isBordered] == NO
       && [[cell controlView] isKindOfClass: [NSTextField class]])
     {
       NSString *string = [cell stringValue];
+      NSFont *labelFont = [cell font];
+      CGFloat lineHeight = (labelFont != nil)
+        ? [@"Ag" sizeWithAttributes: [NSDictionary dictionaryWithObject: labelFont
+                                                                  forKey: NSFontAttributeName]].height
+        : titleSize.height;
       BOOL hasBreaks = ([string rangeOfCharacterFromSet:
                           [NSCharacterSet newlineCharacterSet]].location != NSNotFound);
       BOOL overflows = ([cell wraps]
                         && [[cell attributedStringValue] size].width > NSWidth(titleRect));
 
-      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * titleSize.height)
+      if ((hasBreaks || overflows) && NSHeight(aRect) >= 2.0 * lineHeight - 1.0)
         {
           return titleRect;
         }
+    }
+
+  /* A label is drawn in its own font, so it's centred by that font's line
+     too. The editor font is at least 13pt: smaller text (a caption, a
+     badge's count) sat 1 to 3pt high, and a 9pt glyph in a label its own
+     size lost its top. The line is measured with the label's own text: an
+     icon font has no letters, and "Ag" took another font's taller line. */
+  if ([cell isBezeled] == NO && [cell isBordered] == NO && [cell isEditable] == NO
+      && [cell font] != nil && [[cell font] pointSize] < [font pointSize])
+    {
+      NSString *line = [cell stringValue];
+
+      if ([line length] == 0 || [line rangeOfCharacterFromSet:
+            [NSCharacterSet newlineCharacterSet]].location != NSNotFound)
+        {
+          line = @"Ag";
+        }
+      titleSize = [line sizeWithAttributes: [NSDictionary dictionaryWithObject: [cell font]
+                                                                        forKey: NSFontAttributeName]];
     }
 
   /* Header cells call themselves bezeled, but -tableHeaderCellDrawingRectForBounds:
@@ -1897,6 +2095,42 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     }
 }
 
+/* Focus coming and going redraws the whole TextBox, its focused fill and
+   accent underline: libs-gui redraws only the field editor it adds, so
+   the border stayed as it was before focus came. A field focused from
+   the window's first responder or by Tab kept a grey underline (App
+   Starter, workforce-winqa 2026-12-04); one left kept its accent. */
+- (void) _overrideNSTextFieldMethod_selectText: (id)sender
+{
+  typedef void (*SelectTextIMP)(id, SEL, id);
+  SelectTextIMP originalIMP = (SelectTextIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextField class]);
+
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, sender);
+    }
+  if (WinUIThemeActiveTheme() != nil)
+    {
+      [(NSView *)self setNeedsDisplay: YES];
+    }
+}
+
+- (void) _overrideNSTextFieldMethod_textDidEndEditing: (NSNotification *)notification
+{
+  typedef void (*TextDidEndEditingIMP)(id, SEL, NSNotification *);
+  TextDidEndEditingIMP originalIMP
+    = (TextDidEndEditingIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextField class]);
+
+  if (WinUIThemeActiveTheme() != nil)
+    {
+      [(NSView *)self setNeedsDisplay: YES];
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, notification);
+    }
+}
+
 - (NSText *) _overrideNSTextFieldCellMethod_setUpFieldEditorAttributes: (NSText *)textObject
 {
   typedef NSText *(*SetUpFieldEditorAttributesIMP)(id, SEL, NSText *);
@@ -1916,7 +2150,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
       WinUIThemeApplyEditorFont(theme, cell, editor);
       if (WinUIThemeTextFieldUsesChromeFill(cell))
         {
-          [editor setBackgroundColor: WinUIThemeTextBoxFillColor(theme, YES, NO, YES)];
+          [editor setBackgroundColor: WinUIThemeTextBoxFillColorOver(theme,
+                                       WinUIThemeTextBoxSurface(theme, [cell controlView]), YES, NO, YES)];
           /* The chrome's focused fill shows through, and the placeholder
              the cell draws under an empty editor (#102). */
           if ([cell placeholderString] != nil || [cell placeholderAttributedString] != nil)
@@ -2093,6 +2328,7 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
   NSImage *savedArrowImage = nil;
   NSFont *originalFont = [cell font];
   NSFont *popupFont = nil;
+  NSView *savedControlView = nil;
   NSPopUpArrowPosition originalArrowPosition = NSPopUpNoArrow;
   BOOL restoreArrowPosition = NO;
 
@@ -2106,6 +2342,13 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     }
 
   popupFont = WinUIThemePreferredControlFont(theme, originalFont, NO);
+
+  /* The swaps below are undone after the draw, but -setFont: and the other
+     setters tell the control view to redisplay (-updateCell:), which marked
+     the pop-up and its container for another draw every time it drew
+     (#194).  Detach the cell from its view while it swaps and restores. */
+  savedControlView = [cell controlView];
+  [cell setControlView: nil];
 
   if ([cell respondsToSelector: @selector(menuItem)])
     {
@@ -2138,10 +2381,12 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
       [cell setFont: popupFont];
     }
 
+  [cell setControlView: savedControlView];
   if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, cellFrame, controlView);
     }
+  [cell setControlView: nil];
 
   if (savedArrowImage != nil)
     {
@@ -2156,6 +2401,7 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     {
       [cell setFont: originalFont];
     }
+  [cell setControlView: savedControlView];
 }
 
 - (NSRect) _overrideNSPopUpButtonCellMethod_titleRectForBounds: (NSRect)aRect
@@ -2706,9 +2952,16 @@ static const CGFloat WinUIThemeSearchDeleteWidth = 28.0;
 {
   typedef void (*DrawWithFrameIMP)(id, SEL, NSRect, NSView *);
   DrawWithFrameIMP originalIMP = (DrawWithFrameIMP)WinUIThemeOriginalMethod(_cmd, self, [NSButtonCell class]);
+  NSButtonCell *cell = (NSButtonCell *)self;
 
-  if (WinUIThemeDrawCheckboxOrRadioCell((NSButtonCell *)self, cellFrame, controlView))
+  /* A check box or radio is all interior: no bezel. Sent through
+     -drawInteriorWithFrame:inView: rather than drawn here, so a subclass
+     that draws its own title (Trellis's wrapping check box draws the mark
+     through the theme and the wrapped title itself) gets its say. */
+  if (WinUIThemeActiveTheme() != nil
+      && (WinUIThemeButtonCellIsCheckbox(cell) || WinUIThemeButtonCellIsRadio(cell)))
     {
+      [cell drawInteriorWithFrame: cellFrame inView: controlView];
       return;
     }
 
@@ -2909,6 +3162,24 @@ WinUIThemeImageIsToolbarClippedItemsMark(NSImage *image)
                                 NO);
       return;
     }
+}
+
+/* A check box's or radio's title where the theme draws it: WinUI's 8px
+   after the indicator, not libs-gui's image-and-gap guess. A caller that
+   draws the title itself (Trellis's wrapping check box) asks here. */
+- (NSRect) _overrideNSButtonCellMethod_titleRectForBounds: (NSRect)theRect
+{
+  typedef NSRect (*TitleRectIMP)(id, SEL, NSRect);
+  TitleRectIMP originalIMP = (TitleRectIMP)WinUIThemeOriginalMethod(_cmd, self, [NSButtonCell class]);
+  NSButtonCell *cell = (NSButtonCell *)self;
+  WinUITheme *theme = WinUIThemeActiveTheme();
+
+  if (theme != nil && [cell isKindOfClass: [NSMenuItemCell class]] == NO
+      && (WinUIThemeButtonCellIsCheckbox(cell) || WinUIThemeButtonCellIsRadio(cell)))
+    {
+      return WinUIThemeIndicatorTitleRect(theme, cell, theRect, NULL);
+    }
+  return (originalIMP != NULL) ? originalIMP(self, _cmd, theRect) : theRect;
 }
 
 /* Measured with the drawing's geometry (#14). libs-gui's -cellSize adds

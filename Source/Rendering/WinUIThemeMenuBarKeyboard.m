@@ -66,6 +66,43 @@ const CGFloat WinUIThemeMenuBarOverflowButtonWidth = 40.0;
 - (BOOL) _ownedByPopUp;
 @end
 
+@interface NSWindow (WinUIThemeMenuBarKeyboardPrivate)
+- (void) _terminateBackendWindow;
+@end
+
+/* The overflow button's menu is a copy of the folded titles, made at each
+   opening, with copies of their submenus. Something in libs-gui keeps the
+   copies' windows once the theme lets them go: each opening left its
+   Windows windows behind, with their DCs and bitmaps (10 GDI and 5 USER
+   objects in Invito Agent Workforce, workforce-winqa 2026-12-09; Windows
+   allows a process 10,000). So the copies' windows give their Windows
+   windows up as they're hidden (one-shot), and those made ahead for
+   submenus that never showed go as the copy is let go. */
+static void
+WinUIThemeOverflowCopyWindows(NSMenu *menu, BOOL release)
+{
+  NSWindow *window = [(NSView *)[menu menuRepresentation] window];
+  NSEnumerator *enumerator = [[menu itemArray] objectEnumerator];
+  NSMenuItem *item = nil;
+
+  if (release == NO)
+    {
+      [window setOneShot: YES];
+    }
+  else if (window != nil && [window isVisible] == NO && [window windowNumber] != 0
+           && [window respondsToSelector: @selector(_terminateBackendWindow)])
+    {
+      [window _terminateBackendWindow];
+    }
+  while ((item = [enumerator nextObject]) != nil)
+    {
+      if ([item hasSubmenu])
+        {
+          WinUIThemeOverflowCopyWindows([item submenu], release);
+        }
+    }
+}
+
 static BOOL
 WinUIThemeIsWindowMenuBar(NSMenuView *view)
 {
@@ -262,6 +299,8 @@ static NSMenu *WinUIThemeOverflowHolder = nil;
 static NSMenu *WinUIThemeSessionPressMenu = nil;
 static NSInteger WinUIThemeSessionPressIndex = -1;
 static BOOL WinUIThemeSessionBarTracksMoves = NO;
+/* Looks, while the session lasts, for the app losing the foreground. */
+static NSTimer *WinUIThemeSessionForegroundTimer = nil;
 
 /* Alt down with nothing else pressed since; Alt down at all. */
 static BOOL WinUIThemeAltAlone = NO;
@@ -285,12 +324,24 @@ static const NSTimeInterval WinUIThemeSubmenuAimDelay = 0.3;
 @interface WinUIThemeMenuBarSessionObserver : NSObject
 + (void) windowWillLeave: (NSNotification *)notification;
 + (void) hoverSettled: (id)unused;
++ (void) checkForeground: (NSTimer *)timer;
 @end
 
 @implementation WinUIThemeMenuBarSessionObserver
 + (void) windowWillLeave: (NSNotification *)notification
 {
   if ([notification object] == [WinUIThemeSessionBar window])
+    {
+      WinUIThemeEndMenuBarSession();
+    }
+}
+
+/* Another app came to the front: the menus close, as a native menu's do.
+   libs-back doesn't deactivate the app (w32_activate.m), so its window
+   stays key and nothing says so. */
++ (void) checkForeground: (NSTimer *)timer
+{
+  if (WinUIThemeAppIsForeground() == NO)
     {
       WinUIThemeEndMenuBarSession();
     }
@@ -449,6 +500,7 @@ WinUIThemeCloseSessionMenus(NSUInteger level)
     {
       [[WinUIThemeSessionOverflow menuRepresentation] detachSubmenu];
       [WinUIThemeSessionOverflow close];
+      WinUIThemeOverflowCopyWindows(WinUIThemeSessionOverflow, YES);
       DESTROY(WinUIThemeSessionOverflow);
       [bar setNeedsDisplay: YES];
     }
@@ -476,6 +528,8 @@ WinUIThemeEndMenuBarSession(void)
     {
       return;
     }
+  [WinUIThemeSessionForegroundTimer invalidate];
+  DESTROY(WinUIThemeSessionForegroundTimer);
   WinUIThemeCloseSessionMenus(0);
   [bar setHighlightedItemIndex: -1];
   if (WinUIThemeSessionBarTracksMoves == NO)
@@ -530,6 +584,21 @@ WinUIThemeBeginMenuBarSession(NSMenuView *bar, BOOL accessKeys)
              selector: @selector(windowWillLeave:)
                  name: NSWindowDidResizeNotification
                object: window];
+  /* Not if it never had it, as in tests. */
+  if (WinUIThemeAppIsForeground())
+    {
+      NSRunLoop *loop = [NSRunLoop currentRunLoop];
+
+      WinUIThemeSessionForegroundTimer
+        = RETAIN([NSTimer timerWithTimeInterval: 0.1
+                                         target: [WinUIThemeMenuBarSessionObserver class]
+                                       selector: @selector(checkForeground:)
+                                       userInfo: nil
+                                        repeats: YES]);
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSDefaultRunLoopMode];
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSEventTrackingRunLoopMode];
+      [loop addTimer: WinUIThemeSessionForegroundTimer forMode: NSModalPanelRunLoopMode];
+    }
   [bar setNeedsDisplay: YES];
 }
 
@@ -569,9 +638,29 @@ WinUIThemeHighlightFirst(NSMenu *menu)
   WinUIThemeMoveInMenu(menu, 1);
 }
 
-/* Selects the bar's stop `index` and, with `open`, opens its menu. */
+static void WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst);
+
+/* Selects the bar's stop `index` and, with `open`, opens its menu. The
+   menu it replaces leaves the screen as the new one is on it. */
 static void
 WinUIThemeSelectBarStop(NSInteger index, BOOL open, BOOL highlightFirst)
+{
+  WinUIThemeBeginMenuSwap();
+  NS_DURING
+    {
+      WinUIThemeSelectBarStopInSwap(index, open, highlightFirst);
+    }
+  NS_HANDLER
+    {
+      WinUIThemeEndMenuSwap();
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeEndMenuSwap();
+}
+
+static void
+WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst)
 {
   NSMenuView *bar = WinUIThemeSessionBar;
   NSMenu *barMenu = [bar menu];
@@ -610,6 +699,7 @@ WinUIThemeSelectBarStop(NSInteger index, BOOL open, BOOL highlightFirst)
               WinUIThemeOverflowHolder = [[NSMenu alloc] initWithTitle: @""];
             }
           [overflow setSupermenu: WinUIThemeOverflowHolder];
+          WinUIThemeOverflowCopyWindows(overflow, NO);
           [overflow update];
           [overflow sizeToFit];
           overflowView = [overflow menuRepresentation];
@@ -648,7 +738,10 @@ WinUIThemeSelectBarStop(NSInteger index, BOOL open, BOOL highlightFirst)
     }
 }
 
-/* Opens the submenu of item `index` in the open menu at `level`. */
+/* Opens the submenu of item `index` in the open menu at `level`. Already
+   open (a click on its item, which a move onto it opened), it stays as it
+   is: closed and opened again, it showed blank for a frame. The submenu
+   it replaces leaves the screen as the new one is on it. */
 static void
 WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFirst)
 {
@@ -656,19 +749,41 @@ WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFi
   NSMenuView *view = [menu menuRepresentation];
   NSMenu *submenu = [(NSMenuItem *)[menu itemAtIndex: index] submenu];
 
-  WinUIThemeCloseSessionMenus(level + 1);
-  [view setHighlightedItemIndex: index];
-  if (submenu == nil)
+  if (submenu != nil && level + 1 < [WinUIThemeSessionMenus count]
+      && [WinUIThemeSessionMenus objectAtIndex: level + 1] == submenu
+      && [[(NSView *)[submenu menuRepresentation] window] isVisible])
     {
+      WinUIThemeCloseSessionMenus(level + 2);
+      [view setHighlightedItemIndex: index];
+      if (highlightFirst)
+        {
+          WinUIThemeHighlightFirst(submenu);
+        }
       return;
     }
-  [view attachSubmenuForItemAtIndex: index];
-  [[[submenu menuRepresentation] window] setAcceptsMouseMovedEvents: YES];
-  [WinUIThemeSessionMenus addObject: submenu];
-  if (highlightFirst)
+  WinUIThemeBeginMenuSwap();
+  NS_DURING
     {
-      WinUIThemeHighlightFirst(submenu);
+      WinUIThemeCloseSessionMenus(level + 1);
+      [view setHighlightedItemIndex: index];
+      if (submenu != nil)
+        {
+          [view attachSubmenuForItemAtIndex: index];
+          [[[submenu menuRepresentation] window] setAcceptsMouseMovedEvents: YES];
+          [WinUIThemeSessionMenus addObject: submenu];
+          if (highlightFirst)
+            {
+              WinUIThemeHighlightFirst(submenu);
+            }
+        }
     }
+  NS_HANDLER
+    {
+      WinUIThemeEndMenuSwap();
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeEndMenuSwap();
 }
 
 /* Picks item `index` of the open menu at `level`: opens its submenu, or
@@ -826,7 +941,18 @@ WinUIThemeMenuSessionKey(NSEvent *event)
   switch (key)
     {
       case 0x1b:
-        if (level >= 0)
+        /* The overflow menu a press on the "..." button opened: Escape
+           closes it and the session with it, as WinUI's CommandBar closes
+           its More flyout, the button back as it was (App Starter,
+           workforce-winqa 2026-12-04). A title's menu, or one opened from
+           the keyboard (Alt, F10), leaves its title selected for the
+           keys, as Windows' menu bar has it, until a second Escape. */
+        if (level == 0 && WinUIThemeSessionAccessKeys == NO
+            && innermost != nil && innermost == WinUIThemeSessionOverflow)
+          {
+            WinUIThemeEndMenuBarSession();
+          }
+        else if (level >= 0)
           {
             WinUIThemeCloseSessionMenus(level);
           }
@@ -1102,6 +1228,15 @@ WinUIThemeMenuBarIdleEvent(NSEvent *event)
           if (alt == NO || modifiers != NSAlternateKeyMask)
             {
               WinUIThemeAltAlone = NO;
+            }
+          /* Alt down with another modifier is Alt held too, not alone: as
+             AltGr (Windows' LCtrl+RAlt) is let go, LCtrl goes first, and
+             the Alt left alone a moment isn't a press, so its release
+             doesn't select the bar (German: AltGr+Q, then Space, opened
+             the menu instead of typing a space). */
+          if (alt)
+            {
+              WinUIThemeAltHeld = YES;
             }
           if (alt == NO)
             {

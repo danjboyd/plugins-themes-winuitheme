@@ -738,6 +738,162 @@ WinUIThemeWindowIsDialog(NSWindow *window)
 }
 
 
+/* A menu panel (NSMenuPanel). */
+static BOOL
+WinUIThemeWindowIsMenuPanel(NSWindow *window)
+{
+  static Class menuPanelClass = Nil;
+
+  if (menuPanelClass == Nil)
+    {
+      menuPanelClass = NSClassFromString(@"NSMenuPanel");
+    }
+  return menuPanelClass != Nil && [window isKindOfClass: menuPanelClass];
+}
+
+/* When a menu last closed. Moving from one open menu to the next (File to
+   Edit along a bar, or between submenus), Windows swaps them at once: only
+   a menu opening from nothing fades and slides in. Fading each one in left
+   the space empty for the first frames, 30-60 ms on a slow display
+   (workforce-winqa, 2026-12-04). */
+static NSTimeInterval WinUIThemeLastMenuClosed = 0.0;
+static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
+
+/* While menus swap (WinUIThemeBeginMenuSwap): the menu windows closed,
+   still on the screen, under the new one, until it is there too. Hidden
+   first, the old submenu left the space empty while the next one drew (a
+   frame with no submenu on most moves between File, Edit and View); and
+   a click on an open submenu's item, which closes and reopens it, showed
+   it blank for a frame (workforce-winqa, 2026-12-07). Hidden as the swap
+   ended, it still left the desktop empty for a frame: the desktop shows a
+   window 50-80 ms after it is shown, on CI's VM, and hides one sooner
+   (QuirkProbe menu-swap-stays-drawn). So the old one goes a little later,
+   or as soon as any menu closes otherwise. */
+static NSUInteger WinUIThemeMenuSwapDepth = 0;
+static NSMutableArray *WinUIThemeMenuSwapClosed = nil;
+static const NSTimeInterval WinUIThemeMenuSwapLinger = 0.15;
+
+static void
+WinUIThemeHideClosedMenus(void)
+{
+  NSArray *closed = WinUIThemeMenuSwapClosed;
+  NSEnumerator *enumerator = nil;
+  NSWindow *window = nil;
+
+  if (closed == nil || WinUIThemeMenuSwapDepth > 0)
+    {
+      return;
+    }
+  WinUIThemeMenuSwapClosed = nil;
+  enumerator = [closed objectEnumerator];
+  while ((window = [enumerator nextObject]) != nil)
+    {
+      [window orderOut: nil];
+    }
+  RELEASE(closed);
+}
+
+@interface WinUIThemeMenuSwapHider : NSObject
++ (void) hideClosedMenus: (id)unused;
+@end
+
+@implementation WinUIThemeMenuSwapHider
++ (void) hideClosedMenus: (id)unused
+{
+  WinUIThemeHideClosedMenus();
+}
+@end
+
+void
+WinUIThemeBeginMenuSwap(void)
+{
+  WinUIThemeMenuSwapDepth++;
+}
+
+void
+WinUIThemeEndMenuSwap(void)
+{
+  Class hider = [WinUIThemeMenuSwapHider class];
+
+  if (WinUIThemeMenuSwapDepth == 0 || --WinUIThemeMenuSwapDepth > 0
+      || [WinUIThemeMenuSwapClosed count] == 0)
+    {
+      return;
+    }
+  [NSObject cancelPreviousPerformRequestsWithTarget: hider
+                                           selector: @selector(hideClosedMenus:)
+                                             object: nil];
+  [hider performSelector: @selector(hideClosedMenus:)
+              withObject: nil
+              afterDelay: WinUIThemeMenuSwapLinger
+                 inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
+                                   NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil]];
+}
+
+/* The windows of a shown menu's submenus, made ahead (deferred, they'd be
+   made as each opens): moving from one to the next (File to Edit) then
+   shows a window that exists, not one Windows makes mid-swap, which on a
+   slow display left no menu at all for 2 frames (workforce-winqa
+   2026-12-04). */
+@interface WinUIThemeMenuWindowMaker : NSObject
++ (void) makeSubmenuWindowsOf: (NSWindow *)window;
+@end
+
+@implementation WinUIThemeMenuWindowMaker
+/* The menu view in a menu's window: libs-gui adds it to the content view. */
++ (NSMenuView *) menuViewIn: (NSView *)view
+{
+  NSEnumerator *enumerator = nil;
+  NSView *subview = nil;
+
+  if ([view isKindOfClass: [NSMenuView class]])
+    {
+      return (NSMenuView *)view;
+    }
+  enumerator = [[view subviews] objectEnumerator];
+  while ((subview = [enumerator nextObject]) != nil)
+    {
+      NSMenuView *found = [self menuViewIn: subview];
+
+      if (found != nil)
+        {
+          return found;
+        }
+    }
+  return nil;
+}
+
++ (void) makeSubmenuWindowsOf: (NSWindow *)window
+{
+  NSMenuView *view = [self menuViewIn: [window contentView]];
+  NSMenu *menu = nil;
+  NSEnumerator *enumerator = nil;
+  NSMenuItem *item = nil;
+
+  if ([window isVisible] == NO || view == nil)
+    {
+      return;
+    }
+  menu = [view menu];
+  enumerator = [[menu itemArray] objectEnumerator];
+  while ((item = [enumerator nextObject]) != nil)
+    {
+      NSWindow *submenuWindow = nil;
+
+      if ([item hasSubmenu] == NO)
+        {
+          continue;
+        }
+      submenuWindow = [(NSView *)[[item submenu] menuRepresentation] window];
+      if (submenuWindow != nil && [submenuWindow windowNumber] == 0
+          && [submenuWindow respondsToSelector: @selector(_initBackendWindow)])
+        {
+          [submenuWindow performSelector: @selector(_initBackendWindow)];
+        }
+    }
+}
+@end
+
 @implementation WinUITheme (Motion)
 
 typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
@@ -754,16 +910,72 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   BOOL popup = themed && WinUIThemeWindowFadesInWhenShown(window) && WinUIThemeWindowIsFlyout(window) == NO
     && WinUIThemeWindowIsComboListPanel(window) == NO;
   BOOL dialog = themed && WinUIThemeWindowIsDialog(window);
+  BOOL shown = NO;
+  BOOL hold = NO;
+  BOOL cloaked = NO;
 
+  if (place == NSWindowOut && [window isVisible] && WinUIThemeWindowIsMenuPanel(window))
+    {
+      WinUIThemeLastMenuClosed = WinUIThemeMotionNow();
+      if (WinUIThemeMenuSwapDepth > 0)
+        {
+          if (WinUIThemeMenuSwapClosed == nil)
+            {
+              WinUIThemeMenuSwapClosed = [[NSMutableArray alloc] init];
+            }
+          if ([WinUIThemeMenuSwapClosed indexOfObjectIdenticalTo: window] == NSNotFound)
+            {
+              [WinUIThemeMenuSwapClosed addObject: window];
+            }
+          return;
+        }
+      /* A menu closing otherwise (the menus closing, a move onto an item
+         with no submenu): the ones left from a swap go now too. */
+      if (WinUIThemeMenuSwapClosed != nil)
+        {
+          [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
+          WinUIThemeHideClosedMenus();
+        }
+    }
+  if (place != NSWindowOut && WinUIThemeMenuSwapClosed != nil)
+    {
+      /* Opened again in the swap: it stays. */
+      [WinUIThemeMenuSwapClosed removeObjectIdenticalTo: window];
+    }
   if (place != NSWindowOut && [window isVisible] == NO
       && [[GSTheme theme] isKindOfClass: [WinUITheme class]])
     {
+      BOOL swap = WinUIThemeWindowIsMenuPanel(window)
+        && WinUIThemeMotionNow() - WinUIThemeLastMenuClosed < WinUIThemeMenuSwapWindow;
+
+      shown = (popup || dialog);
+
+      /* A deferred window (each "..." menu is a new one) gets its handle
+         only as libs-gui orders it in, and the alpha the fade starts at
+         isn't passed on then: it showed opaque for a frame, before it had
+         drawn, and then faded in (the "rectangle" before the "..." menu,
+         Dan, 2026-12-04). Made now, it starts hidden and drawn, and is a
+         popup before it shows. */
+      if ((popup || dialog) && [window windowNumber] == 0
+          && [window respondsToSelector: @selector(_initBackendWindow)])
+        {
+          [window performSelector: @selector(_initBackendWindow)];
+          [window display];
+        }
       /* Before the slide, which comes from the side it opens on. */
       WinUIThemeFlipContextMenu(window);
-      if (WinUIThemeWindowFadesInWhenShown(window))
+      if (swap)
         {
-          WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
-                               WinUIThemeWindowSlideOffset(window));
+          hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
+        }
+      else if (WinUIThemeWindowFadesInWhenShown(window))
+        {
+          /* Animations off: no fade to hide the first frame. */
+          if (WinUIThemeOpenWindow(window, WinUIThemeOpenFadeDuration,
+                                   WinUIThemeWindowSlideOffset(window)) == nil)
+            {
+              hold = popup && WinUIThemeWindowIsFadingIn(window) == NO;
+            }
         }
       else if (WinUIThemeWindowIsDialog(window))
         {
@@ -781,9 +993,23 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
     }
+  /* Held out of sight until it has drawn on the screen: cloaked, so the
+     desktop shows nothing of it. Transparent instead (where it can't be
+     cloaked), it still showed for a frame as a faint blank panel, in a
+     move between submenus (QuirkProbe menu-swap-stays-drawn). */
+  if (hold && [window windowNumber] != 0)
+    {
+      cloaked = WinUIThemeWindowIntegrationCloak(window, YES);
+      [window setAlphaValue: cloaked ? 1.0 : 0.0];
+    }
   if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, place, otherWin);
+    }
+  if (place == NSWindowOut && WinUIThemeWindowFadesInWhenShown(window)
+      && [[GSTheme theme] isKindOfClass: [WinUITheme class]])
+    {
+      WinUIThemeWindowIntegrationDisownPopup(window);
     }
   if (popup)
     {
@@ -792,6 +1018,29 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
   else if (dialog)
     {
       WinUIThemeWindowIntegrationOwnDialog(window);
+    }
+  /* What libs-gui drew before showing went to a hidden window, and
+     libs-back's WM_PAINT only marks it for the next pass of the run loop:
+     the window showed blank, in the menu's colour, for a frame
+     (workforce-winqa 2026-12-04). Drawn again now it's on the screen. */
+  if (shown && [window isVisible])
+    {
+      [window display];
+      [window flushWindow];
+    }
+  if (cloaked)
+    {
+      WinUIThemeWindowIntegrationCloak(window, NO);
+    }
+  else if (hold)
+    {
+      [window setAlphaValue: 1.0];
+    }
+  /* Once it's on the screen, drawn: the time it takes to make its
+     submenus' windows comes after the menu shows, not in a swap. */
+  if (shown && popup && WinUIThemeWindowIsMenuPanel(window))
+    {
+      [WinUIThemeMenuWindowMaker makeSubmenuWindowsOf: window];
     }
 }
 

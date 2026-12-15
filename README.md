@@ -263,6 +263,12 @@ does a window in high contrast or with Windows' transparency effects
 off. An inactive window shows Mica's solid colour, as Windows draws it.
 `defaults write NSGlobalDomain WinUIThemeMica NO` turns it off.
 
+An app can have Mica behind the whole window instead, as WinUI's settings
+pages and forms do: `WinUIThemeMicaContent = YES` in its Info.plist (or the
+same user default). The window's background then stays transparent, and
+cards, text boxes and buttons draw on Mica as layers. Views that fill
+themselves with the window's colour hide it where they are.
+
 ## Toolbar in the Menu Bar
 
 Notepad and Paint have one row under the title bar: the menus at its
@@ -471,6 +477,7 @@ which become public).
 | `GSThemeToolbarInMenuBar` | Info.plist, user default | YES, NO | NO | Toolbar in the Menu Bar |
 | `WinUIThemeWindowTabs` | user default | YES, NO | YES | Window Tabs |
 | `WinUIThemeMica` | user default | YES, NO | YES | Mica |
+| `WinUIThemeMicaContent` | Info.plist, user default | YES, NO | NO | Mica |
 | `WinUIThemeAnimations` | user default | YES, NO | Windows' "Animation effects" | Motion |
 | `WinUIThemeOverlayScrollbars` | user default | YES, NO | Windows' "Always show scrollbars" off, and not in high contrast | |
 | `WinUIThemeNativeFileDialogs`, `WinUIThemeNativePrintDialogs` | user default | YES, NO | YES | Open, Save and Print Dialogs |

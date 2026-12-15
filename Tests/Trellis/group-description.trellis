@@ -1,0 +1,9 @@
+<!-- A group whose description is longer than the window is wide (App Starter's
+     heading-less note): it wraps inside the group, under WinUITheme as under
+     Adwaita. -->
+<column style="padding: 24px; max-width: 560px">
+  <group description="What happens next: a new agent starts on the fleet and opens a chat with you. It asks about the app, then shows you a mockup before writing any code."/>
+  <group heading="Setup" description="These choices decide how the app is built and where it runs. You can change any of them later from the app's settings page.">
+    <entry-row label="Name"><field id="name" placeholder="InvoiceTracker"/></entry-row>
+  </group>
+</column>

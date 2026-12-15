@@ -158,6 +158,21 @@ WinUIThemeWindowIsComboList(NSWindow *window)
 }
 
 
+/* Whether Mica shows behind a window's content too, not just its title
+   bar, menu bar and toolbar: the user's default for the app or for every
+   app, else the app's Info.plist, else no. */
+static BOOL
+WinUIThemeMicaBehindContent(void)
+{
+  id value = [[NSUserDefaults standardUserDefaults] objectForKey: @"WinUIThemeMicaContent"];
+
+  if (value == nil)
+    {
+      value = [[NSBundle mainBundle] objectForInfoDictionaryKey: @"WinUIThemeMicaContent"];
+    }
+  return [value respondsToSelector: @selector(boolValue)] && [value boolValue];
+}
+
 - (void) drawWindowBackground: (NSRect)frame view: (NSView *)view
 {
   NSWindow *window = [view window];
@@ -193,6 +208,15 @@ WinUIThemeWindowIsComboList(NSWindow *window)
                   grew = YES;
                 }
             }
+        }
+      /* WinUIThemeMicaContent (an app's Info.plist or a user default):
+         Mica behind the whole window, as WinUI's settings pages and
+         forms have it; the window's background stays transparent, and
+         cards and controls draw on it as layers. */
+      if (WinUIThemeMicaBehindContent())
+        {
+          NSRectFillUsingOperation(frame, NSCompositeClear);
+          return;
         }
       [[window backgroundColor] set];
       NSRectFill(NSMakeRect(NSMinX(frame), NSMinY(frame), NSWidth(frame),

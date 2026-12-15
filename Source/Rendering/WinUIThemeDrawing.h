@@ -63,12 +63,21 @@ CGFloat WinUIThemeOverlayCornerRadius(WinUITheme *theme);
 /* YES when scroll bars overlay the content and hide (WinUIThemeScrollers.m). */
 BOOL WinUIThemeUsesOverlayScrollers(void);
 
+/* After a defaults change: when overlay scroll bars turned on or off, lay
+   out the open scroll views again (WinUIThemeScrollers.m). */
+void WinUIThemeOverlayScrollersSettingChanged(void);
+
 /* YES while focus rings show: after a key press, until a pointer press
    (WinUIThemeFocus.m). */
 BOOL WinUIThemeKeyboardFocusVisible(void);
 
 /* Pointer-over state (WinUIThemeHover.m). */
 void WinUIThemeTrackHover(NSView *view);
+/* Has Windows report the pointer leaving the window it's over. libs-back
+   asks only when one flag, shared by all windows, is off; a window that
+   went away under the pointer leaves it on, and then no window hears of
+   the pointer leaving: a tool tip or a hover fill stays. */
+void WinUIThemeAskForPointerLeave(void);
 BOOL WinUIThemeViewIsHovered(NSView *view);
 void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
 
@@ -87,6 +96,12 @@ CGFloat WinUIThemeToggleAmount(NSView *view, BOOL on);
 CGFloat WinUIThemeCheckAmount(NSView *view, BOOL checked);
 void WinUIThemeFadeInWindow(NSWindow *window, NSTimeInterval duration);
 BOOL WinUIThemeWindowIsFadingIn(NSWindow *window);
+/* Around closing one menu and opening the next (WinUIThemeMotion.m): a
+   menu window closed in between stays on the screen until the end, so
+   there's never a frame with neither, and one opened again in between
+   never leaves. */
+void WinUIThemeBeginMenuSwap(void);
+void WinUIThemeEndMenuSwap(void);
 
 /* Text size changes reaching open windows (#105, WinUIThemeTextScale.m):
    the theme's font sizes before a reload, and after it every open
@@ -122,6 +137,10 @@ BOOL WinUIThemeControlEnabled(id control);
 BOOL WinUIThemeViewHasFocus(NSView *view);
 BOOL WinUIThemeUsesModernPushButton(int style);
 BOOL WinUIThemeButtonIsDefault(NSCell *cell);
+/* A push button turned on that shows its state by its background
+   (NSPushOnPushOffButton, NSToggleButton; Trellis's filter chips): WinUI's
+   checked ToggleButton. */
+BOOL WinUIThemeButtonIsCheckedToggle(NSCell *cell);
 BOOL WinUIThemePopupButtonMenuVisible(NSCell *cell);
 BOOL WinUIThemeUsesInputBorder(NSBorderType aType, NSView *view);
 BOOL WinUIThemeButtonCellIsCheckbox(NSButtonCell *cell);
@@ -159,6 +178,9 @@ void WinUIThemeApplyButtonTitleAttributes(WinUITheme *theme,
                                           BOOL emphasized);
 void WinUIThemeRemoveDefaultButtonGlyph(NSButtonCell *cell);
 NSSize WinUIThemeButtonTitleSize(WinUITheme *theme, NSButtonCell *cell);
+/* `font`, or smaller when Windows' text size is why `label` in it doesn't
+   fit `room` (#230). */
+NSFont *WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, NSString *label, CGFloat room);
 CGFloat WinUIThemeButtonTitleInset(NSButtonCell *cell);
 NSRect WinUIThemeButtonTitleRect(NSButtonCell *cell, NSRect cellFrame);
 void WinUIThemeDrawButtonLabel(WinUITheme *theme,
@@ -193,16 +215,14 @@ void WinUIThemeDrawInputChrome(WinUITheme *theme,
                                BOOL roundedRight);
 /* `hovered` and `hover` run from 0 to 1 (WinUIThemeHoverAmount). */
 NSColor *WinUIThemeTextBoxFillColor(WinUITheme *theme, BOOL enabled, CGFloat hovered, BOOL focused);
+NSColor *WinUIThemeTextBoxFillColorOver(WinUITheme *theme, NSColor *surface, BOOL enabled,
+                                        CGFloat hovered, BOOL focused);
+NSColor *WinUIThemeTextBoxSurface(WinUITheme *theme, NSView *view);
 void WinUIThemeDrawTextBoxChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL enabled);
-void WinUIThemeDrawTextBoxChromeInState(WinUITheme *theme, NSRect frame, BOOL flipped,
+/* Whether `view` is a text field marked -setGSThemeStyle: @"invalid". */
+BOOL WinUIThemeTextFieldIsInvalid(NSView *view);
+void WinUIThemeDrawTextBoxChromeInState(WinUITheme *theme, NSRect frame, NSView *view,
                                         BOOL enabled, CGFloat hovered, BOOL focused);
-void WinUIThemeDrawSegmentChrome(WinUITheme *theme,
-                                 NSRect frame,
-                                 BOOL enabled,
-                                 BOOL selected,
-                                 BOOL focused,
-                                 BOOL roundedLeft,
-                                 BOOL roundedRight);
 void WinUIThemeResolveEntryColors(WinUITheme *theme,
                                   NSView *view,
                                   BOOL enabled,
@@ -231,6 +251,14 @@ NSRect WinUIThemeSwitchTrackRect(NSRect rect);
 void WinUIThemeRangeColors(WinUITheme *theme, BOOL enabled,
                            NSColor **trackOut, NSColor **valueOut,
                            NSColor **thumbOut, NSColor **borderOut, NSColor **bottomOut);
+/* The same, the washes mixed over `surface` (nil: the window), as WinUI's
+   alpha fills show the card under them. */
+void WinUIThemeRangeColorsOver(WinUITheme *theme, NSColor *surface, BOOL enabled,
+                               NSColor **trackOut, NSColor **valueOut,
+                               NSColor **thumbOut, NSColor **borderOut, NSColor **bottomOut);
+/* What a slider, progress bar, level indicator or switch in `view` lies
+   on: nil (the window) without a view or in high contrast. */
+NSColor *WinUIThemeRangeSurface(WinUITheme *theme, NSView *view);
 NSRect WinUIThemeSliderTrackRect(WinUITheme *theme, NSRect rect, BOOL horizontal);
 /* SystemFillColorCaution, or SystemFillColorCritical when `critical`, in
    the palette's mode; `fallback` in high contrast or disabled. */
@@ -251,11 +279,17 @@ NSColor *WinUIThemeCardStrokeColor(WinUITheme *theme);
 /* DividerStrokeColorDefault, for separators and line borders
    (WinUIThemeBoxes.m). */
 NSColor *WinUIThemeDividerColor(WinUITheme *theme);
+/* What `view` sits on: the nearest card behind it, a custom box's fill,
+   or the window (WinUIThemeBoxes.m). */
+NSColor *WinUIThemeSurfaceColorBehindView(WinUITheme *theme, NSView *view);
 void WinUIThemeSyncBrowserColumn(NSScrollView *scrollView);
 
 /* A popover panel the app marked for the theme (its class adopts
    GSThemePopoverPanel), drawn as a WinUI flyout (WinUIThemeFlyouts.m). */
 BOOL WinUIThemeWindowIsFlyout(NSWindow *window);
+
+/* Whether the foreground window is the app's (WinUIThemeMenuTracking.m). */
+BOOL WinUIThemeAppIsForeground(void);
 
 /* The menu bar from the keyboard (#78) and its overflow (#77),
    WinUIThemeMenuBarKeyboard.m. -[NSApplication sendEvent:] offers it each

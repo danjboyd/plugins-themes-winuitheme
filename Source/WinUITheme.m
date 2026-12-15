@@ -24,6 +24,8 @@
 #import "Settings/WinUIThemeMetrics.h"
 #import "Rendering/WinUIThemePalette.h"
 #import "Rendering/WinUIThemeDrawing.h"
+#import "Rendering/WinUIThemeNibWindows.h"
+#import "Rendering/WinUIThemeFluentIcons.h"
 #import "Native/WinUIThemeShellDialogs.h"
 #import "Native/WinUIThemeWindowIntegration.h"
 #import "Native/WinUIThemeToolbarInMenuBar.h"
@@ -43,18 +45,35 @@ static NSString *WinUIThemeRuntimeDefaultsDomain = @"WinUIThemeRuntimeDomain";
 - (BOOL) shouldUseWindowIntegration;
 - (void) windowNeedsMainMenu: (NSNotification *)notification;
 - (void) applicationDidFinishLaunching: (NSNotification *)notification;
+- (void) defaultsDidChange: (NSNotification *)notification;
+- (void) observeLiveSettingKeys: (BOOL)observe;
 - (void) addFont: (NSFont *)font
           forKey: (NSString *)key
      toDictionary: (NSMutableDictionary *)dictionary;
 @end
+
+/* The WinUITheme instance last activated. Its overrides' originals are the
+   ones it recorded, even after another theme has become the current one:
+   GSTheme records a theme's originals when it's created, so a theme created
+   while WinUITheme was active takes WinUITheme's override as its original,
+   and calls it while WinUITheme isn't current. Asking the current theme
+   then gave back the same override, which called itself until the stack
+   overflowed (QuirkProbe theme-round-trip, 0xC00000FD on gui 0.33). */
+static GSTheme *WinUIThemeOwnTheme = nil;
 
 IMP
 WinUIThemeOriginalMethod(SEL selector, id receiver, Class baseClass)
 {
   static NSMapTable *prototypes = nil;
   GSTheme *theme = [GSTheme theme];
-  IMP imp = [theme overriddenMethod: selector for: receiver];
+  IMP imp;
   id prototype;
+
+  if ([theme isKindOfClass: [WinUITheme class]] == NO && WinUIThemeOwnTheme != nil)
+    {
+      theme = WinUIThemeOwnTheme;
+    }
+  imp = [theme overriddenMethod: selector for: receiver];
 
   if (imp != NULL || baseClass == Nil)
     {
@@ -130,6 +149,8 @@ WinUIThemeRightTextAlignment(void)
         GSWindowTabbingInstall();
       }
   }
+  /* Compact metrics for windows loaded from nibs (#182). */
+  WinUIThemeNibWindowsInstall();
   self = [super initWithBundle: bundle];
   if (self != nil)
     {
@@ -183,6 +204,13 @@ WinUIThemeRightTextAlignment(void)
         {
           WinUIThemeWindowIntegrationReloadTheme(self);
         }
+      /* AppKit's signal that system colours changed (a light/dark flip, the
+         accent, contrast): views that cached a colour, such as Trellis's
+         labels (beb8866), re-apply theirs. */
+      [[NSNotificationCenter defaultCenter]
+        postNotificationName: NSSystemColorsDidChangeNotification
+                      object: nil
+                    userInfo: nil];
       /* Open windows take a new text size too, not only controls made
          afterwards (#105). */
       WinUIThemeTextScaleApply(self, textSizes);
@@ -201,10 +229,12 @@ WinUIThemeRightTextAlignment(void)
 
 - (void) activate
 {
+  ASSIGN(WinUIThemeOwnTheme, self);
   [self reloadConfiguration];
   [self applyRuntimeDefaults];
   _runtimeDefaultsApplied = YES;
   [super activate];
+  WinUIThemeFluentIconsActivate([self bundle]);
   [[NSNotificationCenter defaultCenter] addObserver: self
                                            selector: @selector(windowNeedsMainMenu:)
                                                name: NSWindowDidBecomeKeyNotification
@@ -221,6 +251,8 @@ WinUIThemeRightTextAlignment(void)
                                            selector: @selector(defaultsDidChange:)
                                                name: NSUserDefaultsDidChangeNotification
                                              object: nil];
+  [self observeLiveSettingKeys: YES];
+  WinUIThemeOverlayScrollersSettingChanged();
   WinUIThemeToolbarInMenuBarSetActive(YES);
   if ([self shouldUseWindowIntegration])
     {
@@ -240,8 +272,10 @@ WinUIThemeRightTextAlignment(void)
   [center removeObserver: self name: NSWindowDidBecomeMainNotification object: nil];
   [center removeObserver: self name: NSApplicationDidFinishLaunchingNotification object: nil];
   [center removeObserver: self name: NSUserDefaultsDidChangeNotification object: nil];
+  [self observeLiveSettingKeys: NO];
   WinUIThemeToolbarInMenuBarSetActive(NO);
   WinUIThemeWindowIntegrationDeactivate();
+  WinUIThemeFluentIconsDeactivate();
   [self removeRuntimeDefaults];
   _runtimeDefaultsApplied = NO;
   [super deactivate];
@@ -249,7 +283,7 @@ WinUIThemeRightTextAlignment(void)
 
 /* Settings that apply to open windows, changed by the app or the user
    (NSUserDefaults notices a `defaults write` when it synchronises): the
-   toolbar in the menu bar's row (#91). */
+   toolbar in the menu bar's row (#91), and overlay scroll bars. */
 - (void) defaultsDidChange: (NSNotification *)notification
 {
   /* Defaults may change on any thread; windows only on the main one. */
@@ -261,6 +295,61 @@ WinUIThemeRightTextAlignment(void)
       return;
     }
   WinUIThemeToolbarInMenuBarSettingChanged();
+  WinUIThemeOverlayScrollersSettingChanged();
+}
+
+/* The keys of the settings above. Since gnustep-base 1.32 the app's own
+   -setObject:forKey: posts NSUserDefaultsDidChangeNotification only at
+   the next -synchronize (libs-base 936bdfd), so a change the app makes
+   in its own process reached open windows late, or never. A key-value
+   observer of each key hears of it at once, as on macOS. */
+static NSString *const WinUIThemeLiveSettingKeys[] = {
+  @"WinUIThemeOverlayScrollbars",
+  @"GSThemeToolbarInMenuBar",
+  @"WinUIThemeMenuStyle",
+};
+static char WinUIThemeLiveSettingContext;
+static BOOL WinUIThemeObservingLiveSettings = NO;
+
+- (void) observeLiveSettingKeys: (BOOL)observe
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSUInteger i;
+
+  if (observe == WinUIThemeObservingLiveSettings || defaults == nil)
+    {
+      return;
+    }
+  for (i = 0; i < sizeof(WinUIThemeLiveSettingKeys) / sizeof(WinUIThemeLiveSettingKeys[0]); i++)
+    {
+      if (observe)
+        {
+          [defaults addObserver: self
+                     forKeyPath: WinUIThemeLiveSettingKeys[i]
+                        options: 0
+                        context: &WinUIThemeLiveSettingContext];
+        }
+      else
+        {
+          [defaults removeObserver: self
+                        forKeyPath: WinUIThemeLiveSettingKeys[i]
+                           context: &WinUIThemeLiveSettingContext];
+        }
+    }
+  WinUIThemeObservingLiveSettings = observe;
+}
+
+- (void) observeValueForKeyPath: (NSString *)keyPath
+                       ofObject: (id)object
+                         change: (NSDictionary *)change
+                        context: (void *)context
+{
+  if (context != &WinUIThemeLiveSettingContext)
+    {
+      [super observeValueForKeyPath: keyPath ofObject: object change: change context: context];
+      return;
+    }
+  [self defaultsDidChange: nil];
 }
 
 /* Once the app's own launch code has run (it may build its menus then). */

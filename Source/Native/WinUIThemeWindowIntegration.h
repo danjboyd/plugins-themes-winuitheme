@@ -53,6 +53,7 @@ void WinUIThemeWindowIntegrationMakeFlyout(NSWindow *window, NSColor *borderColo
    that are never activated. Alerts: owned by it, out of the taskbar, as a
    Windows message box is. */
 void WinUIThemeWindowIntegrationMakePopup(NSWindow *window);
+void WinUIThemeWindowIntegrationDisownPopup(NSWindow *window);
 void WinUIThemeWindowIntegrationOwnDialog(NSWindow *window);
 
 /* A titled window's minimize and maximize boxes as its style mask has
@@ -70,5 +71,10 @@ BOOL WinUIThemeWindowShowsMica(NSWindow *window);
    Turns the transitions off for both windows for the swap, and back on
    half a second later. */
 void WinUIThemeWindowIntegrationSuspendTransitions(NSWindow *window, NSWindow *other);
+
+/* Cloaks a window, or uncloaks it (DWMWA_CLOAK): cloaked, it is on the
+   screen as far as Windows and libs-back know, and paints, but the
+   desktop doesn't show it. NO when it can't be done. */
+BOOL WinUIThemeWindowIntegrationCloak(NSWindow *window, BOOL cloaked);
 
 #endif

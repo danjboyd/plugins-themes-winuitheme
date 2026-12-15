@@ -23,6 +23,11 @@
 #import <AppKit/AppKit.h>
 #import <GNUstepGUI/GSTheme.h>
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
+
 /* Menu tracking as on Windows: a click on a menu bar title, a pop-up button
    or a context menu opens the menu, which stays open after the click's
    release; a click on an item picks it; press, drag and release onto an
@@ -93,9 +98,34 @@ WinUIThemeEndMenuTracking(NSMenu *menu, NSTimeInterval timestamp)
   WinUIThemeSpareSession = WinUIThemeTrackingSession;
 }
 
+/* Whether the app had the foreground as tracking began: the menus close
+   when it is lost, as a native menu's do, not when it never had it. */
+static BOOL WinUIThemeTrackingInForeground = NO;
+
+BOOL
+WinUIThemeAppIsForeground(void)
+{
+#ifdef _WIN32
+  HWND foreground = GetForegroundWindow();
+  DWORD process = 0;
+
+  if (foreground == NULL)
+    {
+      return NO;
+    }
+  GetWindowThreadProcessId(foreground, &process);
+  return process == GetCurrentProcessId();
+#else
+  return YES;
+#endif
+}
+
 /* Escape closes a menu, as on Windows. GNUstep's menu tracking ignores
-   keys, so a timer in the tracking mode looks for it. Other keys stay
-   queued for the window. */
+   keys, so a timer in the tracking mode looks for it. Other keys pressed
+   meanwhile are dropped, as a native menu keeps them from the window: left
+   queued, one hid an Escape after it, and a Ctrl+Q quit the app once the
+   menu closed. The timer also closes the menus when the app
+   loses the foreground. */
 @interface WinUIThemeMenuEscape : NSObject
 + (void) closeMenuOnEscape: (NSTimer *)timer;
 @end
@@ -104,24 +134,35 @@ WinUIThemeEndMenuTracking(NSMenu *menu, NSTimeInterval timestamp)
 
 + (void) closeMenuOnEscape: (NSTimer *)timer
 {
-  NSEvent *key = [NSApp nextEventMatchingMask: NSKeyDownMask
-                                    untilDate: [NSDate distantPast]
-                                       inMode: NSEventTrackingRunLoopMode
-                                      dequeue: NO];
+  NSEvent *key = nil;
   NSMenu *menu = [timer userInfo];
 
-  if (key == nil
-      || [[key charactersIgnoringModifiers] isEqualToString:
-           [NSString stringWithFormat: @"%C", (unichar)0x1b]] == NO)
+  if (WinUIThemeMenuDismissed == NO && WinUIThemeTrackingInForeground
+      && WinUIThemeAppIsForeground() == NO)
+    {
+      WinUIThemeEndMenuTracking(WinUIThemeTrackingRootView != nil
+                                  ? [WinUIThemeTrackingRootView menu] : menu, 0);
+      [timer invalidate];
+      return;
+    }
+  /* The menu is on its way out: keys from here are the window's. */
+  if (WinUIThemeMenuDismissed)
     {
       return;
     }
-  [NSApp nextEventMatchingMask: NSKeyDownMask
-                     untilDate: [NSDate distantPast]
-                        inMode: NSEventTrackingRunLoopMode
-                       dequeue: YES];
-  WinUIThemeEndMenuTracking(menu, [key timestamp]);
-  [timer invalidate];
+  while ((key = [NSApp nextEventMatchingMask: NSKeyDownMask
+                                   untilDate: [NSDate distantPast]
+                                      inMode: NSEventTrackingRunLoopMode
+                                     dequeue: YES]) != nil)
+    {
+      if ([[key charactersIgnoringModifiers] isEqualToString:
+            [NSString stringWithFormat: @"%C", (unichar)0x1b]])
+        {
+          WinUIThemeEndMenuTracking(menu, [key timestamp]);
+          [timer invalidate];
+          return;
+        }
+    }
 }
 
 @end
@@ -277,6 +318,18 @@ WinUIThemeMenuIsOwnedByPopUp(NSMenu *menu)
     {
       NSEventType type = [event type];
 
+      /* A window asked to close (WM_CLOSE: the taskbar's Close, a session
+         ending) as a menu tracks: the menus close, as a native menu's do,
+         and the close goes on. libs-gui's tracking hands the close to its
+         window and tracks on, so the app looked hung (Workforce stress
+         run). */
+      if (WinUIThemeTrackingRootView != nil && WinUIThemeMenuDismissed == NO
+          && type == NSAppKitDefined && [event subtype] == GSAppKitWindowClose)
+        {
+          WinUIThemeEndMenuTracking([WinUIThemeTrackingRootView menu], [event timestamp]);
+          break;
+        }
+
       if (WinUIThemeSpareReleases > 0 && type == NSLeftMouseUp && [event windowNumber] == 0)
         {
           WinUIThemeSpareReleases--;
@@ -409,6 +462,7 @@ WinUIThemeMenuIsOwnedByPopUp(NSMenu *menu)
 
       WinUIThemeTrackingRootView = menuView;
       WinUIThemeMenuDismissed = NO;
+      WinUIThemeTrackingInForeground = WinUIThemeAppIsForeground();
       WinUIThemeTrackingSession++;
       [center addObserver: [WinUIThemeMenuMoveWatcher class]
                  selector: @selector(windowMoved:)

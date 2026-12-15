@@ -1,0 +1,500 @@
+<!-- WinUITheme's Trellis role pack (roles-version 1; Trellis docs/design-roles.md).
+
+     One <component> per role, with the same props as Trellis's fallback pack
+     (kTRFallbackRoles in Source/View/TRRoles.m), drawn as WinUI 3 / Fluent draws
+     them: Card, InfoBar, InfoBadge, ListView items on cards, SettingsCard groups,
+     TextBox headers, the NavigationView pane, ContentDialog. Metrics follow the
+     WinUI boards in gnustep-mail-ai docs/plans/roles-boards (a054a54): 4 px
+     control radius, 8 px for cards and overlays, Caption 12 / Body / Subtitle 18.
+
+     Colours come only from the --tr-* tokens, which follow the system colours
+     WinUITheme sets, so light, dark and high contrast all work.
+
+     Placement: the command bar puts the primary command first, the search
+     field in the middle and the app's trailing (slot="end") items at the end;
+     ContentDialog puts primary first and Close last; toasts go in the
+     bottom-end corner. Button kinds use the theme's own controls (the
+     AccentButton, the subtle borderless button) rather than CSS fills.
+     See Docs/TRELLIS_ROLE_PACK.md.
+
+     Copyright (C) 2026 Daniel Boyd
+     Licensed under the GNU LGPL, version 2.1 or later; see COPYING.LIB. -->
+<components roles-version="1"
+            header-order="primary, secondary, flat, undo, destructive, flexible-space, search, flexible-space, end, close"
+            dialog-order="primary, secondary, destructive, flat, undo, close"
+            form-actions-order="close, secondary, flat, undo, destructive, primary"
+            toast-placement="bottom-end">
+<!-- WinUI's spacing ramp (4, 8, 12, 24), 4 px controls and 8 px cards and
+     overlays, Caption 12 and Subtitle 20, for the app's own layout too. -->
+<theme-tokens>--tr-radius-s: 2px; --tr-radius: 4px; --tr-radius-l: 8px;
+  --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
+  --tr-small-font-size: 12px; --tr-title-font-size: 20px;
+  --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
+  --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
+  --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
+<!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
+     the subtle borderless button; a hyperlink-style Undo. -->
+<kind element="button" name="primary">-tr-theme-style: accent</kind>
+<kind element="button" name="secondary"/>
+<kind element="button" name="destructive"/>
+<kind element="button" name="pill"/>
+<!-- A filter chip turned on (checked="yes"): a checked ToggleButton, the accent fill and its text. Trellis draws a pill's title itself, so the text-on-accent colour is given here. -->
+<kind element="button" name="pill-checked">-tr-theme-style: accent; color: var(--tr-accent-text)</kind>
+<kind element="button" name="flat">-tr-bordered: no</kind>
+<kind element="button" name="close">-tr-bordered: no</kind>
+<kind element="button" name="undo">-tr-bordered: no; color: var(--tr-link)</kind>
+<!-- In the window header's command bar, secondary and flat commands are
+     AppBarButtons: borderless, the icon above a 12 px label (Trellis
+     52e0fa5 and later; without an icon, just the label). Primary stays the
+     AccentButton. -->
+<kind element="header-button" name="secondary">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
+<kind element="header-button" name="flat">-tr-image-position: above; -tr-bordered: no; font-size: 12px</kind>
+<!-- WinUI's type ramp for plain text (Trellis ed37989 label kinds): Title
+     28, Subtitle 20, BodyStrong, Caption 12 in the secondary colour. -->
+<kind element="label" name="title">font-size: 28px; font-weight: bold</kind>
+<kind element="label" name="subtitle">font-size: 20px; font-weight: bold</kind>
+<kind element="label" name="body-strong">font-weight: bold</kind>
+<kind element="label" name="caption">font-size: 12px; color: var(--tr-muted)</kind>
+<!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
+<!-- ToggleSwitch: the theme draws NSSwitch as WinUI's, a 40x20 track. -->
+<kind element="switch" name="default">-tr-size: 40 20</kind>
+<kind element="switch-row" name="default">-tr-on-text: On; -tr-off-text: Off</kind>
+<kind element="field" name="search">width: 300px</kind>
+<kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
+<style>
+  /* tag: a small rounded label in a status colour. */
+  .tr-tag { align-self: flex-start; align-items: center; padding: 1px 8px; border-radius: 4px;
+            background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-tag-label { font-size: 12px; color: var(--tr-muted); }
+  .tr-tag-accent { border-color: var(--tr-accent); }
+  .tr-tag-accent .tr-tag-label { color: var(--tr-accent); }
+  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
+  .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }
+  .tr-tag-success { border-color: var(--tr-success-text); }
+  .tr-tag-success .tr-tag-label { color: var(--tr-success-text); }
+  .tr-tag-error { border-color: var(--tr-danger); }
+  .tr-tag-error .tr-tag-label { color: var(--tr-danger); }
+
+  /* badge: InfoBadge, an accent pill with the count. */
+  .tr-badge { align-self: center; align-items: center; justify-content: center; min-width: 16px; height: 16px;
+              flex-shrink: 0; padding: 0 5px; border-radius: 999px; background-color: var(--tr-accent); }
+  .tr-badge-label { color: var(--tr-accent-text); font-size: 11px; }
+
+  /* card: layer fill, 1 px stroke, 8 px radius, no shadow. */
+  .tr-card { gap: 6px; padding: 14px 16px; border-radius: 8px;
+             background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  /* A callout card (kind=) as InfoBar marks severity: a stroke in the
+     status colour, and the caution fill on a warning. */
+  .tr-card-info { border-color: var(--tr-accent); }
+  .tr-card-success { border-color: var(--tr-success-text); }
+  .tr-card-warning { background-color: var(--tr-warning); border-color: var(--tr-warning-text); }
+  .tr-card-error { border-color: var(--tr-danger); }
+
+  /* group: a BodyStrong header over one SettingsCard, its rows divided by
+     1 px lines, as WinUI's settings pages draw a group (the App Starter
+     reference). A list-row or entry-row in it is a row of the card, not a
+     card of its own; anything else gets the card's 16 px inset. */
+  /* The group takes its container's width, so its description wraps there
+     rather than laying the group out at the text's one-line width. */
+  .tr-group { gap: 6px; align-self: stretch; min-width: 0; }
+  .tr-group-heading { font-weight: bold; }
+  .tr-group-description { color: var(--tr-muted); font-size: 12px; align-self: stretch; min-width: 0; }
+  .tr-group-body { border-radius: 8px;
+                   background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  /* (The rows' rules are at the end: see there.) */
+
+  /* empty-state: a centred 48 px icon, a Subtitle title, body text, actions. */
+  .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
+  .tr-empty-state-icon { width: 48px; height: 48px; }
+  .tr-empty-state-icon- { display: none; }
+  .tr-empty-state-title { font-size: 18px; font-weight: bold; }
+  .tr-empty-state-text { color: var(--tr-muted); font-size: 12px; text-align: center; }
+  .tr-empty-state-actions { gap: 8px; margin-top: 6px; }
+  /* compact: in a list or a pane, a 24 px icon over BodyStrong. */
+  .tr-empty-state-compact-yes { flex-grow: 0; gap: 4px; padding: 12px 0; }
+  .tr-empty-state-compact-yes .tr-empty-state-icon { width: 24px; height: 24px; }
+  .tr-empty-state-compact-yes .tr-empty-state-title { font-size: 14px; }
+
+  /* banner: InfoBar, severity from kind; every button is shown. As
+     InfoBar does, the buttons go under the message when both don't fit on
+     one line: the message keeps at least 160 px, so a long button can't
+     squeeze it into a column of letters (Trellis pack gallery, stress). */
+  .tr-banner { align-items: center; flex-wrap: wrap; gap: 10px; padding: 10px 12px; border-radius: 4px;
+               background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-banner-text { flex: 1 1 160px; min-width: 160px; }
+  /* InfoBar's Title: BodyStrong before the Message (hidden when empty). */
+  .tr-banner-title { font-weight: bold; flex-shrink: 0; }
+  /* The severity mark: a 16 px filled circle in the severity's colour with
+     its glyph in the text-on-colour, as InfoBar's icon. One mark per kind,
+     shown by the banner's kind class. */
+  .tr-banner-mark { align-items: center; justify-content: center; width: 16px; height: 16px; min-width: 16px; flex-shrink: 0;
+                    border-radius: 999px; display: none; }
+  .tr-banner-mark-label { font-size: 11px; font-weight: bold; color: var(--tr-accent-text); }
+  /* The check and cross are Segoe Fluent Icons glyphs (CheckMark, Cancel),
+     as WinUI's FontIcon: Segoe UI has no check mark. */
+  .tr-banner-mark-glyph { font-family: "Segoe Fluent Icons", SegoeFluentIcons, "Segoe MDL2 Assets"; font-size: 9px; font-weight: normal; }
+  .tr-banner-info .tr-banner-mark-info { display: flex; background-color: var(--tr-accent); }
+  .tr-banner-success .tr-banner-mark-success { display: flex; background-color: var(--tr-success-text); }
+  .tr-banner-warning .tr-banner-mark-warning { display: flex; background-color: var(--tr-warning-text); }
+  .tr-banner-warning .tr-banner-mark-warning .tr-banner-mark-label { color: var(--tr-warning); }
+  .tr-banner-error .tr-banner-mark-error { display: flex; background-color: var(--tr-danger); }
+  .tr-banner-error .tr-banner-mark-error .tr-banner-mark-label { color: var(--tr-surface); }
+  .tr-banner-actions { gap: 8px; }
+  .tr-banner-info { border-color: var(--tr-accent); }
+  .tr-banner-success { border-color: var(--tr-success-text); }
+  .tr-banner-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
+  .tr-banner-error { border-color: var(--tr-danger); }
+
+  /* row-list and list-row: ListView items on cards, 4 px apart. */
+  .tr-row-list { gap: 8px; }
+  .tr-row-list-head { align-items: baseline; gap: 8px; }
+  .tr-row-list-heading { font-weight: bold; }
+  .tr-row-list-count { color: var(--tr-muted); font-size: 12px; }
+  .tr-row-list-rows { gap: 4px; }
+  /* Spacing by margins, not gap: the selection bar and an empty start slot
+     are always there and mustn't push the title in (14 px, as the board). */
+  .tr-list-row { align-items: center; min-height: 52px; padding: 6px 14px 6px 4px; border-radius: 8px;
+                 background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-list-row-pill { width: 3px; height: 16px; border-radius: 2px; margin-right: 7px; }
+  .tr-list-row-selected-yes .tr-list-row-pill { background-color: var(--tr-accent); }
+  /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title.
+     Trellis hides an empty start slot's box, margin and all. */
+  .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; flex-shrink: 0; }
+  /* The text wraps before the end slot gives: a four-digit badge was cut
+     at 480 px (Trellis pack gallery, stress). */
+  .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; flex-shrink: 0; }
+  /* A Slider in a row's end slot is as wide as a SettingsCard's: with no
+     width of its own it got none, and drew as a vertical stub (Trellis pack
+     gallery, settings). */
+  .tr-list-row-end > slider { width: 200px; min-width: 120px; flex-shrink: 1; }
+  .tr-list-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
+  .tr-list-row-subtitle { color: var(--tr-muted); font-size: 12px; }
+  .tr-list-row-meta { color: var(--tr-muted); font-size: 12px; margin-left: 12px; flex-shrink: 0; }
+  .tr-list-row-unread-yes .tr-list-row-title { font-weight: bold; }
+
+  /* toast: a light-dismiss InfoBar in the corner. */
+  .tr-toast { align-items: center; gap: 10px; padding: 10px 12px; border-radius: 8px;
+              background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-toast-actions { gap: 8px; }
+
+  /* dialog: ContentDialog, its buttons in a footer band. */
+  .tr-dialog { width: 340px; border-radius: 8px;
+               background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-dialog-body { gap: 10px; padding: 22px 22px 18px 22px; }
+  .tr-dialog-title { font-size: 18px; font-weight: bold; }
+  .tr-dialog-actions { gap: 8px; padding: 16px 22px; background-color: var(--tr-window);
+                       border-top: 1px solid var(--tr-border); }
+  .tr-dialog-actions button { flex-grow: 1; flex-basis: 0; }
+
+  /* nav-sidebar and nav-item: the NavigationView pane; an accent bar marks
+     the selection and counts are InfoBadges. */
+  .tr-nav-sidebar { gap: 2px; padding: 8px; }
+  .tr-nav-item { align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 0; border-radius: 4px; }
+  .tr-nav-item-pill { width: 3px; height: 16px; border-radius: 2px; }
+  .tr-nav-item-selected-yes { background-color: var(--tr-border); }
+  .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-accent); }
+  .tr-nav-item-icon { width: 16px; height: 16px; }
+  .tr-nav-item-icon- { display: none; }
+  .tr-nav-item-space { flex-grow: 1; }
+  .tr-nav-item-badge { align-items: center; justify-content: center; min-width: 16px; height: 16px; padding: 0 5px; flex-shrink: 0;
+                       border-radius: 999px; background-color: var(--tr-accent); }
+  .tr-nav-item-badge-label { color: var(--tr-accent-text); font-size: 11px; }
+  .tr-nav-item-badge- { display: none; }
+  .tr-nav-item-key { color: var(--tr-muted); font-size: 12px; }
+
+  /* switch-row: a SettingsCard with a ToggleSwitch at its end, the same
+     card as a list-row (the whole row toggles). */
+  .tr-switch-row { align-items: center; min-height: 64px; padding: 8px 16px; border-radius: 8px;
+                   background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-switch-row-text { flex-grow: 1; flex-shrink: 1; min-width: 0; gap: 2px; }
+  .tr-switch-row-subtitle { color: var(--tr-muted); font-size: 12px; }
+  .tr-switch-row-end { align-items: center; flex-shrink: 0; }
+  /* HeaderIcon, and ToggleSwitch's On/Off text left of the switch
+     (Trellis keeps tr-switch-row-state in step with the switch). */
+  .tr-switch-row-start { align-items: center; margin-right: 12px; flex-shrink: 0; }
+  .tr-switch-row-state { flex-shrink: 0; margin: 0 12px; }
+
+  /* page: a page of content centred at a readable width, with Windows 11's
+     page margins (24 px top and bottom, 40 px at the sides), as the App
+     Starter reference lays its form out. */
+  .tr-page { flex-grow: 1; align-items: center; padding: 24px 40px; }
+  .tr-page-body { width: 100%; max-width: 560px; gap: 16px; }
+
+  /* person: a PersonPicture token, as the App Starter reference's "Who
+     it's for": a 24 px initials circle (or picture), the name, and a
+     remove button when removable, in a 4 px-rounded chip on the layer. */
+  .tr-person { align-items: center; gap: 8px; align-self: flex-start; padding: 3px 6px 3px 4px; border-radius: 4px;
+               background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-person-picture { width: 24px; height: 24px; border-radius: 999px; align-items: center; justify-content: center;
+                       flex-shrink: 0; background-color: var(--tr-border); }
+  .tr-person-initials { color: var(--tr-text); font-size: 11px; font-weight: bold; }
+  .tr-person-image { width: 24px; height: 24px; }
+  .tr-person-name { font-size: 14px; }
+  .tr-person-remove-no { display: none; }
+
+  /* avatar: PersonPicture, semibold initials on a circle in the person's
+     colour (Trellis picks one of 14 from the name; --tr-avatar-N). It has
+     no align-self: a chat's avatar stays by the message's first line, as
+     its row asks. */
+  .tr-avatar { border-radius: 999px; align-items: center; justify-content: center; flex-shrink: 0; }
+  .tr-avatar-initials { font-weight: bold; }
+  /* avatar-group: PersonPictures stacked, the "+N" one on the layer fill. */
+  .tr-avatar-group { align-items: center; flex-shrink: 0; }
+  .tr-avatar-group-more { background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-avatar-group-more .tr-avatar-initials { color: var(--tr-text); }
+  .tr-avatar-color-1 { background-color: var(--tr-avatar-1); } .tr-avatar-color-1 .tr-avatar-initials { color: var(--tr-avatar-1-text); }
+  .tr-avatar-color-2 { background-color: var(--tr-avatar-2); } .tr-avatar-color-2 .tr-avatar-initials { color: var(--tr-avatar-2-text); }
+  .tr-avatar-color-3 { background-color: var(--tr-avatar-3); } .tr-avatar-color-3 .tr-avatar-initials { color: var(--tr-avatar-3-text); }
+  .tr-avatar-color-4 { background-color: var(--tr-avatar-4); } .tr-avatar-color-4 .tr-avatar-initials { color: var(--tr-avatar-4-text); }
+  .tr-avatar-color-5 { background-color: var(--tr-avatar-5); } .tr-avatar-color-5 .tr-avatar-initials { color: var(--tr-avatar-5-text); }
+  .tr-avatar-color-6 { background-color: var(--tr-avatar-6); } .tr-avatar-color-6 .tr-avatar-initials { color: var(--tr-avatar-6-text); }
+  .tr-avatar-color-7 { background-color: var(--tr-avatar-7); } .tr-avatar-color-7 .tr-avatar-initials { color: var(--tr-avatar-7-text); }
+  .tr-avatar-color-8 { background-color: var(--tr-avatar-8); } .tr-avatar-color-8 .tr-avatar-initials { color: var(--tr-avatar-8-text); }
+  .tr-avatar-color-9 { background-color: var(--tr-avatar-9); } .tr-avatar-color-9 .tr-avatar-initials { color: var(--tr-avatar-9-text); }
+  .tr-avatar-color-10 { background-color: var(--tr-avatar-10); } .tr-avatar-color-10 .tr-avatar-initials { color: var(--tr-avatar-10-text); }
+  .tr-avatar-color-11 { background-color: var(--tr-avatar-11); } .tr-avatar-color-11 .tr-avatar-initials { color: var(--tr-avatar-11-text); }
+  .tr-avatar-color-12 { background-color: var(--tr-avatar-12); } .tr-avatar-color-12 .tr-avatar-initials { color: var(--tr-avatar-12-text); }
+  .tr-avatar-color-13 { background-color: var(--tr-avatar-13); } .tr-avatar-color-13 .tr-avatar-initials { color: var(--tr-avatar-13-text); }
+  .tr-avatar-color-14 { background-color: var(--tr-avatar-14); } .tr-avatar-color-14 .tr-avatar-initials { color: var(--tr-avatar-14-text); }
+
+  /* disclosure: Expander, a card whose header line (the chevron and title)
+     opens its content, divided from it by a line. */
+  .tr-disclosure { align-self: stretch; border-radius: 4px; background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
+  .tr-disclosure-head { align-items: center; min-height: 32px; padding: 2px 8px; }
+  .tr-disclosure-toggle { color: var(--tr-text); }
+  .tr-disclosure-content { gap: 4px; padding: 10px 12px 12px 12px; border-top: 1px solid var(--tr-border); }
+
+  /* form-actions: a form's commit buttons in a footer band at the bottom,
+     as Windows 11's forms close: a divider above, a hint (keycaps) at the
+     start, the buttons at the end at equal widths. */
+  .tr-form-actions { align-items: center; gap: 8px; padding: 16px 0 0 0;
+                     border-top: 1px solid var(--tr-border); }
+  .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: 4px; }
+  .tr-form-actions-buttons { align-items: center; gap: 8px; flex-shrink: 0; }
+  .tr-form-actions-buttons button { min-width: 120px; }
+
+  /* kbd: a keycap, as WinUI shows a KeyboardAccelerator's keys: a small
+     4 px-rounded box on the layer fill, its bottom edge heavier. */
+  .tr-kbd { align-self: center; padding: 1px 6px; border-radius: 4px; background-color: var(--tr-surface);
+            border: 1px solid var(--tr-border); border-bottom-width: 2px; }
+  .tr-kbd-label { font-size: 12px; }
+
+  /* entry-row: a TextBox header above the field. */
+  .tr-entry-row { gap: 6px; padding: 4px 0; }
+  .tr-entry-row-label { font-size: 13px; }
+  .tr-entry-row-line { align-items: center; gap: 4px; }
+  .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  .tr-entry-row-end { align-items: center; gap: 4px; }
+  /* TextBox Description: Caption, secondary text under the field. Trellis
+     shows the invalid= message here instead, in --tr-error, and asks the
+     field for its invalid style. */
+  .tr-entry-row-meta { align-items: baseline; gap: 8px; margin-top: 2px; }
+  .tr-entry-row-help { flex-grow: 1; flex-shrink: 1; color: var(--tr-muted); font-size: 12px; }
+  /* A status at the end of the line ("✓ Available"), and a count ("0 / 500"). */
+  .tr-entry-row-status { font-size: 12px; color: var(--tr-muted); }
+  .tr-entry-row-status-success { color: var(--tr-success-text); }
+  .tr-entry-row-status-error { color: var(--tr-danger); }
+  .tr-entry-row-count { font-size: 12px; color: var(--tr-muted); }
+
+  /* group's rows. Last in the sheet: Trellis resolves rules by order, so
+     these come after list-row's and entry-row's own. Slotted rows sit in
+     Trellis's slot box, siblings of each other, so these are descendant
+     rules (and :first-child is the card's first row). */
+  .tr-group-body .tr-list-row,
+  .tr-group-body .tr-switch-row,
+  .tr-group-body .tr-entry-row { margin: 0; border-radius: 0; border: none;
+                                 border-top: 1px solid var(--tr-border); background-color: transparent; }
+  .tr-group-body .tr-list-row:first-child,
+  .tr-group-body .tr-switch-row:first-child,
+  .tr-group-body .tr-entry-row:first-child { border-top: none; }
+  .tr-group-body .tr-list-row { min-height: 64px; padding: 8px 16px 8px 6px; }
+  .tr-group-body .tr-entry-row { padding: 12px 16px; }
+</style>
+<component name="tag" description="A short status label on a row">
+  <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
+  <prop name="text" type="string" default=""/>
+  <row class="tr-tag tr-tag-{kind}"><label id="tr-tag-text" class="tr-tag-label">{text}</label></row>
+</component>
+<component name="badge" description="A count">
+  <prop name="count" type="string" default=""/>
+  <row class="tr-badge"><label class="tr-badge-label">{count}</label></row>
+</component>
+<component name="card" description="A grouped block of content; kind tints it as a callout">
+  <prop name="kind" type="enum" values="neutral, info, success, warning, error" default="neutral"/>
+  <column class="tr-card tr-card-{kind}"><slot/></column>
+</component>
+<component name="group" description="A titled set of rows">
+  <prop name="heading" type="string" default=""/>
+  <prop name="description" type="string" default=""/>
+  <column class="tr-group">
+    <label class="tr-group-heading">{heading}</label>
+    <label class="tr-group-description" wraps="yes">{description}</label>
+    <column class="tr-group-body"><slot/></column>
+  </column>
+</component>
+<component name="empty-state" description="Nothing to show yet">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <prop name="compact" type="enum" values="no, yes" default="no"/>
+  <column class="tr-empty-state tr-empty-state-compact-{compact}">
+    <label class="tr-empty-state-icon tr-empty-state-icon-{icon}" icon="{icon}"/>
+    <label class="tr-empty-state-title">{title}</label>
+    <label id="tr-empty-state-text" class="tr-empty-state-text" wraps="yes">{text}</label>
+    <row class="tr-empty-state-actions"><slot/></row>
+  </column>
+</component>
+<component name="banner" description="A lasting message across the window">
+  <prop name="kind" type="enum" values="info, warning, error, success" default="info"/>
+  <prop name="text" type="string" default=""/>
+  <prop name="title" type="string" default=""/>
+  <row class="tr-banner tr-banner-{kind}">
+    <row class="tr-banner-mark tr-banner-mark-info"><label class="tr-banner-mark-label">i</label></row>
+    <row class="tr-banner-mark tr-banner-mark-success"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
+    <row class="tr-banner-mark tr-banner-mark-warning"><label class="tr-banner-mark-label">!</label></row>
+    <row class="tr-banner-mark tr-banner-mark-error"><label class="tr-banner-mark-label tr-banner-mark-glyph"></label></row>
+    <label id="tr-banner-title" class="tr-banner-title">{title}</label>
+    <label id="tr-banner-text" class="tr-banner-text" wraps="yes">{text}</label>
+    <row class="tr-banner-actions"><slot/></row>
+  </row>
+</component>
+<component name="row-list" description="A list of things to act on">
+  <prop name="heading" type="string" default=""/>
+  <prop name="count" type="string" default=""/>
+  <column class="tr-row-list">
+    <row class="tr-row-list-head"><label class="tr-row-list-heading">{heading}</label><label class="tr-row-list-count">{count}</label></row>
+    <column class="tr-row-list-rows"><slot/></column>
+  </column>
+</component>
+<component name="list-row" description="One row of a row-list">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <prop name="meta" type="string" default=""/>
+  <prop name="unread" type="boolean" default="no"/>
+  <prop name="selected" type="boolean" default="no"/>
+  <row class="tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}">
+    <box class="tr-list-row-pill"/>
+    <row class="tr-list-row-start"><slot name="start"/></row>
+    <column class="tr-list-row-text"><label class="tr-list-row-title" wraps="yes">{title}</label><label class="tr-list-row-subtitle" wraps="yes">{subtitle}</label></column>
+    <label class="tr-list-row-meta">{meta}</label>
+    <row class="tr-list-row-end"><slot name="end"/></row>
+  </row>
+</component>
+<component name="toast" description="A passing message with an undo">
+  <prop name="text" type="string" default=""/>
+  <prop name="timeout" type="number" min="0" default="5"/>
+  <row class="tr-toast">
+    <label id="tr-toast-text" class="tr-toast-text">{text}</label>
+    <row class="tr-toast-actions"><slot/></row>
+  </row>
+</component>
+<component name="dialog" description="A question the window asks">
+  <prop name="title" type="string" default=""/>
+  <prop name="text" type="string" default=""/>
+  <column class="tr-dialog">
+    <column class="tr-dialog-body">
+      <label id="tr-dialog-title" class="tr-dialog-title" wraps="yes">{title}</label>
+      <label id="tr-dialog-text" class="tr-dialog-text" wraps="yes">{text}</label>
+      <column class="tr-dialog-content"><slot/></column>
+    </column>
+    <row id="tr-dialog-actions" class="tr-dialog-actions"/>
+  </column>
+</component>
+<component name="nav-sidebar" description="The window's top-level places">
+  <column class="tr-nav-sidebar"><slot/></column>
+</component>
+<component name="nav-item" description="One place in a nav-sidebar">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="action" type="string" required="yes"/>
+  <prop name="badge" type="string" default=""/>
+  <prop name="key" type="string" default=""/>
+  <prop name="selected" type="boolean" default="no"/>
+  <row class="tr-nav-item tr-nav-item-selected-{selected}">
+    <box class="tr-nav-item-pill"/>
+    <label class="tr-nav-item-icon tr-nav-item-icon-{icon}" icon="{icon}"/>
+    <button class="tr-nav-item-title" bordered="no" action="{action}" arg="{arg}">{title}</button>
+    <box class="tr-nav-item-space"/>
+    <row class="tr-nav-item-badge tr-nav-item-badge-{badge}"><label class="tr-nav-item-badge-label">{badge}</label></row>
+    <label class="tr-nav-item-key">{key}</label>
+  </row>
+</component>
+<component name="switch-row" description="An on/off setting: a title (and subtitle) with a switch at the end">
+  <prop name="title" type="string" default=""/>
+  <prop name="subtitle" type="string" default=""/>
+  <row class="tr-switch-row">
+    <row class="tr-switch-row-start"><slot name="start"/></row>
+    <column class="tr-switch-row-text">
+      <label class="tr-switch-row-title" wraps="yes">{title}</label>
+      <label class="tr-switch-row-subtitle" wraps="yes">{subtitle}</label>
+    </column>
+    <label id="tr-switch-row-state" class="tr-switch-row-state"></label>
+    <row class="tr-switch-row-end"><slot/></row>
+  </row>
+</component>
+<component name="page" description="A page of content, centred at a readable width (AdwClamp)">
+  <column class="tr-page"><column class="tr-page-body"><slot/></column></column>
+</component>
+<component name="person" description="A person: their picture (or initials) and name, optionally removable">
+  <prop name="name" type="string" default=""/>
+  <prop name="initials" type="string" default=""/>
+  <prop name="image" type="string" default=""/>
+  <prop name="removable" type="enum" values="no, yes" default="no"/>
+  <row class="tr-person">
+    <row class="tr-person-picture">
+      <label id="tr-person-initials" class="tr-person-initials">{initials}</label>
+      <image id="tr-person-image" class="tr-person-image" name="{image}"/>
+    </row>
+    <label id="tr-person-name" class="tr-person-name">{name}</label>
+    <row class="tr-person-remove-{removable}"><slot name="remove"/></row>
+  </row>
+</component>
+<component name="avatar" description="A person's initials on a colour picked from their name (PersonPicture)">
+  <prop name="name" type="string" required="yes"/>
+  <prop name="size" type="number" min="16" max="128" default="32"/>
+  <row class="tr-avatar tr-avatar-color-{color}"><label id="tr-avatar-initials" class="tr-avatar-initials">{initials}</label></row>
+</component>
+<component name="avatar-group" description="People's avatars stacked, each overlapping the last (a chat's members)">
+  <prop name="max" type="number" min="1" max="20" default="3"/>
+  <prop name="size" type="number" min="16" max="128" default="24"/>
+  <row class="tr-avatar-group"><slot/><row id="tr-avatar-group-more" class="tr-avatar tr-avatar-group-more"><label id="tr-avatar-group-more-text" class="tr-avatar-initials">{more}</label></row></row>
+</component>
+<component name="disclosure" description="A line that opens to show more (Expander)">
+  <prop name="title" type="string" required="yes"/>
+  <prop name="expanded" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
+  <prop name="autosave" type="string" default=""/>
+  <column class="tr-disclosure tr-disclosure-expanded-{expanded}">
+    <row class="tr-disclosure-head"><button id="tr-fold-toggle" class="tr-disclosure-toggle" bordered="no" icon="chevron-right">{title}</button></row>
+    <column class="tr-disclosure-content"><slot/></column>
+  </column>
+</component>
+<component name="form-actions" description="A form's commit buttons (and a hint), placed by the pack">
+  <row class="tr-form-actions">
+    <row class="tr-form-actions-hint"><slot name="hint"/></row>
+    <row class="tr-form-actions-buttons"><slot/></row>
+  </row>
+</component>
+<component name="kbd" description="A key, as on the keyboard (a keycap)">
+  <prop name="text" type="string" default=""/>
+  <row class="tr-kbd"><label id="tr-kbd-text" class="tr-kbd-label">{text}</label></row>
+</component>
+<component name="entry-row" description="A labelled field (a field, tokens or textarea child)">
+  <prop name="label" type="string" default=""/>
+  <prop name="help" type="string" default=""/>
+  <prop name="invalid" type="string" default=""/>
+  <prop name="status" type="string" default=""/>
+  <prop name="status-kind" type="enum" values="none, success, error" default="none"/>
+  <prop name="count" type="string" default=""/>
+  <column class="tr-entry-row">
+    <label id="tr-entry-row-label" class="tr-entry-row-label">{label}</label>
+    <row class="tr-entry-row-line">
+      <column class="tr-entry-row-field"><slot/></column>
+      <row class="tr-entry-row-end"><slot name="end"/></row>
+    </row>
+    <row id="tr-entry-row-meta" class="tr-entry-row-meta">
+      <label id="tr-entry-row-help" class="tr-entry-row-help" wraps="yes">{help}</label>
+      <label id="tr-entry-row-status" class="tr-entry-row-status tr-entry-row-status-{status-kind}">{status}</label>
+      <label id="tr-entry-row-count" class="tr-entry-row-count">{count}</label>
+    </row>
+  </column>
+</component>
+</components>
