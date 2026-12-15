@@ -54,7 +54,7 @@ jobs:
         env:
           REQUESTED: ${{ github.event.inputs.configurations }}
         run: |
-          all='light dark high-contrast light-150 dark-150 large-text compact dusk desert scaled-125 scaled-150'
+          all='light dark high-contrast light-150 dark-150 large-text compact dusk desert scaled-125 scaled-150 system'
           if [ -n "$REQUESTED" ]; then all=$(echo "$REQUESTED" | tr ',' ' '); fi
           list=$(printf '%s\n' $all | jq -R . | jq -cs .)
           echo "list=$list" >> "$GITHUB_OUTPUT"

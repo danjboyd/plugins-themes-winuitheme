@@ -19,6 +19,7 @@
 */
 
 #import "WinUIThemeDrawing.h"
+#import "../Settings/WinUIThemeSettings.h"
 
 #import <AppKit/AppKit.h>
 #import <objc/runtime.h>
@@ -340,6 +341,11 @@ WinUIThemeTemplateImageColor(WinUITheme *theme, NSButtonCell *cell, NSView *cont
      gets the enabled colour. */
   BOOL dimmed = (enabled == NO && [cell imageDimsWhenDisabled] == NO);
 
+  if (dimmed && [cell isBordered] && [[theme settings] highContrastEnabled] == NO
+      && [cell isKindOfClass: [NSMenuItemCell class]] == NO && WinUIThemeButtonIsDefault(cell))
+    {
+      return WinUIThemeDisabledOnAccentTextColor(theme);
+    }
   if (dimmed)
     {
       return WinUIThemeColorFromTheme(theme, @"disabledControlTextColor",

@@ -1,7 +1,15 @@
 param(
   [string]$OutputDirectory,
   [string]$Theme,
+  # The built reference app, when not where build.ps1 puts it.
+  [string]$ReferenceExe,
   [string[]]$Mode = @("light", "dark"),
+  # specimens: one of each control; states: disabled, off, on, placeholder.
+  [string[]]$Page = @("specimens", "states"),
+  # Also compare text at these Windows text sizes (Settings > Accessibility
+  # > Text size), such as 150. This changes the user's setting while it
+  # runs and puts it back, so it's off by default; CI passes it.
+  [int[]]$TextScale = @(),
   [int]$TimeoutSeconds = 60
 )
 
@@ -21,7 +29,9 @@ param(
 $ErrorActionPreference = "Stop"
 
 $repoRoot = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$referenceExe = Join-Path $repoRoot "Reference\WinUI3ReferenceApp\bin\Debug\net8.0-windows10.0.22621.0\win-x64\WinUI3ReferenceApp.exe"
+if ([string]::IsNullOrWhiteSpace($ReferenceExe)) {
+  $ReferenceExe = Join-Path $repoRoot "Reference\WinUI3ReferenceApp\bin\Debug\net8.0-windows10.0.22621.0\win-x64\WinUI3ReferenceApp.exe"
+}
 $measure = Join-Path $PSScriptRoot "measure_specimens.py"
 # The Python with Pillow, found before ThemeDemo's runner puts MSYS2 first on PATH.
 $python = (Get-Command python -ErrorAction Stop).Source
@@ -96,8 +106,8 @@ function Save-WindowImage([IntPtr]$Handle, [string]$Path) {
   return $ok
 }
 
-function Save-ReferenceCapture([string]$CaptureMode, [string]$Path) {
-  $process = Start-Process -FilePath $referenceExe -ArgumentList @("--page", "specimens", "--mode", $CaptureMode) -PassThru
+function Save-ReferenceCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path) {
+  $process = Start-Process -FilePath $referenceExe -ArgumentList @("--page", $CapturePage, "--mode", $CaptureMode) -PassThru
   try {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     $handle = [IntPtr]::Zero
@@ -120,9 +130,9 @@ function Save-ReferenceCapture([string]$CaptureMode, [string]$Path) {
   }
 }
 
-function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
-  $script = Join-Path $OutputDirectory "themedemo-$CaptureMode.txt"
-  $demoOut = Join-Path $OutputDirectory "themedemo-$CaptureMode"
+function Save-ThemeDemoCapture([string]$CapturePage, [string]$CaptureMode, [string]$Path, [string]$Suffix = "") {
+  $script = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode$Suffix.txt"
+  $demoOut = Join-Path $OutputDirectory "themedemo-$CapturePage-$CaptureMode$Suffix"
   @(
     "wait 1.5",
     "screenshot $Path",
@@ -132,7 +142,7 @@ function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
     Script = $script
     OutputDirectory = $demoOut
     Mode = $CaptureMode
-    Arguments = @("--page", "specimens")
+    Arguments = @("--page", $CapturePage)
     TimeoutSeconds = $TimeoutSeconds
   }
   if (-not [string]::IsNullOrWhiteSpace($Theme)) {
@@ -140,22 +150,52 @@ function Save-ThemeDemoCapture([string]$CaptureMode, [string]$Path) {
   }
   & (Join-Path $PSScriptRoot "Invoke-ThemeDemoScript.ps1") @arguments | Out-Null
   if (-not (Test-Path $Path)) {
-    throw "ThemeDemo didn't capture its specimens page (see $demoOut)"
+    throw "ThemeDemo didn't capture its $CapturePage page (see $demoOut)"
   }
 }
 
 $failures = 0
-foreach ($captureMode in $Mode) {
-  $referencePng = Join-Path $OutputDirectory "reference-$captureMode.png"
-  $themePng = Join-Path $OutputDirectory "theme-$captureMode.png"
+foreach ($capturePage in $Page) { foreach ($captureMode in $Mode) {
+  $name = "$capturePage-$captureMode"
+  $referencePng = Join-Path $OutputDirectory "reference-$name.png"
+  $themePng = Join-Path $OutputDirectory "theme-$name.png"
 
-  Save-ReferenceCapture $captureMode $referencePng
-  Save-ThemeDemoCapture $captureMode $themePng
+  Save-ReferenceCapture $capturePage $captureMode $referencePng
+  Save-ThemeDemoCapture $capturePage $captureMode $themePng
 
-  & $python -I $measure --mode $captureMode --reference $referencePng --theme $themePng `
-    --report (Join-Path $OutputDirectory "report-$captureMode.md") `
-    --sheet (Join-Path $OutputDirectory "sheet-$captureMode.png")
+  & $python -I $measure --page $capturePage --mode $captureMode --reference $referencePng --theme $themePng `
+    --report (Join-Path $OutputDirectory "report-$name.md") `
+    --sheet (Join-Path $OutputDirectory "sheet-$name.png")
   $failures += $LASTEXITCODE
+} }
+
+if ($TextScale.Count -gt 0) {
+  $accessibility = "HKCU:\Software\Microsoft\Accessibility"
+  $had = $null
+  if (-not (Test-Path $accessibility)) { New-Item -Path $accessibility -Force | Out-Null }
+  $had = (Get-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue).TextScaleFactor
+  try {
+    foreach ($percent in $TextScale) {
+      Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Type DWord -Value $percent
+      $name = "specimens-light-text$percent"
+      $referencePng = Join-Path $OutputDirectory "reference-$name.png"
+      $themePng = Join-Path $OutputDirectory "theme-$name.png"
+
+      Save-ReferenceCapture "specimens" "light" $referencePng
+      Save-ThemeDemoCapture "specimens" "light" $themePng "-text$percent"
+      & $python -I $measure --page specimens --mode light --text-scale $percent `
+        --reference $referencePng --theme $themePng `
+        --report (Join-Path $OutputDirectory "report-$name.md") `
+        --sheet (Join-Path $OutputDirectory "sheet-$name.png")
+      $failures += $LASTEXITCODE
+    }
+  } finally {
+    if ($null -eq $had) {
+      Remove-ItemProperty -Path $accessibility -Name TextScaleFactor -ErrorAction SilentlyContinue
+    } else {
+      Set-ItemProperty -Path $accessibility -Name TextScaleFactor -Type DWord -Value $had
+    }
+  }
 }
 
 Write-Host "== $failures measurement(s) out of tolerance; output in $OutputDirectory"

@@ -90,3 +90,85 @@ jobs:
             ${{ runner.temp }}/quirkprobe.txt
             ${{ runner.temp }}/quirkprobe
           if-no-files-found: ignore
+
+  # The theme next to Microsoft's own WinUI 3 controls: the reference app
+  # (Reference/WinUI3ReferenceApp) and ThemeDemo show the same controls at the
+  # same places, and Tests/Scripts/Compare-Reference.ps1 captures and measures
+  # both. Differences are reported, not failed; the captures, side-by-side
+  # sheets and reports are the artifact. A capture that can't be made fails.
+  reference:
+    name: Compare with WinUI 3
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: msys2 {0}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          release: false
+          update: true
+          install: >-
+            make
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-gnustep-make
+            mingw-w64-clang-x86_64-gnustep-base
+            mingw-w64-clang-x86_64-gnustep-gui
+            mingw-w64-clang-x86_64-gnustep-back
+
+      # As above (gnustep/libs-base#809).
+      - name: Patch gnustep-base header
+        run: |
+          sed -i 's/BLOCK_SCOPE GSScheduledBlock _block;/GSScheduledBlock _block;/' \
+            /clang64/include/Foundation/NSBackgroundActivityScheduler.h
+
+      - name: Build the theme and ThemeDemo
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          make -j4 messages=yes
+          make -C Examples/ThemeDemo -j4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Self-contained: the runner has no Windows App SDK runtime.
+      - name: Build the WinUI 3 reference app
+        shell: pwsh
+        run: |
+          python -m pip install --quiet pillow
+          dotnet build Reference/WinUI3ReferenceApp/WinUI3ReferenceApp.csproj -c Debug -p:Platform=x64 -p:WindowsAppSDKSelfContained=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compare
+        shell: pwsh
+        run: |
+          # Both windows are larger than the runner's 1024x768.
+          try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { Write-Output "resolution unchanged: $_" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Write-Output "screen: $([System.Windows.Forms.Screen]::PrimaryScreen.Bounds)"
+          Write-Output "fonts: $(([System.Drawing.Text.InstalledFontCollection]::new().Families.Name | Where-Object { $_ -like 'Segoe*' }) -join ', ')"
+          $out = "$env:RUNNER_TEMP/reference"
+          $exe = (Get-ChildItem -Recurse Reference/WinUI3ReferenceApp/bin -Filter WinUI3ReferenceApp.exe | Select-Object -First 1).FullName
+          ./Tests/Scripts/Compare-Reference.ps1 -OutputDirectory $out -ReferenceExe $exe -TextScale 150
+          $off = $LASTEXITCODE
+          Get-Content "$out/report-*.md" | Add-Content $env:GITHUB_STEP_SUMMARY
+          if (@(Get-ChildItem "$out/report-*.md").Count -ne 5) { Write-Output "::error::a comparison is missing"; exit 1 }
+          Write-Output "::notice::$off measurement(s) differ from WinUI 3 by more than the tolerance"
+          exit 0
+
+      - name: Upload the comparison
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winui-reference
+          path: ${{ runner.temp }}/reference
+          if-no-files-found: ignore

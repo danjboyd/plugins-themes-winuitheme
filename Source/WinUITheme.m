@@ -533,9 +533,9 @@ static BOOL WinUIThemeObservingLiveSettings = NO;
   [self addFont: interfaceFont forKey: @"NSControlContentFont" toDictionary: dictionary];
   [self addFont: interfaceFont forKey: @"NSLabelFont" toDictionary: dictionary];
   [self addFont: interfaceFont forKey: @"NSMessageFont" toDictionary: dictionary];
-  /* WinUI's ToolTip uses Caption, 12px times the text size (#22). */
+  /* WinUI's ToolTip uses Caption, 12px at the text size (#22). */
   [self addFont: [NSFont fontWithName: [interfaceFont fontName]
-                                 size: round(12.0 * [_settings textScaleFactor])]
+                                 size: [_settings scaledTextSize: 12.0]]
          forKey: @"NSToolTipsFont"
    toDictionary: dictionary];
   /* Bold is WinUI's Semibold (#44): left unset, gui's bold system font

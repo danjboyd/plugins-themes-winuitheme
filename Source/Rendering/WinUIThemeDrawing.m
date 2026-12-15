@@ -810,7 +810,7 @@ WinUIThemeFontForRoom(WinUITheme *theme, NSFont *font, NSString *label, CGFloat 
     {
       return font;
     }
-  least = MAX(size / scale, MIN(size, WinUIThemeMinimumControlFontSize));
+  least = MAX([[theme settings] unscaledTextSize: size], MIN(size, WinUIThemeMinimumControlFontSize));
   fitting = MIN(size, floor(size * room / width * 2.0) / 2.0);
   /* A text's width isn't quite proportional to its size (hinting), so each
      size is measured: one that's a point too wide ended in an ellipsis. */
@@ -1228,6 +1228,28 @@ WinUIThemeDrawChevron(NSPoint center, BOOL pointingUp, NSColor *color)
   [path stroke];
 }
 
+NSColor *
+WinUIThemeDisabledOnAccentTextColor(WinUITheme *theme)
+{
+  if ([[theme settings] prefersDarkAppearance])
+    {
+      /* White at 53% over AccentFillColorDisabled. */
+      return WinUIThemeBlendColor([NSColor colorWithCalibratedWhite: 0x43 / 255.0 alpha: 1.0],
+                                  [NSColor whiteColor], 0.53);
+    }
+  return [NSColor whiteColor];
+}
+
+NSColor *
+WinUIThemePlaceholderTextColor(WinUITheme *theme)
+{
+  if (theme == nil || [[theme settings] highContrastEnabled])
+    {
+      return [NSColor disabledControlTextColor];
+    }
+  return WinUIThemeColorFromTheme(theme, @"secondaryLabelColor", [NSColor disabledControlTextColor]);
+}
+
 void
 WinUIThemeDrawCheckmark(NSRect rect, NSColor *color)
 {
@@ -1241,12 +1263,13 @@ WinUIThemeDrawCheckmarkDrawnIn(NSRect rect, NSColor *color, CGFloat amount)
 {
   CGFloat size = MIN(rect.size.width, rect.size.height);
   NSBezierPath *path = [NSBezierPath bezierPath];
-  CGFloat left = NSMinX(rect) + (size * 0.22);
-  CGFloat midX = NSMinX(rect) + (size * 0.45);
-  CGFloat right = NSMaxX(rect) - (size * 0.22);
-  CGFloat top = NSMinY(rect) + (size * 0.30);
-  CGFloat midY = NSMidY(rect) + (size * 0.10);
-  CGFloat bottom = NSMaxY(rect) - (size * 0.24);
+  /* Where WinUI's glyph (E73E at 12px) puts its strokes in the 20px box. */
+  CGFloat left = NSMinX(rect) + (size * 0.265);
+  CGFloat midX = NSMinX(rect) + (size * 0.425);
+  CGFloat right = NSMinX(rect) + (size * 0.735);
+  CGFloat top = NSMinY(rect) + (size * 0.373);
+  CGFloat midY = NSMinY(rect) + (size * 0.523);
+  CGFloat bottom = NSMinY(rect) + (size * 0.683);
 
   CGFloat first = hypot(midX - left, bottom - midY);
   CGFloat second = hypot(right - midX, top - bottom);
@@ -1270,7 +1293,7 @@ WinUIThemeDrawCheckmarkDrawnIn(NSRect rect, NSColor *color, CGFloat amount)
       [path lineToPoint: NSMakePoint(midX + (right - midX) * along,
                                      bottom + (top - bottom) * along)];
     }
-  [path setLineWidth: 2.0];
+  [path setLineWidth: MAX(1.25, size * 0.0625)];
   [path setLineCapStyle: NSRoundLineCapStyle];
   [path setLineJoinStyle: NSRoundLineJoinStyle];
   [color set];

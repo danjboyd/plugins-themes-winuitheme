@@ -124,6 +124,15 @@ WinUIThemeDrawButtonChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL e
         ? WinUIThemeColorFromTheme(theme, @"accentTextColor", [NSColor selectedControlTextColor])
         : strokeColor;
     }
+  else if (defaultButton && enabled == NO)
+    {
+      /* AccentFillColorDisabled, with no border. */
+      fillColor = WinUIThemeBlendColor(surface, dark ? [NSColor whiteColor] : [NSColor blackColor],
+                                       dark ? 0.16 : 0.217);
+      strokeColor = fillColor;
+      bottomStrokeColor = fillColor;
+      titleColor = WinUIThemeDisabledOnAccentTextColor(theme);
+    }
   else if (defaultButton)
     {
       NSColor *onAccent = WinUIThemeColorFromTheme(theme, @"accentTextColor",
@@ -782,7 +791,7 @@ WinUIThemePopupDisplayString(NSPopUpButtonCell *cell)
    an opacity, blended over the window here:
    - track: ControlStrongFillColorDefault (ControlStrongStroke, the
      progress track line, has the same values), or ...Disabled;
-   - value: the accent, or AccentFillColorDisabled;
+   - value: the accent, or AccentFillColorDisabled over the track;
    - the thumb: ControlSolidFillColorDefault, its border
      ControlStrokeColorDefault, darker (...Secondary) along its bottom.
    High contrast: text-colour track, highlight value, window-coloured
@@ -832,8 +841,9 @@ WinUIThemeRangeColorsOver(WinUITheme *theme, NSColor *surface, BOOL enabled,
     }
   else
     {
-      track = WinUIThemeBlendColor(under, ink, enabled ? (dark ? 0.54 : 0.45) : (dark ? 0.25 : 0.22));
-      value = enabled ? accent : WinUIThemeBlendColor(under, ink, dark ? 0.16 : 0.22);
+      track = WinUIThemeBlendColor(under, ink, enabled ? (dark ? 0.54 : 0.45) : (dark ? 0.25 : 0.317));
+      /* The disabled value is a wash too, over the track it lies on. */
+      value = enabled ? accent : WinUIThemeBlendColor(track, ink, dark ? 0.16 : 0.22);
       thumb = dark ? [NSColor colorWithCalibratedWhite: 0x45 / 255.0 alpha: 1.0]
                    : [NSColor whiteColor];
       border = WinUIThemeBlendColor(thumb, ink, dark ? 0.07 : 0.06);
@@ -1079,7 +1089,7 @@ static char WinUIThemeButtonStyleKey;
   BOOL popupButton = [cell isKindOfClass: [NSPopUpButtonCell class]];
   BOOL popupOpen = (popupButton && WinUIThemePopupButtonMenuVisible(cell));
   BOOL enabled = (state != GSThemeDisabledState);
-  BOOL defaultButton = enabled && popupButton == NO && WinUIThemeButtonIsDefault(cell);
+  BOOL defaultButton = popupButton == NO && WinUIThemeButtonIsDefault(cell);
   BOOL pressed = WinUIThemeStateIsHighlighted(state) || popupOpen;
   CGFloat hover = 0.0;
   NSColor *titleColor = nil;
@@ -1402,10 +1412,10 @@ static char WinUIThemeButtonStyleKey;
   (void)controlView;
 }
 
-/* WinUI ToggleSwitch colours. Off: a strong-stroke outline round an empty
+/* WinUI ToggleSwitch colours. Off: a strong-stroke outline round a faint
    track and a knob in the secondary text colour. On: an accent track and a
    knob in the text-on-accent colour. Disabled keeps the on/off difference
-   in the disabled colours. Fluent's colours are the text colour at an
+   in the disabled colours. Fluent's colours are white or black at an
    opacity; these blend it over the window background. */
 static void
 WinUIThemeSwitchColors(WinUITheme *theme,
@@ -1417,7 +1427,10 @@ WinUIThemeSwitchColors(WinUITheme *theme,
                        NSColor **knobOut)
 {
   BOOL dark = [[theme settings] prefersDarkAppearance];
-  NSColor *text = WinUIThemeColorFromTheme(theme, @"labelColor", [NSColor controlTextColor]);
+  /* Fluent's inks are pure white and black, not the text colour. */
+  NSColor *ink = [[theme settings] highContrastEnabled]
+    ? WinUIThemeColorFromTheme(theme, @"labelColor", [NSColor controlTextColor])
+    : (dark ? [NSColor whiteColor] : [NSColor blackColor]);
   /* Over the card under the switch, if any (WinUIThemeRangeSurface). */
   NSColor *window = (surface != nil)
     ? surface
@@ -1435,22 +1448,24 @@ WinUIThemeSwitchColors(WinUITheme *theme,
     }
   else if (on)
     {
-      *fillOut = WinUIThemeBlendColor(window, text, dark ? 0.16 : 0.22);
+      *fillOut = WinUIThemeBlendColor(window, ink, dark ? 0.16 : 0.22);
       *strokeOut = nil;
       *knobOut = dark ? WinUIThemeBlendColor(window, [NSColor whiteColor], 0.53)
                       : [NSColor whiteColor];
     }
   else if (enabled)
     {
-      *fillOut = nil;
-      *strokeOut = WinUIThemeBlendColor(window, text, dark ? 0.54 : 0.45);
-      *knobOut = WinUIThemeBlendColor(window, text, dark ? 0.79 : 0.62);
+      /* ControlAltFillColorSecondary, as an unchecked box has. */
+      *fillOut = [[theme settings] highContrastEnabled] ? nil
+        : WinUIThemeBlendColor(window, [NSColor blackColor], dark ? 0.10 : 0.024);
+      *strokeOut = WinUIThemeBlendColor(window, ink, dark ? 0.54 : 0.45);
+      *knobOut = WinUIThemeBlendColor(window, ink, dark ? 0.773 : 0.62);
     }
   else
     {
       *fillOut = nil;
-      *strokeOut = WinUIThemeBlendColor(window, text, dark ? 0.16 : 0.22);
-      *knobOut = WinUIThemeBlendColor(window, text, 0.36);
+      *strokeOut = WinUIThemeBlendColor(window, ink, dark ? 0.16 : 0.22);
+      *knobOut = WinUIThemeBlendColor(window, ink, 0.36);
     }
 }
 
@@ -1505,6 +1520,11 @@ WinUIThemeSwitchOnAmount(NSControlStateValue value)
       NSRect strokeRect = NSInsetRect(trackRect, 0.5, 0.5);
 
       trackPath = WinUIThemeRoundedPath(strokeRect, NSHeight(strokeRect) / 2.0);
+      if (offFill != nil)
+        {
+          [WinUIThemeColorWithAlpha(offFill, 1.0 - on) set];
+          [trackPath fill];
+        }
       [WinUIThemeColorWithAlpha(offStroke, 1.0 - on) set];
       [trackPath setLineWidth: 1.0];
       [trackPath stroke];
@@ -1837,8 +1857,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
 
 /* The thumb: a 22px circle in ControlSolidFill with the elevation border,
    centred on the track, around an accent dot of 10px, 14px under the
-   pointer and 8px pressed (the inner ellipse's 12px at WinUI's 0.86,
-   1.167 and 0.71 scales). */
+   pointer or disabled, and 8px pressed (the inner ellipse's 12px at
+   WinUI's 0.86, 1.167 and 0.71 scales). */
 - (void) drawKnobInCell: (NSCell *)cell
 {
   NSSliderCell *sliderCell = (NSSliderCell *)cell;
@@ -1885,11 +1905,23 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
     {
       WinUIThemeTrackHover(controlView);
     }
-  if (enabled && [cell isHighlighted])
+  if (enabled == NO)
+    {
+      dotSize = 14.0;
+      /* AccentFillColorDisabled over the thumb, not the track. */
+      if ([[self settings] highContrastEnabled] == NO)
+        {
+          BOOL dark = [[self settings] prefersDarkAppearance];
+
+          dot = WinUIThemeBlendColor(fill, dark ? [NSColor whiteColor] : [NSColor blackColor],
+                                     dark ? 0.16 : 0.22);
+        }
+    }
+  else if ([cell isHighlighted])
     {
       dotSize = 8.0;
     }
-  else if (enabled && controlView != nil && WinUIThemeViewIsHovered(controlView))
+  else if (controlView != nil && WinUIThemeViewIsHovered(controlView))
     {
       dotSize = 14.0;
     }
@@ -2203,7 +2235,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
             {
               [attributes setObject: [cell font] forKey: NSFontAttributeName];
             }
-          [attributes setObject: [NSColor disabledControlTextColor] forKey: NSForegroundColorAttributeName];
+          [attributes setObject: WinUIThemePlaceholderTextColor(WinUIThemeActiveTheme())
+                         forKey: NSForegroundColorAttributeName];
           placeholder = AUTORELEASE([[NSAttributedString alloc] initWithString: [cell placeholderString]
                                                                     attributes: attributes]);
         }
@@ -2228,6 +2261,21 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
   {
     NSAttributedString *string = [cell _drawAttributedString];
     NSColor *rowColor = WinUIThemeSelectedRowTextColor(controlView);
+
+    /* An empty field's placeholder: libs-gui draws it in the disabled
+       text colour, which is fainter than WinUI's. An attributed
+       placeholder keeps the app's own colours. */
+    if ([cell isEnabled] && [string length] > 0 && [[cell stringValue] length] == 0
+        && [[cell placeholderAttributedString] length] == 0
+        && [[cell placeholderString] isEqualToString: [string string]])
+      {
+        NSMutableAttributedString *recoloured = AUTORELEASE([string mutableCopy]);
+
+        [recoloured addAttribute: NSForegroundColorAttributeName
+                           value: WinUIThemePlaceholderTextColor(WinUIThemeActiveTheme())
+                           range: NSMakeRange(0, [recoloured length])];
+        string = recoloured;
+      }
 
     /* A selected row in high contrast: its text in HighlightText (#66). */
     if (rowColor != nil && [string length] > 0)
@@ -3144,6 +3192,11 @@ WinUIThemeImageIsToolbarClippedItemsMark(NSImage *image)
           textColor = WinUIThemeColorFromTheme(theme,
                                                @"accentTextColor",
                                                [NSColor selectedControlTextColor]);
+        }
+      /* A disabled accent button keeps its shape (WinUIThemeDrawButtonChrome). */
+      else if (enabled == NO && defaultButton && contrastButton == NO && [cell isBordered])
+        {
+          textColor = WinUIThemeDisabledOnAccentTextColor(theme);
         }
 
       /* The title colour while pressed: TextFillColorSecondary, or
