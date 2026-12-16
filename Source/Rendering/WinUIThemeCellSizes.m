@@ -114,6 +114,13 @@ WinUIThemeButtonHeightForFont(WinUITheme *theme, NSFont *font)
           size.width = MAX(size.width, fixed + flexible * widest);
         }
       size.height = MAX(size.height, WinUIThemeButtonHeightForFont(theme, [(NSCell *)self font]));
+      /* A SelectorBar's items are each their own label's width, and 40pt
+         tall: 8 more than a button, for the pill under the label. */
+      if (WinUIThemeSegmentedIsSelectorBar(cell))
+        {
+          size.width = WinUIThemeSelectorBarWidth(cell);
+          size.height = WinUIThemeButtonHeightForFont(theme, [(NSCell *)self font]) + 8.0;
+        }
     }
   return size;
 }

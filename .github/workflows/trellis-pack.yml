@@ -19,7 +19,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: f92390c869fcaeeee93fe591a140771ba8043f6b
+        default: 013f5e0dd593842436f1c35f4ca2fd426cc47909
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'f92390c869fcaeeee93fe591a140771ba8043f6b' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '013f5e0dd593842436f1c35f4ca2fd426cc47909' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -133,6 +133,28 @@ jobs:
               --png "$out/canvas-zoomed-WinUITheme-$look.png" --lint 2>&1 | tee "$out/canvas-zoomed-$look.log" || true
           done
           ls -l "$out"
+          exit $status
+
+      # A <window-header> in a real window: trellis-render draws the content
+      # view, and a header lives in the window's toolbar. Checks the two
+      # kinds of view switcher and the title row, and saves the window.
+      - name: Header
+        if: always()
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          out="$RUNNER_TEMP/trellis-pack/header"
+          mkdir -p "$out" "$RUNNER_TEMP/hshome"
+          gh=$(cygpath -w "$RUNNER_TEMP/hshome")
+          export GNUSTEP_HOME="$gh" HOMEDRIVE="${gh:0:2}" HOMEPATH="${gh:2}"
+          export TRELLIS_TEST_USER="$USERNAME"
+          make -C Tests/Trellis/header TRELLIS="$PWD/trellis" ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
+          export PATH="$PWD/trellis/obj:$PWD/Tests/Trellis/header/obj:$PATH"
+          status=0
+          for mode in light dark contrast; do
+            echo "== $mode"
+            timeout 120 header-shot Tests/Trellis/header/projects.trellis Tests/Trellis/header/app-pack.trellis \
+              "$mode" "$out/header-$mode.png" 2>&1 | tee "$out/header-$mode.log" || status=1
+          done
           exit $status
 
       # Trellis's standard pack check (docs/pack-testing.md): the pack

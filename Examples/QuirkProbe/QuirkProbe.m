@@ -1007,6 +1007,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkBoxes;
 - (void) checkContrastTheme;
 - (void) checkSegmentedControl;
+- (void) checkSelectorBar;
 - (void) checkControlsDrawNoRedisplay;
 - (void) checkSegmentedTrackOnSurface;
 - (void) checkButtonFillOnSurface;
@@ -8269,6 +8270,118 @@ QuirkProbeAccentRuns(NSBitmapImageRep *rep, NSInteger y, CGFloat scale, CGFloat 
       }
   }
   [window orderOut: nil];
+}
+
+/* A segmented control with -setGSThemeStyle: @"selector-bar" is WinUI's
+   SelectorBar (Trellis's <view-switcher kind="scope">): 8pt taller than a
+   Segmented control, each item its own label's width, no track, and a
+   16x3pt accent pill at the foot under the selected label. A click on an
+   item picks it, and one past the last picks nothing. */
+- (void) checkSelectorBar
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(220, 160, 420, 120)
+                                     title: @"QuirkProbe SelectorBar"];
+  NSView *content = [window contentView];
+  NSSegmentedControl *bar = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(20, 40, 380, 40)]);
+  NSBitmapImageRep *rep = nil;
+  NSSize segmented, size;
+  NSInteger picked[3];
+  CGFloat scale;
+  QuirkProbeInk first, second;
+  NSUInteger r, g, b, r2, g2, b2;
+  NSInteger track;
+  NSString *detail = nil;
+
+  if ([bar respondsToSelector: @selector(setGSThemeStyle:)] == NO)
+    {
+      [self fail: @"selector-bar-size" detail: @"NSSegmentedControl has no -setGSThemeStyle:"];
+      return;
+    }
+  [bar setSegmentCount: 2];
+  [bar setLabel: @"Me" forSegment: 0];
+  [bar setLabel: @"Everyone at work" forSegment: 1];
+  [bar setSelectedSegment: 0];
+  segmented = [[bar cell] cellSize];
+  [(id)bar setGSThemeStyle: @"selector-bar"];
+  size = [[bar cell] cellSize];
+  detail = [NSString stringWithFormat: @"%@, as a Segmented control %@",
+                                       NSStringFromSize(size), NSStringFromSize(segmented)];
+  if (fabs(size.height - segmented.height - 8.0) <= 1.0 && size.width < segmented.width - 20.0)
+    {
+      [self pass: @"selector-bar-size" detail: detail];
+    }
+  else
+    {
+      [self fail: @"selector-bar-size" detail: detail];
+    }
+
+  [bar setFrameSize: NSMakeSize(380, size.height)];
+  [content addSubview: bar];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(bar);
+  scale = QuirkProbeScale(rep, bar);
+  [self saveView: bar named: @"selector-bar"];
+  first = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
+
+  /* At mid-height in the first item's padding and past the last item: the
+     same, so there's no track. */
+  QuirkProbePixel(rep, (NSInteger)(4 * scale), [rep pixelsHigh] / 2, &r, &g, &b);
+  QuirkProbePixel(rep, (NSInteger)(370 * scale), [rep pixelsHigh] / 2, &r2, &g2, &b2);
+  track = llabs((long long)(r + g + b) - (long long)(r2 + g2 + b2));
+  detail = [NSString stringWithFormat: @"an item's padding is %ld of 765 from the window", (long)track];
+  if (track <= 6)
+    {
+      [self pass: @"selector-bar-no-track" detail: detail];
+    }
+  else
+    {
+      [self fail: @"selector-bar-no-track" detail: detail];
+    }
+
+  /* The second item, past the last one, then the first. */
+  QuirkProbeClickAt(window, NSMakePoint(20 + size.width - 30, 40 + size.height / 2));
+  picked[0] = [bar selectedSegment];
+  [window display];
+  rep = QuirkProbeRender(bar);
+  [self saveView: bar named: @"selector-bar-second"];
+  second = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
+  QuirkProbeClickAt(window, NSMakePoint(20 + size.width + 60, 40 + size.height / 2));
+  picked[1] = [bar selectedSegment];
+  QuirkProbeClickAt(window, NSMakePoint(30, 40 + size.height / 2));
+  picked[2] = [bar selectedSegment];
+  detail = [NSString stringWithFormat: @"picked %ld, then %ld past the last, then %ld (expected 1 1 0)",
+                                       (long)picked[0], (long)picked[1], (long)picked[2]];
+  if (picked[0] == 1 && picked[1] == 1 && picked[2] == 0)
+    {
+      [self pass: @"selector-bar-click" detail: detail];
+    }
+  else
+    {
+      [self fail: @"selector-bar-click" detail: detail];
+    }
+  [window orderOut: nil];
+
+  if (QuirkProbeHasArgument(@"--high-contrast", nil) || QuirkProbeHasArgument(@"--contrast-theme", nil))
+    {
+      [self skip: @"selector-bar-pill" detail: @"the pill is the highlight colour, which may not be blue"];
+      return;
+    }
+  detail = [NSString stringWithFormat:
+    @"%.1fx%.1fpt centred at %.1fpt, its foot %.1fpt from the control's; on the second item at %.1fpt",
+    first.width / scale, first.height / scale, (first.minX + first.width / 2.0) / scale,
+    ([rep pixelsHigh] - first.minY - first.height) / scale, (second.minX + second.width / 2.0) / scale];
+  if (first.count > 0 && fabs(first.width / scale - 16.0) <= 1.5 && fabs(first.height / scale - 3.0) <= 1.0
+      && ([rep pixelsHigh] - first.minY - first.height) <= 1.5 * scale
+      && second.count > 0 && fabs(second.width / scale - 16.0) <= 1.5
+      && second.minX > first.minX + first.width)
+    {
+      [self pass: @"selector-bar-pill" detail: detail];
+    }
+  else
+    {
+      [self fail: @"selector-bar-pill" detail: detail];
+    }
 }
 
 /* The segmented track is WinUI's ControlAltFillColorSecondary, a wash
@@ -19677,6 +19790,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkBoxes)];
   [self runCheck: @selector(checkContrastTheme)];
   [self runCheck: @selector(checkSegmentedControl)];
+  [self runCheck: @selector(checkSelectorBar)];
   [self runCheck: @selector(checkSegmentedTrackOnSurface)];
   [self runCheck: @selector(checkButtonFillOnSurface)];
   [self runCheck: @selector(checkControlFillOnSurface)];

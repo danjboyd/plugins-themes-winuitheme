@@ -1,0 +1,5 @@
+<!-- A pack of an app's own, registered for WinUITheme
+     (+[TRRolePack registerPack:forTheme:]): the page title in the header's
+     row, then the switchers, and the rest from the theme's pack. -->
+<components roles-version="1" header-title-placement="header"
+            header-order="view-switcher, flexible-space, search, secondary, flat, undo, destructive, primary, end, close"/>

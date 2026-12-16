@@ -1,0 +1,17 @@
+<!-- A page header with both kinds of view switcher: Mine | Everyone picks
+     which items show (SelectorBar), Table | List how they show (the
+     Segmented control). The title is in the row because app-pack.trellis
+     asks for it, as an app would. Every name here is made up. -->
+<column style="flex: 1">
+  <window-header id="header" title="All projects" subtitle="12 projects · 3 need you">
+    <view-switcher id="scope" kind="scope"><view-item title="Mine" selected="yes"/><view-item title="Everyone"/></view-switcher>
+    <view-switcher id="look" kind="view"><view-item title="Table" selected="yes"/><view-item title="List"/></view-switcher>
+    <button id="filter" kind="secondary">Filter</button>
+    <button id="new" kind="primary">New project</button>
+    <field kind="search" id="find" placeholder="Search projects"/>
+  </window-header>
+  <column style="padding: 24px; gap: 8px">
+    <label kind="body-strong">Garden plan</label>
+    <label kind="dim">Waiting for a reply</label>
+  </column>
+</column>
