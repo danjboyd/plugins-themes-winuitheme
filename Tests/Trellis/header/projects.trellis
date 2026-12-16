@@ -8,7 +8,6 @@
     <view-switcher id="look" kind="view"><view-item title="Table" selected="yes"/><view-item title="List"/></view-switcher>
     <button id="filter" kind="secondary">Filter</button>
     <button id="new" kind="primary">New project</button>
-    <field kind="search" id="find" placeholder="Search projects"/>
   </window-header>
   <column style="padding: 24px; gap: 8px">
     <label kind="body-strong">Garden plan</label>

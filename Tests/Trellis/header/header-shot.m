@@ -60,6 +60,39 @@ InWindow(NSView *view)
   return [view convertRect: [view bounds] toView: nil];
 }
 
+/* The toolbar and caption are transparent, for Windows' own backdrop (Mica)
+   to show through, and a bitmap has none: puts the window's colour, which
+   stands in for it, behind every pixel. */
+static void
+FillBehind(NSBitmapImageRep *rep, NSColor *color)
+{
+  NSInteger x, y, i;
+  CGFloat back[3];
+
+  color = [color colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  if (color == nil || [rep hasAlpha] == NO || [rep samplesPerPixel] != 4 || [rep bitsPerSample] != 8)
+    {
+      return;
+    }
+  [color getRed: &back[0] green: &back[1] blue: &back[2] alpha: NULL];
+  for (y = 0; y < [rep pixelsHigh]; y++)
+    for (x = 0; x < [rep pixelsWide]; x++)
+      {
+        NSUInteger p[4];
+        BOOL straight = ([rep bitmapFormat] & NSAlphaNonpremultipliedBitmapFormat) != 0;
+
+        [rep getPixel: p atX: x y: y];
+        for (i = 0; i < 3; i++)
+          {
+            CGFloat own = straight ? p[i] * p[3] / 255.0 : p[i];
+
+            p[i] = MIN(255, (NSUInteger)(own + back[i] * (255 - p[3]) + 0.5));
+          }
+        p[3] = 255;
+        [rep setPixel: p atX: x y: y];
+      }
+}
+
 int
 main(int argc, const char **argv)
 {
@@ -154,6 +187,7 @@ main(int argc, const char **argv)
       NSBitmapImageRep *rep = [frameView bitmapImageRepForCachingDisplayInRect: [frameView bounds]];
 
       [frameView cacheDisplayInRect: [frameView bounds] toBitmapImageRep: rep];
+      FillBehind(rep, [NSColor windowBackgroundColor]);
       Check([[rep representationUsingType: NSPNGFileType properties: [NSDictionary dictionary]]
               writeToFile: [NSString stringWithUTF8String: argv[4]] atomically: YES],
             [NSString stringWithFormat: @"saved %s", argv[4]]);
