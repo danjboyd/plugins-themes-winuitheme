@@ -2027,7 +2027,8 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
    app's states page (measure_specimens.py's STATES). */
 - (NSView *) statesPageViewForPage: (NSDictionary *)page
 {
-  TDSpecimenView *view = [[[TDSpecimenView alloc] initWithFrame: NSMakeRect(0.0, 0.0, 720.0, 240.0)] autorelease];
+  TDSpecimenView *view = [[[TDSpecimenView alloc] initWithFrame: NSMakeRect(0.0, 0.0, 720.0, 260.0)] autorelease];
+  NSSegmentedControl *bar = nil;
   NSButton *button = nil;
   NSTextField *field = nil;
   NSPopUpButton *popup = nil;
@@ -2087,6 +2088,18 @@ objectValueForTableColumn: (NSTableColumn *)tableColumn
   field = [[[NSTextField alloc] initWithFrame: NSMakeRect(504.0, 152.0, 160.0, 32.0)] autorelease];
   [[field cell] setPlaceholderString: @"Placeholder"];
   [view addSubview: field];
+
+  /* WinUI's SelectorBar, whose own padding is 4 above and below. */
+  bar = [[[NSSegmentedControl alloc] initWithFrame: NSMakeRect(16.0, 204.0, 200.0, 40.0)] autorelease];
+  [bar setSegmentCount: 2];
+  [bar setLabel: @"Mine" forSegment: 0];
+  [bar setLabel: @"Everyone" forSegment: 1];
+  [bar setSelectedSegment: 0];
+  if ([bar respondsToSelector: @selector(setGSThemeStyle:)])
+    {
+      [bar performSelector: @selector(setGSThemeStyle:) withObject: @"selector-bar"];
+    }
+  [view addSubview: bar];
   return view;
 }
 

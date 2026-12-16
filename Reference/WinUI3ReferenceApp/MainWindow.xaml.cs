@@ -579,8 +579,9 @@ public sealed partial class MainWindow : Window
        states page and measure_specimens.py's STATES. */
     private void BuildStatesPage(StackPanel host)
     {
-        var canvas = new Canvas { Width = 720, Height = 240, HorizontalAlignment = HorizontalAlignment.Left };
+        var canvas = new Canvas { Width = 720, Height = 260, HorizontalAlignment = HorizontalAlignment.Left };
         var combo = new ComboBox { Width = 160, IsEnabled = false };
+        var selectorBar = new SelectorBar();
 
         combo.Items.Add("Item");
         combo.SelectedIndex = 0;
@@ -606,6 +607,9 @@ public sealed partial class MainWindow : Window
         Place(canvas, new Slider { Minimum = 0, Maximum = 100, Value = 50, Width = 200, IsEnabled = false }, 152, 152);
         Place(canvas, new Microsoft.UI.Xaml.Controls.Primitives.ToggleButton { Content = "Toggle", IsChecked = true, Width = 120 }, 368, 152);
         Place(canvas, new TextBox { PlaceholderText = "Placeholder", Width = 160 }, 504, 152);
+        selectorBar.Items.Add(new SelectorBarItem { Text = "Mine", IsSelected = true });
+        selectorBar.Items.Add(new SelectorBarItem { Text = "Everyone" });
+        Place(canvas, selectorBar, 16, 200);
         host.Children.Add(canvas);
     }
 

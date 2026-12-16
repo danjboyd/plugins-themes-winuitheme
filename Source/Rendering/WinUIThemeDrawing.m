@@ -1719,6 +1719,86 @@ WinUIThemeComboBoxDisplayString(NSComboBoxCell *cell)
   return value;
 }
 
+BOOL
+WinUIThemeSegmentedIsSelectorBar(NSCell *cell)
+{
+  return [cell isKindOfClass: [NSSegmentedCell class]]
+    && [[(NSSegmentedCell *)cell GSThemeStyle] isEqualToString: @"selector-bar"];
+}
+
+/* An item's own width: the app's, else its label and icon with
+   SelectorBarItemPadding's 12pt a side (icon and label 8pt apart). */
+static CGFloat
+WinUIThemeSelectorBarItemWidth(NSSegmentedCell *cell, NSDictionary *attributes, NSInteger index)
+{
+  CGFloat width = [cell widthForSegment: index];
+  NSString *label = [cell labelForSegment: index];
+  NSImage *image = [cell imageForSegment: index];
+  CGFloat content = 0.0;
+
+  if (width > 0.0)
+    {
+      return width;
+    }
+  if ([label length] > 0)
+    {
+      content = ceil([label sizeWithAttributes: attributes].width);
+    }
+  if (image != nil)
+    {
+      content += MIN(16.0, [image size].width) + ((content > 0.0) ? 8.0 : 0.0);
+    }
+  return content + 24.0;
+}
+
+static NSDictionary *
+WinUIThemeSelectorBarAttributes(NSSegmentedCell *cell)
+{
+  GSTheme *current = [GSTheme theme];
+  WinUITheme *theme = [current isKindOfClass: [WinUITheme class]] ? (WinUITheme *)current : nil;
+  NSFont *font = (theme != nil) ? WinUIThemePreferredControlFont(theme, [cell font], NO) : [cell font];
+
+  return (font != nil) ? [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName] : nil;
+}
+
+CGFloat
+WinUIThemeSelectorBarWidth(NSSegmentedCell *cell)
+{
+  NSDictionary *attributes = WinUIThemeSelectorBarAttributes(cell);
+  NSInteger count = [cell segmentCount];
+  NSInteger index;
+  CGFloat width = 0.0;
+
+  for (index = 0; index < count; index++)
+    {
+      width += WinUIThemeSelectorBarItemWidth(cell, attributes, index);
+    }
+  return width;
+}
+
+/* Squeezed evenly when the control is narrower than its items; a wider
+   control's items stay together at its leading edge, as SelectorBar's
+   do. */
+NSRect
+WinUIThemeSelectorBarItemRect(NSSegmentedCell *cell, NSRect cellFrame, NSInteger index)
+{
+  NSDictionary *attributes = WinUIThemeSelectorBarAttributes(cell);
+  CGFloat natural = WinUIThemeSelectorBarWidth(cell);
+  CGFloat scale = (natural > NSWidth(cellFrame) && natural > 0.0) ? NSWidth(cellFrame) / natural : 1.0;
+  CGFloat start = 0.0;
+  CGFloat end;
+  NSInteger i;
+
+  for (i = 0; i < index; i++)
+    {
+      start += WinUIThemeSelectorBarItemWidth(cell, attributes, i);
+    }
+  end = start + WinUIThemeSelectorBarItemWidth(cell, attributes, index);
+  start = floor(start * scale);
+  end = floor(end * scale);
+  return NSMakeRect(NSMinX(cellFrame) + start, NSMinY(cellFrame), end - start, NSHeight(cellFrame));
+}
+
 NSInteger
 WinUIThemeSegmentIndexAtPoint(NSSegmentedCell *cell,
                               NSRect cellFrame,
@@ -1733,6 +1813,18 @@ WinUIThemeSegmentIndexAtPoint(NSSegmentedCell *cell,
 
   if (segmentCount <= 0 || NSPointInRect(point, cellFrame) == NO)
     {
+      return NSNotFound;
+    }
+
+  if (WinUIThemeSegmentedIsSelectorBar(cell))
+    {
+      for (index = 0; index < segmentCount; index++)
+        {
+          if (NSPointInRect(point, WinUIThemeSelectorBarItemRect(cell, cellFrame, index)))
+            {
+              return index;
+            }
+        }
       return NSNotFound;
     }
 
