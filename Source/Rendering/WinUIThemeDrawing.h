@@ -260,6 +260,13 @@ NSString *WinUIThemeComboBoxDisplayString(NSComboBoxCell *cell);
 NSInteger WinUIThemeSegmentIndexAtPoint(NSSegmentedCell *cell,
                                         NSRect cellFrame,
                                         NSPoint point);
+/* A segmented control marked -setGSThemeStyle: @"selector-bar": WinUI's
+   SelectorBar, a row of plain labels with a pill under the selected one.
+   Each item is as wide as its own label needs (or the width the app set),
+   from the control's leading edge. */
+BOOL WinUIThemeSegmentedIsSelectorBar(NSCell *cell);
+CGFloat WinUIThemeSelectorBarWidth(NSSegmentedCell *cell);
+NSRect WinUIThemeSelectorBarItemRect(NSSegmentedCell *cell, NSRect cellFrame, NSInteger index);
 NSRect WinUIThemeSwitchTrackRect(NSRect rect);
 /* Slider, progress and level colours (WinUIThemeControls.m): the track
    (ControlStrongFill/Stroke), the accent value, the slider thumb and its
@@ -362,6 +369,18 @@ BOOL WinUIThemeMenuBarOverflowSelected(NSMenuView *bar);
 @end
 
 @interface NSButton (WinUIThemeButtonStyle)
+- (void) setGSThemeStyle: (NSString *)style;
+- (NSString *) GSThemeStyle;
+@end
+
+/* A segmented control as WinUI's SelectorBar: -setGSThemeStyle:
+   @"selector-bar" (WinUIThemeControls.m). */
+@interface NSSegmentedCell (WinUIThemeSegmentedStyle)
+- (void) setGSThemeStyle: (NSString *)style;
+- (NSString *) GSThemeStyle;
+@end
+
+@interface NSSegmentedControl (WinUIThemeSegmentedStyle)
 - (void) setGSThemeStyle: (NSString *)style;
 - (NSString *) GSThemeStyle;
 @end

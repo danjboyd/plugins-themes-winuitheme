@@ -54,6 +54,8 @@ STATES = [
     ("slider-disabled", "slider", (148, 148, 208, 40)),
     ("toggle-button-on", "control", (364, 148, 128, 44)),
     ("text-box-placeholder", "control", (500, 148, 168, 44)),
+    # Mine (selected) and Everyone, as -setGSThemeStyle: @"selector-bar".
+    ("selector-bar", "selector", (12, 198, 260, 54)),
 ]
 PAGES = {"specimens": SPECIMENS, "states": STATES}
 # At a larger Windows text size only text is compared: WinUI's controls
@@ -210,6 +212,22 @@ def measure(canvas, kind, slot, name):
         m["track thickness"] = ("size", canvas.run(right, y0, y1))
         m["indicator"] = ("colour", canvas.at(left, cy))
         m["track"] = ("colour", canvas.at(right, (y0 + y1) // 2))
+    elif kind == "selector":
+        # The pill is the lowest ink; the labels are everything above it.
+        pill = [x for x in range(x0, x1 + 1) if canvas.ink(x, y1 - 1)]
+        rows = canvas.run((pill[0] + pill[-1]) // 2, y1 - 3, y1) if pill else 0
+        labels = canvas.bbox((x0, slot[1], x1 - x0 + 1, y1 - 4 - slot[1]))
+        m["pill width"] = ("size", pill[-1] - pill[0] + 1 if pill else 0)
+        m["pill height"] = ("size", rows)
+        m["foot from the top"] = ("size", y1 - slot[1])
+        if pill:
+            m["pill"] = ("colour", canvas.at((pill[0] + pill[-1]) // 2, y1 - 1))
+            m["pill from the label's start"] = ("size", pill[0] - x0)
+        if labels is not None:
+            m["labels width"] = ("text", labels[2] - labels[0] + 1)
+            m["label start"] = ("size", labels[0] - slot[0])
+            m["label top to the foot"] = ("size", y1 - labels[1])
+            m["text colour"] = ("ink", text_colour(canvas, labels, canvas.background))
     elif kind == "text":
         m["width"] = ("text", x1 - x0 + 1)
         m["height"] = ("size", y1 - y0 + 1)

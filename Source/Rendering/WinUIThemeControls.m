@@ -754,6 +754,90 @@ WinUIThemeDrawSegmentedImage(NSImage *image,
            fraction: fraction];
 }
 
+/* One item of a SelectorBar (SelectorBar_themeresources.xaml): no track
+   and no fill, the label in TextFillColorPrimary whether selected or not,
+   and under the selected one a 16x3pt pill in the accent colour
+   (AccentFillColorDisabled when disabled, the highlight in high contrast)
+   along the item's foot. An item is 40pt tall with the label in its
+   middle; in a taller control the items keep that, centred. */
+static void
+WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
+                              NSSegmentedCell *cell,
+                              NSInteger index,
+                              NSRect cellFrame,
+                              NSView *view,
+                              BOOL selected,
+                              BOOL enabled)
+{
+  NSRect item = WinUIThemeSelectorBarItemRect(cell, cellFrame, index);
+  NSString *label = [cell labelForSegment: index];
+  NSImage *image = [cell imageForSegment: index];
+  NSDictionary *attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, NO, enabled);
+  NSSize text = ([label length] > 0) ? [label sizeWithAttributes: attributes] : NSZeroSize;
+  CGFloat natural = ceil(text.height) + 20.0;
+  CGFloat iconWidth = (image != nil) ? MIN(16.0, [image size].width) : 0.0;
+  CGFloat gap = (iconWidth > 0.0 && text.width > 0.0) ? 8.0 : 0.0;
+  CGFloat content, x;
+
+  WinUIThemeUpdateSegmentFrame(cell, index, item);
+  if (NSHeight(item) > natural)
+    {
+      item.origin.y = floor(NSMidY(item) - natural / 2.0);
+      item.size.height = natural;
+    }
+  content = MIN(iconWidth + gap + ceil(text.width), MAX(0.0, NSWidth(item) - 4.0));
+  x = floor(NSMidX(item) - content / 2.0);
+
+  if (iconWidth > 0.0)
+    {
+      WinUIThemeDrawSegmentedImage(image,
+                                   NSMakeRect(x - 4.0, NSMinY(item), iconWidth + 8.0, NSHeight(item)),
+                                   view, enabled);
+    }
+  if (text.width > 0.0)
+    {
+      NSAttributedString *string = AUTORELEASE([[NSAttributedString alloc] initWithString: label
+                                                                               attributes: attributes]);
+
+      [cell _drawAttributedText: string
+                        inFrame: NSMakeRect(x + iconWidth + gap,
+                                            floor(NSMidY(item) - text.height / 2.0),
+                                            MAX(0.0, content - iconWidth - gap),
+                                            ceil(text.height))];
+    }
+  RELEASE(attributes);
+
+  if (selected)
+    {
+      BOOL dark = [[theme settings] prefersDarkAppearance];
+      BOOL highContrast = [[theme settings] highContrastEnabled];
+      CGFloat width = MIN(16.0, NSWidth(item));
+      NSRect pill = NSMakeRect(floor(NSMidX(item) - width / 2.0),
+                               [view isFlipped] ? NSMaxY(item) - 3.0 : NSMinY(item),
+                               width, 3.0);
+      NSColor *color = nil;
+
+      if (highContrast)
+        {
+          color = enabled
+            ? WinUIThemeColorFromTheme(theme, @"selectedControlColor", [NSColor selectedControlColor])
+            : WinUIThemeColorFromTheme(theme, @"disabledControlTextColor", [NSColor disabledControlTextColor]);
+        }
+      else if (enabled)
+        {
+          color = WinUIThemeColorFromTheme(theme, @"accentColor", [NSColor selectedControlColor]);
+        }
+      else
+        {
+          color = WinUIThemeBlendColor(WinUIThemeSurfaceColorBehindView(theme, view),
+                                       dark ? [NSColor whiteColor] : [NSColor blackColor],
+                                       dark ? 0.158 : 0.217);
+        }
+      [color set];
+      [WinUIThemeRoundedPath(pill, 1.5) fill];
+    }
+}
+
 /* A pop-up's title runs from 12pt in to 33pt short of its right side,
    clear of the chevron. -cellSize measures with these (#14). */
 static const CGFloat WinUIThemePopupTitleLeading = 12.0;
@@ -1064,6 +1148,54 @@ static char WinUIThemeButtonStyleKey;
 @end
 
 @implementation NSButton (WinUIThemeButtonStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  id cell = [self cell];
+
+  if ([cell respondsToSelector: @selector(setGSThemeStyle:)])
+    {
+      [cell setGSThemeStyle: style];
+    }
+  [self setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  id cell = [self cell];
+
+  return [cell respondsToSelector: @selector(GSThemeStyle)] ? [cell GSThemeStyle] : nil;
+}
+
+@end
+
+/* A segmented control that switches what a page shows (Trellis's
+   <view-switcher kind="scope">, Mine | Everyone), as WinUI's SelectorBar:
+   -setGSThemeStyle: @"selector-bar" on the control or its cell. Any other
+   value, nil included, is the Segmented control. The look only: the
+   selection, keys and action are the segmented control's own. */
+static char WinUIThemeSegmentedStyleKey;
+
+@implementation NSSegmentedCell (WinUIThemeSegmentedStyle)
+
+- (void) setGSThemeStyle: (NSString *)style
+{
+  if ([style isKindOfClass: [NSString class]] == NO || [style isEqualToString: @"selector-bar"] == NO)
+    {
+      style = nil;
+    }
+  objc_setAssociatedObject(self, &WinUIThemeSegmentedStyleKey, style, OBJC_ASSOCIATION_COPY_NONATOMIC);
+  [[self controlView] setNeedsDisplay: YES];
+}
+
+- (NSString *) GSThemeStyle
+{
+  return objc_getAssociatedObject(self, &WinUIThemeSegmentedStyleKey);
+}
+
+@end
+
+@implementation NSSegmentedControl (WinUIThemeSegmentedStyle)
 
 - (void) setGSThemeStyle: (NSString *)style
 {
@@ -2403,6 +2535,14 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
   else
     {
       selected = [cell isSelectedForSegment: segmentIndex];
+    }
+
+  if (theme != nil && WinUIThemeSegmentedIsSelectorBar(cell))
+    {
+      NSView *bar = (controlView != nil) ? controlView : view;
+
+      WinUIThemeDrawSelectorBarItem(theme, cell, segmentIndex, [bar bounds], bar, selected, enabled);
+      return;
     }
 
   WinUIThemeUpdateSegmentFrame(cell, segmentIndex, frame);

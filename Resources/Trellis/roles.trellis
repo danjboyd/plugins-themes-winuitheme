@@ -60,6 +60,18 @@
 <kind element="switch" name="default">-tr-size: 40 20</kind>
 <kind element="switch-row" name="default">-tr-on-text: On; -tr-off-text: Off</kind>
 <kind element="field" name="search">width: 300px</kind>
+<!-- A <view-switcher> that picks which items show (kind="scope": Mine |
+     Everyone) is WinUI's SelectorBar, plain labels with an accent pill under
+     the chosen one; one that picks how they show (kind="view") stays the
+     Segmented control. Needs Trellis 0.13.4. -->
+<kind element="view-switcher" name="scope">-tr-theme-style: selector-bar</kind>
+<!-- The page title in the header's own row, for an app that asks for it
+     (header-title-placement="header" in a pack of its own, registered for
+     WinUITheme): Subtitle, and the subtitle beside it as Caption. By default
+     the title and subtitle stay in the title bar. -->
+<kind element="header-title" name="default">flex-direction: row; align-items: baseline; gap: 12px; padding: 0px 12px 0px 8px</kind>
+<kind element="header-title-label" name="default">font-size: 20px; font-weight: bold</kind>
+<kind element="header-subtitle-label" name="default">font-size: 12px; color: var(--tr-muted)</kind>
 <kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
 <style>
   /* tag: a small rounded label in a status colour. */

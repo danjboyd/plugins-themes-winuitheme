@@ -53,8 +53,11 @@ Needs Trellis 0.13.1 or later: an older one doesn't know `avatar`,
 - **Tokens** (`<theme-tokens>`): 2/4/8 px radii, WinUI's 2-24 px spacing,
   Caption 12 and Subtitle 20, so an app's own `var(--tr-space-m)` and
   `var(--tr-radius)` match WinUI too.
-- **view-switcher** stays the native segmented control as the theme draws it;
-  WinUI's SelectorBar comes later.
+- **view-switcher** (Trellis 0.13.4): `kind="scope"`, which items show (Mine |
+  Everyone), is WinUI's SelectorBar: plain labels with an accent pill under the
+  chosen one (`-tr-theme-style: selector-bar`, which calls
+  `-setGSThemeStyle: @"selector-bar"` on the segmented control). The default,
+  `kind="view"`, how they show (Table | List), stays the Segmented control.
 
 ## Loading ring
 
@@ -103,6 +106,20 @@ hooks where the window answers them; the theme adds both
   the header keeps the search box in its toolbar.
 
 QuirkProbe's `titlebar-header-*` checks cover both.
+
+**The page title in the header's row.** Windows 11 apps often name the app in
+the title bar and the page in the row below. An app asks for that with a pack
+of its own, so the theme's other apps keep their titles in the title bar:
+
+```xml
+<components roles-version="1" header-title-placement="header"
+            header-order="view-switcher, flexible-space, search, secondary, primary, end, close"/>
+```
+
+registered with `+[TRRolePack registerPack:forTheme:]` for `WinUITheme`. The
+rest still comes from this pack, which draws the title as Subtitle (20 px
+semibold) and the subtitle beside it as Caption. `Tests/Trellis/header` is an
+example, and CI photographs it.
 
 ## Checking
 
