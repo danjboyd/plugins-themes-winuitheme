@@ -851,7 +851,10 @@ WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
   NSDictionary *attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, NO, enabled);
   NSColor *stateColor = WinUIThemeSelectorBarStateColor(theme, cell, index, cellFrame, view, selected);
   NSSize text = ([label length] > 0) ? [label sizeWithAttributes: attributes] : NSZeroSize;
-  CGFloat natural = ceil(text.height) + 20.0;
+  /* As tall as -cellSize makes the control, so the pill is at its foot:
+     at 150% a button's margins are larger than the label's 20pt here. */
+  CGFloat natural = MAX(ceil(text.height) + 20.0,
+                        WinUIThemeButtonHeightForFont(theme, [(NSCell *)cell font]) + 8.0);
   CGFloat iconWidth = (image != nil) ? MIN(16.0, [image size].width) : 0.0;
   CGFloat gap = (iconWidth > 0.0 && text.width > 0.0) ? 8.0 : 0.0;
   CGFloat content, x;
@@ -2274,7 +2277,8 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
 @end
 
 /* Holds a press on a SelectorBar's item until the button comes up; YES if
-   that's over the same item. */
+   that's over the same item. A release that never arrives (another window
+   took it) picks nothing. */
 static BOOL
 WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView *view, NSInteger index)
 {
@@ -2299,8 +2303,13 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
 
           inside = (WinUIThemeSegmentIndexAtPoint(cell, cellFrame, point) == index);
         }
+      else if (WinUIThemePointerButtonIsDown() == NO)
+        {
+          inside = NO;
+          break;
+        }
     }
-  while (next != nil && [next type] != NSLeftMouseUp);
+  while ([next type] != NSLeftMouseUp);
   objc_setAssociatedObject(cell, &WinUIThemeSelectorBarPressedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
   [view setNeedsDisplay: YES];
   RELEASE(cell);

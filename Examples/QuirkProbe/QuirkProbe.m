@@ -8357,10 +8357,9 @@ QuirkProbeLabelStrength(NSBitmapImageRep *rep, CGFloat scale, CGFloat from, CGFl
   NSWindow *window = [bar window];
 
   ASSIGN(_heldPressed, QuirkProbeRender(bar));
-  [NSApp postEvent: [NSEvent mouseEventWithType: NSLeftMouseUp location: release modifierFlags: 0
-                                      timestamp: 0 windowNumber: [window windowNumber] context: nil
-                                    eventNumber: 0 clickCount: 1 pressure: 0]
-           atStart: NO];
+  [self postEventFromTimer: [NSEvent mouseEventWithType: NSLeftMouseUp location: release modifierFlags: 0
+                                              timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                            eventNumber: 0 clickCount: 1 pressure: 0]];
 }
 
 /* WinUI's SelectorBarItem under the pointer: the item's label in the
@@ -8431,6 +8430,7 @@ QuirkProbeLabelStrength(NSBitmapImageRep *rep, CGFloat scale, CGFloat from, CGFl
                                                 repeats: NO];
 
         DESTROY(_heldPressed);
+        QuirkProbeDropReleases();
         [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
         [bar mouseDown: [NSEvent mouseEventWithType: NSLeftMouseDown location: on modifierFlags: 0
                                           timestamp: 0 windowNumber: [window windowNumber] context: nil

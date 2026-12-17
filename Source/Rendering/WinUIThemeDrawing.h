@@ -83,6 +83,8 @@ void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
 /* The index of the item the pointer is over, or NSNotFound, for a view
    that draws several: `rects` are the items' (NSValues), in the view. */
 NSInteger WinUIThemeHoveredItem(NSView *view, NSArray *rects);
+/* Whether the main mouse button is held down now, whatever events say. */
+BOOL WinUIThemePointerButtonIsDown(void);
 
 /* Motion (#105, WinUIThemeMotion.m): whether the theme animates (Windows'
    "Animation effects", or the WinUIThemeAnimations default); a value easing
@@ -269,6 +271,9 @@ NSInteger WinUIThemeSegmentIndexAtPoint(NSSegmentedCell *cell,
    from the control's leading edge. */
 BOOL WinUIThemeSegmentedIsSelectorBar(NSCell *cell);
 CGFloat WinUIThemeSelectorBarWidth(NSSegmentedCell *cell);
+/* A push button's -cellSize height for one line of `font`
+   (WinUIThemeCellSizes.m); a SelectorBar's is 8pt more. */
+CGFloat WinUIThemeButtonHeightForFont(WinUITheme *theme, NSFont *font);
 NSRect WinUIThemeSelectorBarItemRect(NSSegmentedCell *cell, NSRect cellFrame, NSInteger index);
 NSRect WinUIThemeSwitchTrackRect(NSRect rect);
 /* Slider, progress and level colours (WinUIThemeControls.m): the track

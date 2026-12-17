@@ -84,6 +84,17 @@ WinUIThemePointerIsOver(NSView *view)
   return WinUIThemePointerIsOverAt(view, NULL);
 }
 
+BOOL
+WinUIThemePointerButtonIsDown(void)
+{
+#ifdef _WIN32
+  /* The physical button, so the right one where they're swapped. */
+  return (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON) & 0x8000) != 0;
+#else
+  return NO;
+#endif
+}
+
 void
 WinUIThemeAskForPointerLeave(void)
 {
