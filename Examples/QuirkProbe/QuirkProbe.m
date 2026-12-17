@@ -8274,6 +8274,18 @@ QuirkProbeAccentRuns(NSBitmapImageRep *rep, NSInteger y, CGFloat scale, CGFloat 
   [window orderOut: nil];
 }
 
+/* Releases earlier checks left in the queue (checkDatePicker posts one in
+   case its flyout is still open): a control that holds its press would take
+   one for its own. */
+static void
+QuirkProbeDropReleases(void)
+{
+  while ([NSApp nextEventMatchingMask: NSLeftMouseUpMask untilDate: [NSDate distantPast]
+                               inMode: NSDefaultRunLoopMode dequeue: YES] != nil)
+    {
+    }
+}
+
 /* A click whose release waits in the queue, for a control that holds the
    press until the button comes up. */
 static void
@@ -8283,6 +8295,7 @@ QuirkProbeClickHeld(NSWindow *window, NSPoint point)
   NSEventType types[2] = { NSLeftMouseUp, NSLeftMouseDown };
   NSInteger i;
 
+  QuirkProbeDropReleases();
   if (factor > 0.0 && factor != 1.0)
     {
       point = NSMakePoint(point.x * factor, point.y * factor);
@@ -8392,7 +8405,12 @@ QuirkProbeLabelStrength(NSBitmapImageRep *rep, CGFloat scale, CGFloat from, CGFl
     over[1] = QuirkProbeLabelStrength(rep, scale, split, width);
     detail = [NSString stringWithFormat: @"labels stand out by %ld and %ld of 765 at rest, %ld and %ld with the pointer on the second",
                                          (long)rest[0], (long)rest[1], (long)over[0], (long)over[1]];
-    if (over[1] < rest[1] - 40 && llabs((long long)(over[0] - rest[0])) <= 10)
+    if (QuirkProbeHasArgument(@"--high-contrast", nil))
+      {
+        [self skip: @"selector-bar-hover" detail:
+          @"the plain high contrast colours have no grey text; the contrast themes do"];
+      }
+    else if (over[1] < rest[1] - 40 && llabs((long long)(over[0] - rest[0])) <= 10)
       {
         [self pass: @"selector-bar-hover" detail: detail];
       }
