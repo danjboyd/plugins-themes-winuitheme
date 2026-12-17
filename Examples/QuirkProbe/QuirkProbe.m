@@ -12607,6 +12607,19 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     NSRect groupFrame = [second frame];
     NSRect screenFrame = [[second screen] frame];
 
+    /* Off the screen's edge where it opened, though narrow enough for the
+       screen (976 of 1024pt on a CI runner at 1.5): in its middle, it
+       fits (#222). */
+    if (NSContainsRect(screenFrame, groupFrame) == NO
+        && NSWidth(groupFrame) <= NSWidth(screenFrame)
+        && NSHeight(groupFrame) <= NSHeight(screenFrame))
+      {
+        [second setFrameOrigin:
+          NSMakePoint(floor(NSMidX(screenFrame) - NSWidth(groupFrame) / 2.0),
+                      floor(NSMidY(screenFrame) - NSHeight(groupFrame) / 2.0))];
+        QuirkProbeDispatchEvents(0.3);
+        groupFrame = [second frame];
+      }
     [second addTabbedWindow: third ordered: NSWindowAbove];
     [third makeMainWindow];
     if ([third menu] == nil)
@@ -12615,8 +12628,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
       }
     else if (NSContainsRect(screenFrame, groupFrame) == NO)
       {
-        /* A screen too small for the group (a 1024x768 CI runner at
-           1.5): the gui keeps the new tab on the screen, so its frame
+        /* A screen too small for the group: the gui keeps the new tab on the screen, so its frame
            can't be the group's. */
         [self skip: @"window-tab-keeps-group-frame" detail:
           [NSString stringWithFormat: @"the group's frame %@ runs off the screen %@",
