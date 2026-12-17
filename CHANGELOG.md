@@ -111,6 +111,10 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   callout cards. It needs Trellis 0.13.1 or later.
 - A Trellis window header's subtitle and search box go in the title bar
   (#226).
+- A page's title can sit in its header, large, with a subtitle under it,
+  instead of in the title bar (#253). An app opts in with a small role pack
+  of its own; see `Docs/TRELLIS_ROLE_PACK.md`. Titles stay in the title bar
+  by default.
 - GNOME symbolic icon names are drawn with Windows' Segoe Fluent Icons
   (#228).
 
@@ -137,6 +141,11 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   `-isEnabledForSegment:`, so a disabled control stayed at full strength.
   A segment now counts as enabled only if the cell is too (#187).
   QuirkProbe `segment-disabled-dims`.
+- `-setGSThemeStyle: @"selector-bar"` on a segmented control draws it as
+  WinUI's SelectorBar: plain labels, with an accent pill under the selected
+  one (#253). Trellis's `<view-switcher kind="scope">` asks for it.
+  QuirkProbe `selector-bar-size`, `selector-bar-no-track`,
+  `selector-bar-click`, `selector-bar-pill`.
 
 **Menu style `more`**
 - The "..." goes in the title bar whenever the theme draws the caption
