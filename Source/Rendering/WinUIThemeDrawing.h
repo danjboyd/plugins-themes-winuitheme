@@ -80,6 +80,9 @@ void WinUIThemeTrackHover(NSView *view);
 void WinUIThemeAskForPointerLeave(void);
 BOOL WinUIThemeViewIsHovered(NSView *view);
 void WinUIThemeSetViewHovered(NSView *view, BOOL hovered);
+/* The index of the item the pointer is over, or NSNotFound, for a view
+   that draws several: `rects` are the items' (NSValues), in the view. */
+NSInteger WinUIThemeHoveredItem(NSView *view, NSArray *rects);
 
 /* Motion (#105, WinUIThemeMotion.m): whether the theme animates (Windows'
    "Animation effects", or the WinUIThemeAnimations default); a value easing

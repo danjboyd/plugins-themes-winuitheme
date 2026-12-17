@@ -1008,6 +1008,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkContrastTheme;
 - (void) checkSegmentedControl;
 - (void) checkSelectorBar;
+- (void) checkSelectorBarStates: (NSSegmentedControl *)bar;
+- (void) readHeldBar: (NSTimer *)timer;
 - (void) checkControlsDrawNoRedisplay;
 - (void) checkSegmentedTrackOnSurface;
 - (void) checkButtonFillOnSurface;
@@ -8272,6 +8274,200 @@ QuirkProbeAccentRuns(NSBitmapImageRep *rep, NSInteger y, CGFloat scale, CGFloat 
   [window orderOut: nil];
 }
 
+/* A click whose release waits in the queue, for a control that holds the
+   press until the button comes up. */
+static void
+QuirkProbeClickHeld(NSWindow *window, NSPoint point)
+{
+  CGFloat factor = [window userSpaceScaleFactor];
+  NSEventType types[2] = { NSLeftMouseUp, NSLeftMouseDown };
+  NSInteger i;
+
+  if (factor > 0.0 && factor != 1.0)
+    {
+      point = NSMakePoint(point.x * factor, point.y * factor);
+    }
+  for (i = 0; i < 2; i++)
+    {
+      NSEvent *event = [NSEvent mouseEventWithType: types[i] location: point modifierFlags: 0
+                                         timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                       eventNumber: 0 clickCount: 1 pressure: i];
+
+      if (types[i] == NSLeftMouseUp)
+        {
+          [NSApp postEvent: event atStart: NO];
+        }
+      else
+        {
+          [NSApp sendEvent: event];
+        }
+    }
+  /* Long enough for what the click starts to finish moving. */
+  QuirkProbeDispatchEvents(0.3);
+}
+
+static void
+QuirkProbePickSecond(NSView *view, BOOL second)
+{
+  [(NSSegmentedControl *)view setSelectedSegment: second ? 1 : 0];
+}
+
+/* How far the strongest ink of a label stands from its background, of 765,
+   between two x positions in points, above the pill. */
+static NSInteger
+QuirkProbeLabelStrength(NSBitmapImageRep *rep, CGFloat scale, CGFloat from, CGFloat to)
+{
+  NSUInteger r, g, b, r0 = 0, g0 = 0, b0 = 0;
+  NSInteger strongest = 0;
+  NSInteger x, y;
+
+  QuirkProbePixel(rep, (NSInteger)(from * scale) + 2, [rep pixelsHigh] / 2, &r0, &g0, &b0);
+  for (y = (NSInteger)(6 * scale); y < [rep pixelsHigh] - (NSInteger)(6 * scale); y++)
+    {
+      for (x = (NSInteger)(from * scale) + 2; x < (NSInteger)(to * scale) - 2; x++)
+        {
+          if (QuirkProbePixel(rep, x, y, &r, &g, &b))
+            {
+              strongest = MAX(strongest, (NSInteger)llabs((long long)(r + g + b) - (long long)(r0 + g0 + b0)));
+            }
+        }
+    }
+  return strongest;
+}
+
+/* Renders a held SelectorBar, then drags off it if asked, and lets go. */
+- (void) readHeldBar: (NSTimer *)timer
+{
+  NSArray *info = [timer userInfo];
+  NSView *bar = [info objectAtIndex: 0];
+  NSPoint release = [[info objectAtIndex: 1] pointValue];
+  NSWindow *window = [bar window];
+
+  ASSIGN(_heldPressed, QuirkProbeRender(bar));
+  [NSApp postEvent: [NSEvent mouseEventWithType: NSLeftMouseUp location: release modifierFlags: 0
+                                      timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                    eventNumber: 0 clickCount: 1 pressure: 0]
+           atStart: NO];
+}
+
+/* WinUI's SelectorBarItem under the pointer: the item's label in the
+   secondary text colour, the others as they were; a fainter one while it's
+   held; picked on a release over it and not on one elsewhere; and the pill
+   growing in under the item picked. `bar` is checkSelectorBar's, the first
+   of its two items selected. */
+- (void) checkSelectorBarStates: (NSSegmentedControl *)bar
+{
+  NSWindow *window = [bar window];
+  CGFloat width = [[bar cell] cellSize].width;
+  CGFloat split = 0.0;
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  id animations = AUTORELEASE([[defaults objectForKey: @"WinUIThemeAnimations"] retain]);
+  NSBitmapImageRep *rep;
+  CGFloat scale;
+  NSInteger rest[2], over[2], held[2];
+  NSInteger after[2];
+  NSInteger i;
+  NSString *detail = nil;
+
+  /* "Me" is its label and 12pt a side. */
+  split = 24.0 + ceil([@"Me" sizeWithAttributes: [NSDictionary dictionaryWithObject: [bar font]
+                                                            forKey: NSFontAttributeName]].width);
+#ifdef _WIN32
+  {
+    NSPoint away = [window convertBaseToScreen: [bar convertPoint: NSMakePoint(370, NSMidY([bar bounds])) toView: nil]];
+    NSPoint second = [window convertBaseToScreen: [bar convertPoint: NSMakePoint(width - 30, NSMidY([bar bounds])) toView: nil]];
+
+    QuirkProbeSetPointer(away);
+    QuirkProbeDispatchEvents(0.3);
+    [bar display];
+    rep = QuirkProbeRender(bar);
+    scale = QuirkProbeScale(rep, bar);
+    rest[0] = QuirkProbeLabelStrength(rep, scale, 0, split);
+    rest[1] = QuirkProbeLabelStrength(rep, scale, split, width);
+    QuirkProbeSetPointer(second);
+    QuirkProbeDispatchEvents(0.3);
+    rep = QuirkProbeRender(bar);
+    [self saveView: bar named: @"selector-bar-hover"];
+    over[0] = QuirkProbeLabelStrength(rep, scale, 0, split);
+    over[1] = QuirkProbeLabelStrength(rep, scale, split, width);
+    detail = [NSString stringWithFormat: @"labels stand out by %ld and %ld of 765 at rest, %ld and %ld with the pointer on the second",
+                                         (long)rest[0], (long)rest[1], (long)over[0], (long)over[1]];
+    if (over[1] < rest[1] - 40 && llabs((long long)(over[0] - rest[0])) <= 10)
+      {
+        [self pass: @"selector-bar-hover" detail: detail];
+      }
+    else
+      {
+        [self fail: @"selector-bar-hover" detail: detail];
+      }
+
+    /* Held on the second item: let go past the last, then over it. */
+    held[0] = held[1] = 0;
+    for (i = 0; i < 2; i++)
+      {
+        NSPoint on = [bar convertPoint: NSMakePoint(width - 30, NSMidY([bar bounds])) toView: nil];
+        NSPoint off = [bar convertPoint: NSMakePoint(370, NSMidY([bar bounds])) toView: nil];
+        NSTimer *timer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(readHeldBar:)
+                                               userInfo: [NSArray arrayWithObjects: bar,
+                                                 [NSValue valueWithPoint: (i == 0) ? off : on], nil]
+                                                repeats: NO];
+
+        DESTROY(_heldPressed);
+        [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
+        [bar mouseDown: [NSEvent mouseEventWithType: NSLeftMouseDown location: on modifierFlags: 0
+                                          timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                        eventNumber: 0 clickCount: 1 pressure: 1]];
+        [timer invalidate];
+        after[i] = [bar selectedSegment];
+        if (_heldPressed != nil)
+          {
+            held[i] = QuirkProbeLabelStrength(_heldPressed, scale, split, width);
+          }
+        QuirkProbeDispatchEvents(0.1);
+      }
+    DESTROY(_heldPressed);
+    detail = [NSString stringWithFormat: @"held, the label stands out by %ld (%ld under the pointer); let go past the last item %ld is selected, over it %ld",
+                                         (long)held[0], (long)over[1], (long)after[0], (long)after[1]];
+    if (held[0] > 0 && after[0] == 0 && after[1] == 1
+        && ((QuirkProbeHasArgument(@"--high-contrast", nil) || QuirkProbeHasArgument(@"--contrast-theme", nil)) ? held[0] <= over[1] + 10 : held[0] < over[1] - 40))
+      {
+        [self pass: @"selector-bar-press" detail: detail];
+      }
+    else
+      {
+        [self fail: @"selector-bar-press" detail: detail];
+      }
+    QuirkProbeSetPointer(away);
+    QuirkProbeDispatchEvents(0.3);
+  }
+#else
+  [self skip: @"selector-bar-hover" detail: @"Windows only"];
+  [self skip: @"selector-bar-press" detail: @"Windows only"];
+#endif
+
+  [bar setSelectedSegment: 0];
+  [bar display];
+  if (QuirkProbeAnimatesBy(bar, QuirkProbePickSecond, 20, &detail))
+    {
+      [self pass: @"selector-bar-pill-grows" detail: detail];
+    }
+  else
+    {
+      [self fail: @"selector-bar-pill-grows" detail: detail];
+    }
+  /* As it was: QuirkProbeAnimatesBy leaves animations on. */
+  if (animations != nil)
+    {
+      [defaults setObject: animations forKey: @"WinUIThemeAnimations"];
+    }
+  else
+    {
+      [defaults removeObjectForKey: @"WinUIThemeAnimations"];
+    }
+  [bar setSelectedSegment: 0];
+  [bar display];
+}
+
 /* A segmented control with -setGSThemeStyle: @"selector-bar" is WinUI's
    SelectorBar (Trellis's <view-switcher kind="scope">): 8pt taller than a
    Segmented control, each item its own label's width, no track, and a
@@ -8340,18 +8536,19 @@ QuirkProbeAccentRuns(NSBitmapImageRep *rep, NSInteger y, CGFloat scale, CGFloat 
     }
 
   /* The second item, past the last one, then the first. */
-  QuirkProbeClickAt(window, NSMakePoint(20 + size.width - 30, 40 + size.height / 2));
+  QuirkProbeClickHeld(window, NSMakePoint(20 + size.width - 30, 40 + size.height / 2));
   picked[0] = [bar selectedSegment];
   [window display];
   rep = QuirkProbeRender(bar);
   [self saveView: bar named: @"selector-bar-second"];
   second = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, NSZeroRect);
-  QuirkProbeClickAt(window, NSMakePoint(20 + size.width + 60, 40 + size.height / 2));
+  QuirkProbeClickHeld(window, NSMakePoint(20 + size.width + 60, 40 + size.height / 2));
   picked[1] = [bar selectedSegment];
-  QuirkProbeClickAt(window, NSMakePoint(30, 40 + size.height / 2));
+  QuirkProbeClickHeld(window, NSMakePoint(30, 40 + size.height / 2));
   picked[2] = [bar selectedSegment];
   detail = [NSString stringWithFormat: @"picked %ld, then %ld past the last, then %ld (expected 1 1 0)",
                                        (long)picked[0], (long)picked[1], (long)picked[2]];
+  [self checkSelectorBarStates: bar];
   if (picked[0] == 1 && picked[1] == 1 && picked[2] == 0)
     {
       [self pass: @"selector-bar-click" detail: detail];
@@ -12628,8 +12825,8 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
       }
     else if (NSContainsRect(screenFrame, groupFrame) == NO)
       {
-        /* A screen too small for the group: the gui keeps the new tab on the screen, so its frame
-           can't be the group's. */
+        /* A screen too small for the group: the gui keeps the new tab on
+           the screen, so its frame can't be the group's. */
         [self skip: @"window-tab-keeps-group-frame" detail:
           [NSString stringWithFormat: @"the group's frame %@ runs off the screen %@",
                     NSStringFromRect(groupFrame), NSStringFromRect(screenFrame)]];
