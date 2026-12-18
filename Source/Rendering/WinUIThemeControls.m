@@ -687,11 +687,13 @@ WinUIThemeViewIsInToolbar(NSView *view)
   return NO;
 }
 
+/* A template image is drawn in `color`, or nil for the segment's own. */
 static void
 WinUIThemeDrawSegmentedImage(NSImage *image,
                              NSRect frame,
                              NSView *view,
-                             BOOL enabled)
+                             BOOL enabled,
+                             NSColor *color)
 {
   NSSize imageSize = NSZeroSize;
   CGFloat maxIconSize = 18.0;
@@ -707,12 +709,13 @@ WinUIThemeDrawSegmentedImage(NSImage *image,
   /* Template images in the segment's text colour (#25). */
   if (theme != nil && WinUIThemeImageIsTemplate(image))
     {
-      image = WinUIThemeTintedImage(image,
-                                    enabled
-                                      ? WinUIThemeColorFromTheme(theme, @"labelColor",
-                                                                 [NSColor controlTextColor])
-                                      : WinUIThemeColorFromTheme(theme, @"disabledControlTextColor",
-                                                                 [NSColor disabledControlTextColor]));
+      if (color == nil)
+        {
+          color = enabled
+            ? WinUIThemeColorFromTheme(theme, @"labelColor", [NSColor controlTextColor])
+            : WinUIThemeColorFromTheme(theme, @"disabledControlTextColor", [NSColor disabledControlTextColor]);
+        }
+      image = WinUIThemeTintedImage(image, color);
       fraction = 1.0;
     }
 
@@ -754,9 +757,82 @@ WinUIThemeDrawSegmentedImage(NSImage *image,
            fraction: fraction];
 }
 
+/* The item a SelectorBar's press is on, while it's held. */
+static char WinUIThemeSelectorBarPressedKey;
+static char WinUIThemeSelectorBarSelectedKey;
+static char WinUIThemeSelectorBarPillKey;
+
+/* The label and icon of an item the pointer is over or pressing
+   (SelectorBar.xaml's CombinedStates): TextFillColorSecondary, and
+   TextFillColorTertiary while an unselected one is pressed; the grey text
+   colour in high contrast. They change at once. nil at rest. */
+static NSColor *
+WinUIThemeSelectorBarStateColor(WinUITheme *theme, NSSegmentedCell *cell, NSInteger index,
+                                NSRect bounds, NSView *view, BOOL selected)
+{
+  NSNumber *pressed = objc_getAssociatedObject(cell, &WinUIThemeSelectorBarPressedKey);
+  NSInteger count = [cell segmentCount];
+  NSMutableArray *rects = [NSMutableArray arrayWithCapacity: count];
+  NSInteger over, i;
+
+  for (i = 0; i < count; i++)
+    {
+      [rects addObject: [NSValue valueWithRect: WinUIThemeSelectorBarItemRect(cell, bounds, i)]];
+    }
+  over = WinUIThemeHoveredItem(view, rects);
+  if (pressed != nil)
+    {
+      /* A held press is the only item's that shows. */
+      over = [pressed integerValue];
+    }
+  if (over != index)
+    {
+      return nil;
+    }
+  if ([[theme settings] highContrastEnabled])
+    {
+      return WinUIThemeColorFromTheme(theme, @"disabledControlTextColor", [NSColor disabledControlTextColor]);
+    }
+  if (pressed != nil && selected == NO)
+    {
+      BOOL dark = [[theme settings] prefersDarkAppearance];
+
+      return WinUIThemeBlendColor(WinUIThemeSurfaceColorBehindView(theme, view),
+                                  dark ? [NSColor whiteColor] : [NSColor blackColor],
+                                  dark ? 0.544 : 0.446);
+    }
+  return WinUIThemeColorFromTheme(theme, @"secondaryLabelColor", [NSColor controlTextColor]);
+}
+
+/* How far the selected item's pill has grown, 0 to 1: over 167ms when the
+   selection moves to it. The one it left goes at once, and the first
+   selection drawn is there from the start. */
+static CGFloat
+WinUIThemeSelectorBarPillAmount(NSSegmentedCell *cell, NSInteger index, NSView *view)
+{
+  NSNumber *shown = nil;
+
+  if (view == nil || [cell trackingMode] != NSSegmentSwitchTrackingSelectOne)
+    {
+      return 1.0;
+    }
+  shown = objc_getAssociatedObject(view, &WinUIThemeSelectorBarSelectedKey);
+  if (shown == nil || [shown integerValue] != index)
+    {
+      objc_setAssociatedObject(view, &WinUIThemeSelectorBarSelectedKey,
+                               [NSNumber numberWithInteger: index], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      if (shown != nil)
+        {
+          WinUIThemeAnimatedValue(view, &WinUIThemeSelectorBarPillKey, 0.0, 0.0, WinUIThemeCurveSettle);
+        }
+    }
+  return WinUIThemeAnimatedValue(view, &WinUIThemeSelectorBarPillKey, 1.0, 0.167, WinUIThemeCurveSettle);
+}
+
 /* One item of a SelectorBar (SelectorBar_themeresources.xaml): no track
-   and no fill, the label in TextFillColorPrimary whether selected or not,
-   and under the selected one a 16x3pt pill in the accent colour
+   and no fill, the label in TextFillColorPrimary whether selected or not
+   (WinUIThemeSelectorBarStateColor under the pointer), and under the
+   selected one a 16x3pt pill in the accent colour
    (AccentFillColorDisabled when disabled, the highlight in high contrast)
    along the item's foot. An item is 40pt tall with the label in its
    middle; in a taller control the items keep that, centred. */
@@ -773,12 +849,28 @@ WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
   NSString *label = [cell labelForSegment: index];
   NSImage *image = [cell imageForSegment: index];
   NSDictionary *attributes = WinUIThemeSegmentedLabelAttributes(cell, theme, NO, enabled);
+  NSColor *stateColor = WinUIThemeSelectorBarStateColor(theme, cell, index, cellFrame, view, selected);
   NSSize text = ([label length] > 0) ? [label sizeWithAttributes: attributes] : NSZeroSize;
-  CGFloat natural = ceil(text.height) + 20.0;
+  /* As tall as -cellSize makes the control, so the pill is at its foot:
+     at 150% a button's margins are larger than the label's 20pt here. */
+  CGFloat natural = MAX(ceil(text.height) + 20.0,
+                        WinUIThemeButtonHeightForFont(theme, [(NSCell *)cell font]) + 8.0);
   CGFloat iconWidth = (image != nil) ? MIN(16.0, [image size].width) : 0.0;
   CGFloat gap = (iconWidth > 0.0 && text.width > 0.0) ? 8.0 : 0.0;
   CGFloat content, x;
 
+  if (enabled == NO)
+    {
+      stateColor = nil;
+    }
+  if (stateColor != nil)
+    {
+      NSMutableDictionary *coloured = [attributes mutableCopy];
+
+      [coloured setObject: stateColor forKey: NSForegroundColorAttributeName];
+      RELEASE(attributes);
+      attributes = coloured;
+    }
   WinUIThemeUpdateSegmentFrame(cell, index, item);
   if (NSHeight(item) > natural)
     {
@@ -792,7 +884,7 @@ WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
     {
       WinUIThemeDrawSegmentedImage(image,
                                    NSMakeRect(x - 4.0, NSMinY(item), iconWidth + 8.0, NSHeight(item)),
-                                   view, enabled);
+                                   view, enabled, stateColor);
     }
   if (text.width > 0.0)
     {
@@ -811,8 +903,11 @@ WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
     {
       BOOL dark = [[theme settings] prefersDarkAppearance];
       BOOL highContrast = [[theme settings] highContrastEnabled];
-      CGFloat width = MIN(16.0, NSWidth(item));
-      NSRect pill = NSMakeRect(floor(NSMidX(item) - width / 2.0),
+      CGFloat grown = WinUIThemeSelectorBarPillAmount(cell, index, view);
+      /* PillTransform: 4pt wide, scaled to four times that as it fades in. */
+      CGFloat width = MIN(4.0 + 12.0 * grown, NSWidth(item));
+      NSRect pill = NSMakeRect((grown < 1.0) ? floor(NSMidX(item) - 8.0) + (16.0 - width) / 2.0
+                                             : floor(NSMidX(item) - width / 2.0),
                                [view isFlipped] ? NSMaxY(item) - 3.0 : NSMinY(item),
                                width, 3.0);
       NSColor *color = nil;
@@ -832,6 +927,10 @@ WinUIThemeDrawSelectorBarItem(WinUITheme *theme,
           color = WinUIThemeBlendColor(WinUIThemeSurfaceColorBehindView(theme, view),
                                        dark ? [NSColor whiteColor] : [NSColor blackColor],
                                        dark ? 0.158 : 0.217);
+        }
+      if (grown < 1.0)
+        {
+          color = [color colorWithAlphaComponent: [color alphaComponent] * grown];
         }
       [color set];
       [WinUIThemeRoundedPath(pill, 1.5) fill];
@@ -2177,6 +2276,46 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
 
 @end
 
+/* Holds a press on a SelectorBar's item until the button comes up; YES if
+   that's over the same item. A release that never arrives (another window
+   took it) picks nothing. */
+static BOOL
+WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView *view, NSInteger index)
+{
+  BOOL inside = YES;
+  NSEvent *next = nil;
+
+  RETAIN(cell);
+  do
+    {
+      objc_setAssociatedObject(cell, &WinUIThemeSelectorBarPressedKey,
+                               [NSNumber numberWithInteger: inside ? index : NSNotFound],
+                               OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+      [view setNeedsDisplay: YES];
+      [[view window] displayIfNeeded];
+      next = [NSApp nextEventMatchingMask: NSLeftMouseUpMask | NSLeftMouseDraggedMask
+                                untilDate: [NSDate dateWithTimeIntervalSinceNow: 10.0]
+                                   inMode: NSEventTrackingRunLoopMode
+                                  dequeue: YES];
+      if (next != nil)
+        {
+          NSPoint point = [view convertPoint: [next locationInWindow] fromView: nil];
+
+          inside = (WinUIThemeSegmentIndexAtPoint(cell, cellFrame, point) == index);
+        }
+      else if (WinUIThemePointerButtonIsDown() == NO)
+        {
+          inside = NO;
+          break;
+        }
+    }
+  while ([next type] != NSLeftMouseUp);
+  objc_setAssociatedObject(cell, &WinUIThemeSelectorBarPressedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+  [view setNeedsDisplay: YES];
+  RELEASE(cell);
+  return inside;
+}
+
 @implementation WinUITheme (Overrides)
 
 /* A press on a switch (#105): libs-gui flips it as the button goes down;
@@ -2587,7 +2726,7 @@ WinUIThemeDrawSliderTicks(WinUITheme *theme, NSSliderCell *cell, NSRect rect,
   WinUIThemeDrawSegmentedImage(segmentImage,
                                frame,
                                (controlView != nil) ? controlView : view,
-                               enabled);
+                               enabled, nil);
 }
 
 - (void) _overrideNSPopUpButtonCellMethod_drawInteriorWithFrame: (NSRect)cellFrame
@@ -3159,6 +3298,16 @@ static const CGFloat WinUIThemeSearchDeleteWidth = 28.0;
           return originalIMP(self, _cmd, theEvent, cellFrame, controlView, flag);
         }
       return NO;
+    }
+
+  /* A SelectorBar's item shows the press while it's held and is picked on
+     a release over it, as WinUI's is and as a button; a release elsewhere
+     leaves the selection. A Segmented control still picks as the button
+     goes down. */
+  if (WinUIThemeSegmentedIsSelectorBar(cell)
+      && WinUIThemeTrackSelectorBarPress(cell, cellFrame, controlView, hitIndex) == NO)
+    {
+      return YES;
     }
 
   if ([controlView respondsToSelector: @selector(setSelectedSegment:)])

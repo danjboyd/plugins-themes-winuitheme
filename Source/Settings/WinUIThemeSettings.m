@@ -1198,7 +1198,7 @@ WinUIThemeAccentPaletteFromSystem(void)
 {
   return WinUIThemeResolveFont(_monospaceFontName,
                                _monospaceFontSize,
-                               [NSArray arrayWithObjects: @"Cascadia Mono", @"Courier New", nil],
+                               [NSArray arrayWithObjects: @"Cascadia Mono", @"Consolas", @"Courier New", nil],
                                YES);
 }
 

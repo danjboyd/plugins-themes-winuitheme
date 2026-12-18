@@ -44,7 +44,7 @@ WinUIThemeCellSizesTheme(void)
 
 /* A push button's -cellSize height for one line of `font`: its margins
    and the line, as NSButtonCell measures it. */
-static CGFloat
+CGFloat
 WinUIThemeButtonHeightForFont(WinUITheme *theme, NSFont *font)
 {
   GSThemeMargins margins = [theme buttonMarginsForCell: nil
