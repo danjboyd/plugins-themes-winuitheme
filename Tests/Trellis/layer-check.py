@@ -92,6 +92,22 @@ def main(folder):
         check(err_fill[0] > err_fill[1] + 6,
               'error InfoBar has its red fill (%s): #%02X%02X%02X' % ((look,) + err_fill))
 
+    # High contrast has no layer or severity fills (they're the window
+    # colour), so cards and InfoBars must keep their stroke to show.
+    path = os.path.join(folder, 'settings-contrast-900.png')
+    if os.path.exists(path):
+        px = load(path)
+        page, rule = px(100, 300), px(400, 73)
+        check(rule != page, 'settings card keeps its stroke in high contrast: #%02X%02X%02X' % rule)
+    else:
+        print('note  no high-contrast pictures')
+    path = os.path.join(folder, 'dashboard-contrast-1280.png')
+    if os.path.exists(path):
+        px = load(path)
+        page = px(5, 600)
+        edge = [px(12, y) for y in range(118, 152)]
+        check(any(c != page for c in edge), 'success InfoBar keeps its stroke in high contrast')
+
     # Measured sizes (light, 1x), against WinUI's numbers: a 32 px Button
     # and TextBox, a 40 px NavigationView item pitch (36 + 4), SettingsCard
     # rows 64 px apart, and 8 px card corners.

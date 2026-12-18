@@ -1,0 +1,3 @@
+# Sourced by bash on the Windows runners, whose checkout turns LF into
+# CRLF: keep LF so bash reads it.
+Tests/Trellis/pack-check-hook.sh text eol=lf
