@@ -260,6 +260,11 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
 
     [colors setColor: success forKey: @"successColor"];
     [colors setColor: success forKey: @"successTextColor"];
+    /* SystemFillColorSuccessBackground, InfoBar's success fill (the
+       Trellis pack's --tr-success-background); none in high contrast. */
+    [colors setColor: highContrast ? windowBackground
+                       : (dark ? WinUIThemeRGB(57, 61, 27) : WinUIThemeRGB(223, 246, 221))
+               forKey: @"successBackgroundColor"];
   }
   /* SystemFillColorCritical and SystemFillColorCaution, with Caution's
      background (InfoBar's warning fill), for Trellis's --tr-danger and
@@ -275,6 +280,10 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
     [colors setColor: critical forKey: @"criticalColor"];
     [colors setColor: caution forKey: @"cautionColor"];
     [colors setColor: cautionBackground forKey: @"cautionBackgroundColor"];
+    /* SystemFillColorCriticalBackground, InfoBar's error fill. */
+    [colors setColor: highContrast ? windowBackground
+                       : (dark ? WinUIThemeRGB(68, 39, 38) : WinUIThemeRGB(253, 231, 233))
+               forKey: @"criticalBackgroundColor"];
   }
   /* A selected control's or row's text (#66): WinUI's selection is a subtle
      fill, so it keeps the primary text colour; in high contrast it's the

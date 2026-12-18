@@ -25,11 +25,19 @@
             form-actions-order="close, secondary, flat, undo, destructive, primary"
             toast-placement="bottom-end">
 <!-- WinUI's spacing ramp (4, 8, 12, 24), 4 px controls and 8 px cards and
-     overlays, Caption 12 and Subtitle 20, for the app's own layout too. -->
+     overlays, Caption 12 and Subtitle 20, for the app's own layout too.
+     The surface is WinUI's card layer (CardBackgroundFillColorDefault),
+     a step lighter than the window in light and dark, so cards, settings
+     groups and list rows stand off the page; Trellis's own fallback,
+     Canvas, is the theme's text background, which is the window colour.
+     Success and critical backgrounds are InfoBar's severity fills. -->
 <theme-tokens>--tr-radius-s: 2px; --tr-radius: 4px; --tr-radius-l: 8px;
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
+  --tr-surface: -tr-system(surfaceColor, #fbfbfb);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
+  --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
+  --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
   --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
 <!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
@@ -95,12 +103,12 @@
   /* card: layer fill, 1 px stroke, 8 px radius, no shadow. */
   .tr-card { gap: 6px; padding: 14px 16px; border-radius: 8px;
              background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  /* A callout card (kind=) as InfoBar marks severity: a stroke in the
-     status colour, and the caution fill on a warning. */
-  .tr-card-info { border-color: var(--tr-accent); }
-  .tr-card-success { border-color: var(--tr-success-text); }
-  .tr-card-warning { background-color: var(--tr-warning); border-color: var(--tr-warning-text); }
-  .tr-card-error { border-color: var(--tr-danger); }
+  /* A callout card (kind=) as InfoBar marks severity: the severity's
+     background fill (informational keeps the card layer) under the same
+     neutral stroke, not a coloured outline. */
+  .tr-card-success { background-color: var(--tr-success-background); }
+  .tr-card-warning { background-color: var(--tr-warning); }
+  .tr-card-error { background-color: var(--tr-danger-background); }
 
   /* group: a BodyStrong header over one SettingsCard, its rows divided by
      1 px lines, as WinUI's settings pages draw a group (the App Starter
@@ -152,10 +160,11 @@
   .tr-banner-error .tr-banner-mark-error { display: flex; background-color: var(--tr-danger); }
   .tr-banner-error .tr-banner-mark-error .tr-banner-mark-label { color: var(--tr-surface); }
   .tr-banner-actions { gap: 8px; }
-  .tr-banner-info { border-color: var(--tr-accent); }
-  .tr-banner-success { border-color: var(--tr-success-text); }
-  .tr-banner-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
-  .tr-banner-error { border-color: var(--tr-danger); }
+  /* InfoBar's severity backgrounds (SystemFillColor*Background) under
+     its neutral stroke; informational is the card layer. */
+  .tr-banner-success { background-color: var(--tr-success-background); }
+  .tr-banner-warning { background-color: var(--tr-warning); }
+  .tr-banner-error { background-color: var(--tr-danger-background); }
 
   /* row-list and list-row: ListView items on cards, 4 px apart. */
   .tr-row-list { gap: 8px; }
