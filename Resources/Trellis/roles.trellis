@@ -35,11 +35,19 @@
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
   --tr-surface: -tr-system(surfaceColor, #fbfbfb);
+  --tr-layer: -tr-system(layerBackgroundColor, #f9f9f9);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
   --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
   --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
   --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
+<!-- The content beside a NavigationView pane: Windows 11 puts it on a
+     lighter layer (LayerFillColorDefault) with an 8 px top-start corner
+     and a hairline stroke, the pane on the window's backdrop. Trellis
+     applies this kind to the main pane of a <split kind="sidebar"> once it
+     supports it (proposed to Trellis); until then it's unused. -->
+<kind element="split-pane" name="content">background-color: var(--tr-layer); border-top: 1px solid var(--tr-border);
+  border-left: 1px solid var(--tr-border); border-top-left-radius: 8px</kind>
 <!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
      the subtle borderless button; a hyperlink-style Undo. -->
 <kind element="button" name="primary">-tr-theme-style: accent</kind>
@@ -88,11 +96,15 @@
   .tr-tag-label { font-size: 12px; color: var(--tr-muted); }
   .tr-tag-accent { border-color: var(--tr-accent); }
   .tr-tag-accent .tr-tag-label { color: var(--tr-accent); }
-  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
+  .tr-tag-warning { background-color: var(--tr-warning); }
   .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }
-  .tr-tag-success { border-color: var(--tr-success-text); }
+  /* Status tags take InfoBar's severity fills, as the warning tag does, so
+     the three read as one family, under the same neutral stroke (which
+     keeps them outlined in high contrast); neutral and accent stay outlined
+     (Fluent has no tinted accent fill). */
+  .tr-tag-success { background-color: var(--tr-success-background); }
   .tr-tag-success .tr-tag-label { color: var(--tr-success-text); }
-  .tr-tag-error { border-color: var(--tr-danger); }
+  .tr-tag-error { background-color: var(--tr-danger-background); }
   .tr-tag-error .tr-tag-label { color: var(--tr-danger); }
 
   /* badge: InfoBadge, an accent pill with the count. */
@@ -305,6 +317,13 @@
   .tr-entry-row-label { font-size: 13px; }
   .tr-entry-row-line { align-items: center; gap: 4px; }
   .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  /* A <tokens> field in a row is a TextBox too (TokenizingTextBox): the
+     control fill, a hairline stroke with the stronger bottom edge, 4 px
+     corners, 32 px tall. Trellis draws it as a bare box, so "Add people"
+     read as plain text. */
+  .tr-entry-row-field tokens { min-height: 32px; padding: 3px 8px; border-radius: 4px;
+                               background-color: Field; border: 1px solid var(--tr-border);
+                               border-bottom-color: var(--tr-muted); }
   .tr-entry-row-end { align-items: center; gap: 4px; }
   /* TextBox Description: Caption, secondary text under the field. Trellis
      shows the invalid= message here instead, in --tr-error, and asks the

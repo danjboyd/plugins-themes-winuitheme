@@ -243,6 +243,11 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
   [colors setColor: textColor forKey: @"headerTextColor"];
   [colors setColor: separatorColor forKey: @"separatorColor"];
   [colors setColor: surfaceColor forKey: @"surfaceColor"];
+  /* LayerFillColorDefault over the backdrop: the content area beside a
+     navigation pane (the Trellis pack's --tr-layer). */
+  [colors setColor: highContrast ? windowBackground
+                     : (dark ? WinUIThemeRGB(40, 40, 40) : WinUIThemeRGB(249, 249, 249))
+             forKey: @"layerBackgroundColor"];
   [colors setColor: controlBackground forKey: @"fieldBackgroundColor"];
   [colors setColor: accent forKey: @"accentColor"];
   [colors setColor: accent forKey: @"highlightColor"];
