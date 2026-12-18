@@ -109,6 +109,12 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   cards, InfoBars, settings rows, dialogs, forms, the navigation pane
   (#225, #227, #229, #232, #248), and PersonPictures, Expanders and
   callout cards. It needs Trellis 0.13.1 or later.
+- Cards, settings groups and list rows in Trellis screens sit on WinUI's
+  card layer, a step lighter than the page (#FAFAFB on #F3F3F3, #2A2A2A on
+  #202020); they were the page's colour. InfoBars and callout cards take
+  the severity's tinted fill under a neutral stroke instead of a coloured
+  outline. The theme adds `successBackgroundColor` and
+  `criticalBackgroundColor` (#255). The Trellis picture test checks both.
 - A Trellis window header's subtitle and search box go in the title bar
   (#226).
 - A page's title can sit in its header, large, with a subtitle under it,
