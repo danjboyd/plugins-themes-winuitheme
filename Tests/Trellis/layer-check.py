@@ -1,4 +1,4 @@
-"""Checks the WinUITheme role pack's layers in Trellis's pack-check pictures.
+"""Checks the WinUITheme role pack's layers and sizes in Trellis's pack-check pictures.
 
 WinUI draws cards, settings groups and list rows on a layer a step lighter
 than the window (CardBackgroundFillColorDefault), and an InfoBar's severity
@@ -91,6 +91,48 @@ def main(folder):
               'success InfoBar has its green fill (%s): #%02X%02X%02X' % ((look,) + ok_fill))
         check(err_fill[0] > err_fill[1] + 6,
               'error InfoBar has its red fill (%s): #%02X%02X%02X' % ((look,) + err_fill))
+
+    # Measured sizes (light, 1x), against WinUI's numbers: a 32 px Button
+    # and TextBox, a 40 px NavigationView item pitch (36 + 4), SettingsCard
+    # rows 64 px apart, and 8 px card corners.
+    def edges(px, x, y0, y1, bg):
+        """Top and bottom rows at column x where the colour isn't bg."""
+        ys = [y for y in range(y0, y1) if px(x, y) != bg]
+        return (ys[0], ys[-1]) if ys else (None, None)
+
+    path = os.path.join(folder, 'every-role-light-900.png')
+    if os.path.exists(path):
+        px = load(path)
+        page = px(10, 10)
+        top, bottom = edges(px, 40, 88, 134, page)
+        check(top is not None and bottom - top + 1 == 32,
+              'primary Button is 32 px tall: %s' % (None if top is None else bottom - top + 1))
+        top, bottom = edges(px, 400, 128, 174, page)
+        check(top is not None and bottom - top + 1 == 32,
+              'search TextBox is 32 px tall: %s' % (None if top is None else bottom - top + 1))
+    path = os.path.join(folder, 'settings-light-900.png')
+    if os.path.exists(path):
+        px = load(path)
+        page, line = px(100, 300), px(400, 73)
+        rules = [y for y in range(70, 335) if px(400, y) == line]
+        gaps = [b - a for a, b in zip(rules, rules[1:])]
+        check(len(gaps) == 4 and all(63 <= g <= 65 for g in gaps),
+              'SettingsCard rows are 64 px apart: %s' % gaps)
+        corner, inside = px(168, 74), px(176, 82)
+        check(corner == page and inside != page,
+              'settings card has rounded corners: corner #%02X%02X%02X' % corner)
+        # A ComboBox is as tall as a Button: 32 px.
+        card = px(400, 110)
+        top, bottom = edges(px, 660, 80, 130, card)
+        check(top is not None and bottom - top + 1 == 32,
+              'ComboBox in a SettingsCard is 32 px tall: %s' % (None if top is None else bottom - top + 1))
+    path = os.path.join(folder, 'sidebar-list-detail-light-1280.png')
+    if os.path.exists(path):
+        px = load(path)
+        page = px(100, 400)
+        top, bottom = edges(px, 100, 40, 95, page)
+        check(top is not None and 36 <= bottom - top + 1 <= 40,
+              'selected NavigationView item is 36-40 px tall: %s' % (None if top is None else bottom - top + 1))
     return 1 if failed else 0
 
 
