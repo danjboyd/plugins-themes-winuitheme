@@ -117,6 +117,8 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   by default.
 - GNOME symbolic icon names are drawn with Windows' Segoe Fluent Icons
   (#228).
+- The fixed-width font falls back to Consolas, not Courier New, where
+  Cascadia Mono isn't installed (#254).
 
 **Scrollers**
 - Under overlay scrollers, an overflow of one device pixel or less at the
@@ -146,6 +148,11 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   one (#253). Trellis's `<view-switcher kind="scope">` asks for it.
   QuirkProbe `selector-bar-size`, `selector-bar-no-track`,
   `selector-bar-click`, `selector-bar-pill`.
+- The SelectorBar answers the pointer as WinUI's does: a label dims under
+  the pointer and more while pressed, the item is picked on release over
+  it, and the accent pill grows in over 167 ms. At 150% the pill sits at
+  the bottom edge again; it was 3pt high (#254). QuirkProbe
+  `selector-bar-hover`, `selector-bar-press`.
 
 **Menu style `more`**
 - The "..." goes in the title bar whenever the theme draws the caption
