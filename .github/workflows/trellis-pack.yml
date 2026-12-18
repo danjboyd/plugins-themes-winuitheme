@@ -10,10 +10,12 @@ on:
   push:
     paths:
       - Resources/Trellis/**
+      - Tests/Trellis/**
       - .github/workflows/trellis-pack.yml
   pull_request:
     paths:
       - Resources/Trellis/**
+      - Tests/Trellis/**
       - .github/workflows/trellis-pack.yml
   workflow_dispatch:
     inputs:
@@ -178,6 +180,15 @@ jobs:
           out="$RUNNER_TEMP/trellis-pack/pack-check"
           bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark" \
             --trellis trellis/obj --out "$out"
+
+      # The pack's layers in those pictures: a settings card a step lighter
+      # than the page, and the success and error InfoBars tinted.
+      - name: Layer check
+        if: always() && steps.packcheck.outcome == 'success'
+        run: |
+          png="$RUNNER_TEMP/trellis-pack/pack-check/png"
+          if [ ! -d "$png" ]; then echo "no pack-check pictures: skipped"; exit 0; fi
+          python Tests/Trellis/layer-check.py "$png"
 
       - name: Upload renders
         if: always()
