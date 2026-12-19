@@ -149,6 +149,39 @@ def main(folder):
         top, bottom = edges(px, 100, 40, 95, page)
         check(top is not None and 36 <= bottom - top + 1 <= 40,
               'selected NavigationView item is 36-40 px tall: %s' % (None if top is None else bottom - top + 1))
+
+    # WinUI's type ramp, by cap height (about 0.7 of the size in Segoe UI):
+    # Title 28 (19-20), Subtitle 20 (14), Body and BodyStrong 14 (10),
+    # Caption 12 (8-9), from the every-role picture's samples.
+    def cap_height(px, x0, x1, y0, y1, page):
+        ys = [y for y in range(y0, y1)
+              if any(abs(lum(px(x, y)) - lum(page)) > 60 for x in range(x0, x1))]
+        return ys[-1] - ys[0] + 1 if ys else None
+
+    path = os.path.join(folder, 'every-role-light-900.png')
+    if os.path.exists(path):
+        px = load(path)
+        page = px(10, 10)
+        for what, box, lo, hi in (('Title (28)', (24, 36, 200, 245), 19, 20),
+                                  ('Subtitle (20)', (24, 34, 250, 280), 13, 15),
+                                  ('BodyStrong (14)', (24, 34, 285, 305), 9, 11),
+                                  ('Body (14)', (24, 34, 313, 333), 9, 11),
+                                  ('Caption (12)', (24, 34, 340, 358), 8, 9)):
+            h = cap_height(px, *box, page)
+            check(h is not None and lo <= h <= hi,
+                  '%s has its cap height, %d-%d px: %s' % (what, lo, hi, h))
+
+    # The selected NavigationView item's text must stand off its fill in
+    # every look; in high contrast the fill was once the text colour.
+    for look in ('light', 'dark', 'contrast'):
+        path = os.path.join(folder, 'sidebar-list-detail-%s-1280.png' % look)
+        if not os.path.exists(path):
+            continue
+        px = load(path)
+        fill = px(140, 60)
+        text = max(abs(lum(px(x, y)) - lum(fill)) for x in range(24, 80) for y in range(58, 78))
+        check(text > 100, 'selected NavigationView item\'s text stands off its fill (%s): fill #%02X%02X%02X, contrast %d'
+              % ((look,) + fill + (text,)))
     return 1 if failed else 0
 
 
