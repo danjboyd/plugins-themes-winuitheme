@@ -125,9 +125,16 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   HighlightText in high contrast, where it was unreadable. The theme adds
   `textBoxBackgroundColor`, `layerBackgroundColor` and the
   `navigationSelection*` colours.
+- Beside the navigation pane, a Trellis page's content sits on WinUI's
+  layer, a step lighter than the window (#F9F9F9 on #F3F3F3, #282828 on
+  #202020), as Windows 11's Settings does. This needs a Trellis newer than
+  0.13.3 (the picture test pins f1a438a4); with an older one the content
+  keeps the window's colour. A settings row leaves 20 px between its icon
+  and its title, SettingsCard's gap (#256).
 - The Trellis picture test renders high contrast too, and measures
   Button, TextBox and ComboBox heights, settings row spacing, corners,
-  the navigation item and the type ramp against WinUI's numbers (#256).
+  the navigation item, the type ramp and the content layer against WinUI's
+  numbers (#256).
 - A Trellis window header's subtitle and search box go in the title bar
   (#226).
 - A page's title can sit in its header, large, with a subtitle under it,
