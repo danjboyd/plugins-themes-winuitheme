@@ -10486,7 +10486,14 @@ QuirkProbeViewPixelBrightness(NSView *view)
    around it drags the window, gone again on nil; the subtitle drawn after
    the title. With Windows drawing the caption (a stock libs-back) the
    theme must refuse the search box, so the header keeps it in its
-   toolbar. */
+   toolbar.
+   In the 640pt window the box is centred only while that leaves the
+   theme's margin, round(8 x density), before the caption buttons; past
+   that it sits that margin left of them (at 150% the buttons are 3 x 69pt:
+   x 181, not 200, run 50498317536). titlebar-header-search-clear checks
+   that position against the buttons' own frames; titlebar-header-search
+   then checks true centring in a 900pt window, wide enough at any
+   density. */
 - (void) checkTitleBarHeader
 {
   GSDisplayServer *server = GSCurrentServer();
@@ -10531,6 +10538,7 @@ QuirkProbeViewPixelBrightness(NSView *view)
           [self fail: @"titlebar-header-stock-refuses" detail: detail];
         }
       [self skip: @"titlebar-header-search" detail: @"the backend draws the caption (stock libs-back)"];
+      [self skip: @"titlebar-header-search-clear" detail: @"the backend draws the caption (stock libs-back)"];
       [self skip: @"titlebar-header-subtitle" detail: @"the backend draws the caption (stock libs-back)"];
       [window setGSThemeTitlebarAccessoryView: nil];
       [window orderOut: nil];
@@ -10541,6 +10549,67 @@ QuirkProbeViewPixelBrightness(NSView *view)
   [window display];
   row = QuirkProbeFindViewOfClass([[window contentView] superview],
                                   NSClassFromString(@"WinUIThemeCaptionView"));
+
+  /* 640pt: the box against the caption buttons' own frames. */
+  {
+    HWND hwnd = (HWND)[window windowHandle];
+    CGFloat scale = [window userSpaceScaleFactor];
+    Class buttonClass = NSClassFromString(@"WinUIThemeCaptionButton");
+    NSRect frame = [search frame];
+    CGFloat buttonsLeft = CGFLOAT_MAX, buttonWidth = 0.0;
+    CGFloat density, margin, centred, expected, gap;
+    NSInteger buttons = 0;
+    LRESULT inSearch = 0;
+    NSEnumerator *e = [[row subviews] objectEnumerator];
+    NSView *view;
+
+    while ((view = [e nextObject]) != nil)
+      {
+        if (buttonClass != Nil && [view isKindOfClass: buttonClass] && [view isHidden] == NO)
+          {
+            buttonsLeft = MIN(buttonsLeft, NSMinX([view frame]));
+            buttonWidth = NSWidth([view frame]);
+            buttons++;
+          }
+      }
+    /* WinUI's caption button is 46 epx: its width gives the density. */
+    density = (buttonWidth > 0.0) ? buttonWidth / 46.0 : 1.0;
+    margin = round(8.0 * density);
+    centred = floor((NSWidth([row bounds]) - 240.0) / 2.0);
+    expected = MIN(centred, buttonsLeft - margin - 240.0);
+    gap = buttonsLeft - NSMaxX(frame);
+    if ([search isHidden] == NO && [search superview] == row)
+      {
+        NSRect inWindow = [search convertRect: [search bounds] toView: nil];
+        CGFloat contentHeight = NSHeight([[[window contentView] superview] bounds]);
+        POINT o = {0, 0};
+
+        ClientToScreen(hwnd, &o);
+        inSearch = QuirkProbeHitTest(hwnd, o.x + (int)(NSMidX(inWindow) * scale),
+                                     o.y + (int)((contentHeight - NSMidY(inWindow)) * scale));
+      }
+    detail = [NSString stringWithFormat:
+      @"640pt window: %ld caption buttons from x %.1f (%.0fpt each, density %.2f), "
+      @"frame %@, hidden %d, expected x %.1f (centred %.1f), gap %.1fpt (margin %.0f), "
+      @"hit test in it %ld (expected %d)",
+      (long)buttons, (buttons > 0) ? buttonsLeft : -1.0, buttonWidth, density,
+      NSStringFromRect(frame), [search isHidden], expected, centred, gap, margin,
+      (long)inSearch, HTCLIENT];
+    if (row != nil && [search superview] == row && buttons == 3 && [search isHidden] == NO
+        && NSWidth(frame) == 240.0 && fabs(NSMinX(frame) - expected) <= 1.0
+        && gap >= margin - 1.0 && inSearch == HTCLIENT)
+      {
+        [self pass: @"titlebar-header-search-clear" detail: detail];
+      }
+    else
+      {
+        [self fail: @"titlebar-header-search-clear" detail: detail];
+      }
+  }
+
+  /* 900pt: centred at any density. */
+  [window setContentSize: NSMakeSize(900, 200)];
+  [window display];
   {
     HWND hwnd = (HWND)[window windowHandle];
     POINT origin = {0, 0};
