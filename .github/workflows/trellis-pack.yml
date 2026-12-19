@@ -21,7 +21,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: f06f863e2f9de0e225071d357a4729e4eb0a3872
+        default: f1a438a43a52a62b2fc9b7f557148ca2df9c275e
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'f06f863e2f9de0e225071d357a4729e4eb0a3872' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || 'f1a438a43a52a62b2fc9b7f557148ca2df9c275e' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -178,8 +178,10 @@ jobs:
           # socket paths under it must stay within 64 bytes.
           export PACK_CHECK_HOME="$RUNNER_TEMP/pc"
           out="$RUNNER_TEMP/trellis-pack/pack-check"
-          bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark" \
-            --trellis trellis/obj --out "$out"
+          # contrast: the light scheme with the theme's high contrast on,
+          # through the hook (Tests/Trellis/pack-check-hook.sh).
+          bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark contrast" \
+            --env-hook "$PWD/Tests/Trellis/pack-check-hook.sh" --trellis trellis/obj --out "$out"
 
       # The pack's layers in those pictures: a settings card a step lighter
       # than the page, and the success and error InfoBars tinted.

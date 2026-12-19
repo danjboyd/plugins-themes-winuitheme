@@ -9103,9 +9103,12 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
   NSSlider *slider = AUTORELEASE([[NSSlider alloc] initWithFrame: NSMakeRect(20, 110, 240, 20)]);
   NSTextField *field = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 60, 200, 20)]);
   NSTextField *readOnly = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 10, 200, 20)]);
-  NSControl *controls[4];
-  NSString *names[4] = { @"cell-size-segmented", @"cell-size-slider",
-                         @"cell-size-text-field", @"cell-size-read-only-field" };
+  NSPopUpButton *popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(240, 60, 150, 20)
+                                                                 pullsDown: NO]);
+  NSControl *controls[5];
+  NSString *names[5] = { @"cell-size-segmented", @"cell-size-slider",
+                         @"cell-size-text-field", @"cell-size-read-only-field",
+                         @"cell-size-pop-up" };
   CGFloat buttonHeight, desktop = QuirkProbeDesktopScale();
   CGFloat thumb = round(20.0 * desktop);
   NSUInteger index;
@@ -9128,9 +9131,13 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
   controls[1] = slider;
   controls[2] = field;
   controls[3] = readOnly;
+  /* A ComboBox is as tall as a Button too. */
+  [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"System", @"Light", @"Dark", nil]];
+  [content addSubview: popUp];
+  controls[4] = popUp;
 
   buttonHeight = [[button cell] cellSize].height;
-  for (index = 0; index < 4; index++)
+  for (index = 0; index < 5; index++)
     {
       CGFloat height = [[controls[index] cell] cellSize].height;
       NSString *detail = [NSString stringWithFormat: @"%.0fpt tall, a push button %.0fpt",
