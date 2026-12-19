@@ -18,7 +18,7 @@ Trellis's fallback.
 | badge | InfoBadge: accent pill, 11 px count | |
 | card | Card: layer fill (a step lighter than the window), 1 px stroke, 8 px radius, no shadow | `kind`: InfoBar's severity fill (success, caution, critical) under the same neutral stroke |
 | group | header over a SettingsCard | |
-| empty-state | centred 48 px icon, 18 px title, caption text, actions | |
+| empty-state | centred 48 px icon, 20 px (Subtitle) title, caption text, actions | |
 | banner | InfoBar, severity from kind: its severity fill under a neutral stroke, 4 px radius | every button shown |
 | row-list, list-row | ListView items on cards, 4 px apart; an accent bar on the selected row | |
 | entry-row | TextBox header above the field | `end` slot beside the field |

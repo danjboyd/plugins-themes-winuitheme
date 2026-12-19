@@ -5,7 +5,7 @@
      them: Card, InfoBar, InfoBadge, ListView items on cards, SettingsCard groups,
      TextBox headers, the NavigationView pane, ContentDialog. Metrics follow the
      WinUI boards in gnustep-mail-ai docs/plans/roles-boards (a054a54): 4 px
-     control radius, 8 px for cards and overlays, Caption 12 / Body / Subtitle 18.
+     control radius, 8 px for cards and overlays, Caption 12 / Body 14 / Subtitle 20.
 
      Colours come only from the --tr-* tokens, which follow the system colours
      WinUITheme sets, so light, dark and high contrast all work.
@@ -139,7 +139,7 @@
   .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
   .tr-empty-state-icon { width: 48px; height: 48px; }
   .tr-empty-state-icon- { display: none; }
-  .tr-empty-state-title { font-size: 18px; font-weight: bold; }
+  .tr-empty-state-title { font-size: 20px; font-weight: bold; }
   .tr-empty-state-text { color: var(--tr-muted); font-size: 12px; text-align: center; }
   .tr-empty-state-actions { gap: 8px; margin-top: 6px; }
   /* compact: in a list or a pane, a 24 px icon over BodyStrong. */
@@ -213,9 +213,9 @@
   /* dialog: ContentDialog, its buttons in a footer band. */
   .tr-dialog { width: 340px; border-radius: 8px;
                background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  .tr-dialog-body { gap: 10px; padding: 22px 22px 18px 22px; }
-  .tr-dialog-title { font-size: 18px; font-weight: bold; }
-  .tr-dialog-actions { gap: 8px; padding: 16px 22px; background-color: var(--tr-window);
+  .tr-dialog-body { gap: 12px; padding: 24px; }
+  .tr-dialog-title { font-size: 20px; font-weight: bold; }
+  .tr-dialog-actions { gap: 8px; padding: 24px; background-color: var(--tr-window);
                        border-top: 1px solid var(--tr-border); }
   .tr-dialog-actions button { flex-grow: 1; flex-basis: 0; }
 
@@ -314,7 +314,7 @@
 
   /* entry-row: a TextBox header above the field. */
   .tr-entry-row { gap: 6px; padding: 4px 0; }
-  .tr-entry-row-label { font-size: 13px; }
+  .tr-entry-row-label { font-size: 14px; }
   .tr-entry-row-line { align-items: center; gap: 4px; }
   .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
   /* A <tokens> field in a row is a TextBox too (TokenizingTextBox): the
