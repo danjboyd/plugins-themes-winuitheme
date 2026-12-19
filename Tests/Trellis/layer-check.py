@@ -171,6 +171,19 @@ def main(folder):
             check(h is not None and lo <= h <= hi,
                   '%s has its cap height, %d-%d px: %s' % (what, lo, hi, h))
 
+    # Windows 11's content layer: the pane beside the NavigationView sits
+    # on LayerFillColorDefault (#F9F9F9 / #282828) over the Mica window
+    # (#F3F3F3 / #202020), set off by a hairline. High contrast has none.
+    for look in ('light', 'dark'):
+        path = os.path.join(folder, 'sidebar-list-detail-%s-1280.png' % look)
+        if not os.path.exists(path):
+            continue
+        px = load(path)
+        window, layer = px(100, 400), px(600, 600)
+        check(lum(layer) - lum(window) >= 3,
+              'content pane is a layer beside the NavigationView (%s): window #%02X%02X%02X, layer #%02X%02X%02X'
+              % ((look,) + window + layer))
+
     # The selected NavigationView item's text must stand off its fill in
     # every look; in high contrast the fill was once the text colour.
     for look in ('light', 'dark', 'contrast'):

@@ -250,7 +250,7 @@
   .tr-switch-row-end { align-items: center; flex-shrink: 0; }
   /* HeaderIcon, and ToggleSwitch's On/Off text left of the switch
      (Trellis keeps tr-switch-row-state in step with the switch). */
-  .tr-switch-row-start { align-items: center; margin-right: 12px; flex-shrink: 0; }
+  .tr-switch-row-start { align-items: center; margin-right: 20px; flex-shrink: 0; }
   .tr-switch-row-state { flex-shrink: 0; margin: 0 12px; }
 
   /* page: a page of content centred at a readable width, with Windows 11's
@@ -355,6 +355,11 @@
   .tr-group-body .tr-entry-row:first-child { border-top: none; }
   .tr-group-body .tr-list-row { min-height: 64px; padding: 8px 16px 8px 6px; }
   .tr-group-body .tr-entry-row { padding: 12px 16px; }
+  /* In a settings group a row is a SettingsCard: its HeaderIcon has 20 px
+     before the title (Toolkit SettingsCardHeaderIconMargin 2,0,20,0; the
+     icon is at most 20 px, SettingsCardHeaderIconMaxSize). Plain lists
+     keep 12 px. */
+  .tr-group-body .tr-list-row-start { margin-right: 20px; }
 </style>
 <component name="tag" description="A short status label on a row">
   <prop name="kind" type="enum" values="neutral, accent, warning, success, error" default="neutral"/>
