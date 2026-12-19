@@ -243,7 +243,27 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
   [colors setColor: textColor forKey: @"headerTextColor"];
   [colors setColor: separatorColor forKey: @"separatorColor"];
   [colors setColor: surfaceColor forKey: @"surfaceColor"];
+  /* LayerFillColorDefault over the backdrop: the content area beside a
+     navigation pane (the Trellis pack's --tr-layer). */
+  [colors setColor: highContrast ? windowBackground
+                     : (dark ? WinUIThemeRGB(40, 40, 40) : WinUIThemeRGB(249, 249, 249))
+             forKey: @"layerBackgroundColor"];
+  /* A TextBox at rest: ControlFillColorDefault over the window, as
+     WinUIThemeTextBoxFillColorOver draws it (the pack's --tr-field). */
+  [colors setColor: highContrast ? windowBackground
+                     : (dark ? WinUIThemeRGB(45, 45, 45) : WinUIThemeRGB(252, 252, 252))
+             forKey: @"textBoxBackgroundColor"];
   [colors setColor: controlBackground forKey: @"fieldBackgroundColor"];
+  /* A selected NavigationView item: SubtleFillColorSecondary over the
+     pane, the text and the accent mark; in high contrast, Highlight with
+     HighlightText and a HighlightText mark (the pack's --tr-nav-*). */
+  [colors setColor: highContrast ? accent
+                     : (dark ? WinUIThemeRGB(45, 45, 45) : WinUIThemeRGB(234, 234, 234))
+             forKey: @"navigationSelectionColor"];
+  [colors setColor: highContrast ? selectedTextColor : textColor
+             forKey: @"navigationSelectionTextColor"];
+  [colors setColor: highContrast ? selectedTextColor : accent
+             forKey: @"navigationSelectionMarkColor"];
   [colors setColor: accent forKey: @"accentColor"];
   [colors setColor: accent forKey: @"highlightColor"];
   [colors setColor: accent forKey: @"selectedControlColor"];

@@ -2953,6 +2953,14 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
 
   size.width = ceil(widest) + WinUIThemePopupTitleLeading + WinUIThemePopupTitleTrailing
     + WinUIThemeCellHorizontalMargins(cell);
+  /* As tall as a Button (#86): WinUI's ComboBox and DropDownButton are
+     32px at standard density, but libs-gui measured the text, so a pop-up
+     laid out from -cellSize stood 26px beside 32px buttons and fields
+     (the Trellis pack check's settings screen). */
+  if ([cell isBordered])
+    {
+      size.height = MAX(size.height, WinUIThemeButtonHeightForFont(theme, font));
+    }
   return size;
 }
 

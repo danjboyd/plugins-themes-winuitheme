@@ -178,8 +178,10 @@ jobs:
           # socket paths under it must stay within 64 bytes.
           export PACK_CHECK_HOME="$RUNNER_TEMP/pc"
           out="$RUNNER_TEMP/trellis-pack/pack-check"
-          bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark" \
-            --trellis trellis/obj --out "$out"
+          # contrast: the light scheme with the theme's high contrast on,
+          # through the hook (Tests/Trellis/pack-check-hook.sh).
+          bash trellis/scripts/pack-check.sh --theme WinUITheme --appearances "light dark contrast" \
+            --env-hook "$PWD/Tests/Trellis/pack-check-hook.sh" --trellis trellis/obj --out "$out"
 
       # The pack's layers in those pictures: a settings card a step lighter
       # than the page, and the success and error InfoBars tinted.

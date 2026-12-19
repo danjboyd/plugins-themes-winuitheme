@@ -5,7 +5,7 @@
      them: Card, InfoBar, InfoBadge, ListView items on cards, SettingsCard groups,
      TextBox headers, the NavigationView pane, ContentDialog. Metrics follow the
      WinUI boards in gnustep-mail-ai docs/plans/roles-boards (a054a54): 4 px
-     control radius, 8 px for cards and overlays, Caption 12 / Body / Subtitle 18.
+     control radius, 8 px for cards and overlays, Caption 12 / Body 14 / Subtitle 20.
 
      Colours come only from the --tr-* tokens, which follow the system colours
      WinUITheme sets, so light, dark and high contrast all work.
@@ -35,11 +35,23 @@
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
   --tr-surface: -tr-system(surfaceColor, #fbfbfb);
+  --tr-layer: -tr-system(layerBackgroundColor, #f9f9f9);
+  --tr-field: -tr-system(textBoxBackgroundColor, #fcfcfc);
+  --tr-nav-selected: -tr-system(navigationSelectionColor, #eaeaea);
+  --tr-nav-selected-text: -tr-system(navigationSelectionTextColor, #1a1a1a);
+  --tr-nav-selected-mark: -tr-system(navigationSelectionMarkColor, #005fb8);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
   --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
   --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
   --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
+<!-- The content beside a NavigationView pane: Windows 11 puts it on a
+     lighter layer (LayerFillColorDefault) with an 8 px top-start corner
+     and a hairline stroke, the pane on the window's backdrop. Trellis
+     applies this kind to the main pane of a <split kind="sidebar"> once it
+     supports it (proposed to Trellis); until then it's unused. -->
+<kind element="split-pane" name="content">background-color: var(--tr-layer); border-top: 1px solid var(--tr-border);
+  border-left: 1px solid var(--tr-border); border-top-left-radius: 8px</kind>
 <!-- AccentButton; Button; a plain Button (confirm= adds the flyout);
      the subtle borderless button; a hyperlink-style Undo. -->
 <kind element="button" name="primary">-tr-theme-style: accent</kind>
@@ -88,11 +100,15 @@
   .tr-tag-label { font-size: 12px; color: var(--tr-muted); }
   .tr-tag-accent { border-color: var(--tr-accent); }
   .tr-tag-accent .tr-tag-label { color: var(--tr-accent); }
-  .tr-tag-warning { background-color: var(--tr-warning); border-color: var(--tr-warning); }
+  .tr-tag-warning { background-color: var(--tr-warning); }
   .tr-tag-warning .tr-tag-label { color: var(--tr-warning-text); }
-  .tr-tag-success { border-color: var(--tr-success-text); }
+  /* Status tags take InfoBar's severity fills, as the warning tag does, so
+     the three read as one family, under the same neutral stroke (which
+     keeps them outlined in high contrast); neutral and accent stay outlined
+     (Fluent has no tinted accent fill). */
+  .tr-tag-success { background-color: var(--tr-success-background); }
   .tr-tag-success .tr-tag-label { color: var(--tr-success-text); }
-  .tr-tag-error { border-color: var(--tr-danger); }
+  .tr-tag-error { background-color: var(--tr-danger-background); }
   .tr-tag-error .tr-tag-label { color: var(--tr-danger); }
 
   /* badge: InfoBadge, an accent pill with the count. */
@@ -127,7 +143,7 @@
   .tr-empty-state { flex-grow: 1; align-items: center; justify-content: center; gap: 8px; padding: 24px; }
   .tr-empty-state-icon { width: 48px; height: 48px; }
   .tr-empty-state-icon- { display: none; }
-  .tr-empty-state-title { font-size: 18px; font-weight: bold; }
+  .tr-empty-state-title { font-size: 20px; font-weight: bold; }
   .tr-empty-state-text { color: var(--tr-muted); font-size: 12px; text-align: center; }
   .tr-empty-state-actions { gap: 8px; margin-top: 6px; }
   /* compact: in a list or a pane, a 24 px icon over BodyStrong. */
@@ -201,9 +217,9 @@
   /* dialog: ContentDialog, its buttons in a footer band. */
   .tr-dialog { width: 340px; border-radius: 8px;
                background-color: var(--tr-surface); border: 1px solid var(--tr-border); }
-  .tr-dialog-body { gap: 10px; padding: 22px 22px 18px 22px; }
-  .tr-dialog-title { font-size: 18px; font-weight: bold; }
-  .tr-dialog-actions { gap: 8px; padding: 16px 22px; background-color: var(--tr-window);
+  .tr-dialog-body { gap: 12px; padding: 24px; }
+  .tr-dialog-title { font-size: 20px; font-weight: bold; }
+  .tr-dialog-actions { gap: 8px; padding: 24px; background-color: var(--tr-window);
                        border-top: 1px solid var(--tr-border); }
   .tr-dialog-actions button { flex-grow: 1; flex-basis: 0; }
 
@@ -212,8 +228,10 @@
   .tr-nav-sidebar { gap: 2px; padding: 8px; }
   .tr-nav-item { align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 0; border-radius: 4px; }
   .tr-nav-item-pill { width: 3px; height: 16px; border-radius: 2px; }
-  .tr-nav-item-selected-yes { background-color: var(--tr-border); }
-  .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-accent); }
+  .tr-nav-item-selected-yes { background-color: var(--tr-nav-selected); }
+  .tr-nav-item-selected-yes .tr-nav-item-title { color: var(--tr-nav-selected-text); }
+  .tr-nav-item-selected-yes .tr-nav-item-key { color: var(--tr-nav-selected-text); }
+  .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-nav-selected-mark); }
   .tr-nav-item-icon { width: 16px; height: 16px; }
   .tr-nav-item-icon- { display: none; }
   .tr-nav-item-space { flex-grow: 1; }
@@ -302,9 +320,16 @@
 
   /* entry-row: a TextBox header above the field. */
   .tr-entry-row { gap: 6px; padding: 4px 0; }
-  .tr-entry-row-label { font-size: 13px; }
+  .tr-entry-row-label { font-size: 14px; }
   .tr-entry-row-line { align-items: center; gap: 4px; }
   .tr-entry-row-field { flex-grow: 1; flex-shrink: 1; min-width: 0; }
+  /* A <tokens> field in a row is a TextBox too (TokenizingTextBox): the
+     control fill, a hairline stroke with the stronger bottom edge, 4 px
+     corners, 32 px tall. Trellis draws it as a bare box, so "Add people"
+     read as plain text. */
+  .tr-entry-row-field tokens { min-height: 32px; padding: 3px 8px; border-radius: 4px;
+                               background-color: var(--tr-field); border: 1px solid var(--tr-border);
+                               border-bottom-color: var(--tr-muted); }
   .tr-entry-row-end { align-items: center; gap: 4px; }
   /* TextBox Description: Caption, secondary text under the field. Trellis
      shows the invalid= message here instead, in --tr-error, and asks the
