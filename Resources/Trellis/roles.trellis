@@ -36,6 +36,10 @@
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
   --tr-surface: -tr-system(surfaceColor, #fbfbfb);
   --tr-layer: -tr-system(layerBackgroundColor, #f9f9f9);
+  --tr-field: -tr-system(textBoxBackgroundColor, #fcfcfc);
+  --tr-nav-selected: -tr-system(navigationSelectionColor, #eaeaea);
+  --tr-nav-selected-text: -tr-system(navigationSelectionTextColor, #1a1a1a);
+  --tr-nav-selected-mark: -tr-system(navigationSelectionMarkColor, #005fb8);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
   --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
   --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
@@ -224,8 +228,10 @@
   .tr-nav-sidebar { gap: 2px; padding: 8px; }
   .tr-nav-item { align-items: center; gap: 10px; min-height: 38px; padding: 0 12px 0 0; border-radius: 4px; }
   .tr-nav-item-pill { width: 3px; height: 16px; border-radius: 2px; }
-  .tr-nav-item-selected-yes { background-color: var(--tr-border); }
-  .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-accent); }
+  .tr-nav-item-selected-yes { background-color: var(--tr-nav-selected); }
+  .tr-nav-item-selected-yes .tr-nav-item-title { color: var(--tr-nav-selected-text); }
+  .tr-nav-item-selected-yes .tr-nav-item-key { color: var(--tr-nav-selected-text); }
+  .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-nav-selected-mark); }
   .tr-nav-item-icon { width: 16px; height: 16px; }
   .tr-nav-item-icon- { display: none; }
   .tr-nav-item-space { flex-grow: 1; }
@@ -322,7 +328,7 @@
      corners, 32 px tall. Trellis draws it as a bare box, so "Add people"
      read as plain text. */
   .tr-entry-row-field tokens { min-height: 32px; padding: 3px 8px; border-radius: 4px;
-                               background-color: Field; border: 1px solid var(--tr-border);
+                               background-color: var(--tr-field); border: 1px solid var(--tr-border);
                                border-bottom-color: var(--tr-muted); }
   .tr-entry-row-end { align-items: center; gap: 4px; }
   /* TextBox Description: Caption, secondary text under the field. Trellis
