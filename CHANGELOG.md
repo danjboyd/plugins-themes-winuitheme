@@ -90,6 +90,8 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
 - Split view dividers and separators draw on whole device pixels at 125%
   and 150% (#197). The caption's first pixel column drags the window at
   150% (#200).
+- A bordered pop-up button is at least as tall as a Button (32 px at
+  100%), as WinUI's ComboBox is; it was 26 next to them (#86, #256).
 - Drawing a button or pop-up no longer asks for another draw (#194; #202,
   #203).
 - A new horizontal slider's track is horizontal on its first paint (#224).
@@ -115,6 +117,17 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   the severity's tinted fill under a neutral stroke instead of a coloured
   outline. The theme adds `successBackgroundColor` and
   `criticalBackgroundColor` (#255). The Trellis picture test checks both.
+- More of Trellis's roles match WinUI 3 (#256). Success and error tags
+  take the warning tag's tinted fill. A token field ("Add people") is a
+  TextBox with the other text boxes' fill. ContentDialog and empty-state
+  titles are Subtitle (20) and field headers Body (14). The selected
+  navigation item uses WinUI's subtle fill, and Highlight with
+  HighlightText in high contrast, where it was unreadable. The theme adds
+  `textBoxBackgroundColor`, `layerBackgroundColor` and the
+  `navigationSelection*` colours.
+- The Trellis picture test renders high contrast too, and measures
+  Button, TextBox and ComboBox heights, settings row spacing, corners,
+  the navigation item and the type ramp against WinUI's numbers (#256).
 - A Trellis window header's subtitle and search box go in the title bar
   (#226).
 - A page's title can sit in its header, large, with a subtitle under it,
