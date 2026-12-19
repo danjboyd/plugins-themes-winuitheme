@@ -110,6 +110,14 @@ jobs:
           ref: ${{ github.event.inputs.libs_back_ref }}
           path: libs-back
 
+      # The MSYS2 shell has no git; check the commit from Git for Windows.
+      - name: Verify libs-back commit (carry-src)
+        if: github.event.inputs.backend == 'carry-src'
+        shell: bash
+        env:
+          REF: ${{ github.event.inputs.libs_back_ref }}
+        run: test "$(git -C libs-back rev-parse HEAD)" = "$REF"
+
       - name: Build libs-back (carry-src)
         if: github.event.inputs.backend == 'carry-src'
         env:
@@ -119,7 +127,6 @@ jobs:
             [0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;;
             *) echo "::error::libs_back_ref must be a full 40-character commit SHA"; exit 1 ;;
           esac
-          test "$(git -C libs-back rev-parse HEAD)" = "$REF"
           pacman -S --noconfirm --needed mingw-w64-clang-x86_64-autotools mingw-w64-clang-x86_64-lld mingw-w64-clang-x86_64-cairo
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           cd libs-back
