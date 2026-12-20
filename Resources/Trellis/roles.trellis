@@ -34,6 +34,7 @@
 <theme-tokens>--tr-radius-s: 2px; --tr-radius: 4px; --tr-radius-l: 8px;
   --tr-space-xs: 2px; --tr-space-s: 4px; --tr-space-m: 8px; --tr-space-l: 12px; --tr-space-xl: 24px;
   --tr-small-font-size: 12px; --tr-title-font-size: 20px;
+  --tr-row-icon-size: 20px;
   --tr-surface: -tr-system(surfaceColor, #fbfbfb);
   --tr-layer: -tr-system(layerBackgroundColor, #f9f9f9);
   --tr-field: -tr-system(textBoxBackgroundColor, #fcfcfc);
@@ -197,6 +198,13 @@
   /* A leading icon (SettingsCard's HeaderIcon) sits 12 px before the title.
      Trellis hides an empty start slot's box, margin and all. */
   .tr-list-row-start { align-items: center; gap: 4px; margin-right: 12px; flex-shrink: 0; }
+  /* icon= (Trellis 0.13's list-row) at SettingsCard's HeaderIconMaxSize,
+     20 px, as is a gallery's own start icon (--tr-row-icon-size). A row
+     with no icon hides the label. */
+  .tr-list-row-icon { width: var(--tr-row-icon-size); height: var(--tr-row-icon-size); flex-shrink: 0; }
+  .tr-list-row-icon- { display: none; }
+  /* The detail slot (tags, a progress bar) under the subtitle. */
+  .tr-list-row-detail { gap: 4px; flex-wrap: wrap; padding-top: 2px; }
   /* The text wraps before the end slot gives: a four-digit badge was cut
      at 480 px (Trellis pack gallery, stress). */
   .tr-list-row-end { align-items: center; gap: 4px; margin-left: 8px; flex-shrink: 0; }
@@ -422,10 +430,11 @@
   <prop name="meta" type="string" default=""/>
   <prop name="unread" type="boolean" default="no"/>
   <prop name="selected" type="boolean" default="no"/>
+  <prop name="action" type="string" default=""/>
   <row class="tr-list-row tr-list-row-unread-{unread} tr-list-row-selected-{selected}">
     <box class="tr-list-row-pill"/>
-    <row class="tr-list-row-start"><slot name="start"/></row>
-    <column class="tr-list-row-text"><label class="tr-list-row-title" wraps="yes">{title}</label><label class="tr-list-row-subtitle" wraps="yes">{subtitle}</label></column>
+    <row class="tr-list-row-start"><label class="tr-list-row-icon tr-list-row-icon-{icon}" icon="{icon}"/><slot name="start"/></row>
+    <column class="tr-list-row-text"><label class="tr-list-row-title" wraps="yes">{title}</label><label class="tr-list-row-subtitle" wraps="yes">{subtitle}</label><row class="tr-list-row-detail"><slot name="detail"/></row></column>
     <label class="tr-list-row-meta">{meta}</label>
     <row class="tr-list-row-end"><slot name="end"/></row>
   </row>
