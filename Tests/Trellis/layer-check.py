@@ -184,6 +184,42 @@ def main(folder):
               'content pane is a layer beside the NavigationView (%s): window #%02X%02X%02X, layer #%02X%02X%02X'
               % ((look,) + window + layer))
 
+    # ContentDialog's Close button is a standard Button, like Secondary: a
+    # fill off the footer band (light, dark) or a stroke (high contrast).
+    # Trellis's gallery has the dialog from 815aece5 on; earlier pins skip.
+    # The 340 px dialog is centred in the 900 px render: its footer's
+    # buttons share 304-596, the third (Close) from x 504.
+    for look in ('light', 'dark', 'contrast'):
+        path = os.path.join(folder, 'content-dialog-%s-900.png' % look)
+        if not os.path.exists(path):
+            continue
+        px = load(path)
+        if look == 'contrast':
+            second, close = px(404, 231), px(504, 231)
+            check(lum(close) < 128 and lum(second) < 128,
+                  'ContentDialog\'s Close button has a Button\'s stroke (contrast): secondary edge #%02X%02X%02X, close edge #%02X%02X%02X'
+                  % (second + close))
+        else:
+            band, second, close = px(300, 258), px(420, 222), px(520, 222)
+            check(abs(lum(close) - lum(band)) >= 3 and abs(lum(close) - lum(second)) < 3,
+                  'ContentDialog\'s Close button is a Button like Secondary (%s): footer #%02X%02X%02X, secondary #%02X%02X%02X, close #%02X%02X%02X'
+                  % ((look,) + band + second + close))
+
+    # SettingsCard's header icon is 20 px with 20 px before the title
+    # (HeaderIconMaxSize, HeaderIconMargin): the title starts 40 px after
+    # the icon's box. The gallery has row icons from 815aece5 on.
+    path = os.path.join(folder, 'settings-light-900.png')
+    if os.path.exists(path):
+        px = load(path)
+        ys = range(92, 116)
+        icon = [x for x in range(178, 212) if any(lum(px(x, y)) < 128 for y in ys)]
+        title = [x for x in range(212, 260) if any(lum(px(x, y)) < 128 for y in range(92, 104))]
+        if icon and title:
+            gap = title[0] - icon[0]
+            check(38 <= gap <= 42,
+                  'settings row icon and title are SettingsCard\'s 20 + 20 px: icon from x %d, title from x %d (%d px, 38-42)'
+                  % (icon[0], title[0], gap))
+
     # The selected NavigationView item's text must stand off its fill in
     # every look; in high contrast the fill was once the text colour.
     for look in ('light', 'dark', 'contrast'):
