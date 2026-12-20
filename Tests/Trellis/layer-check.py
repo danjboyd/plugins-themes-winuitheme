@@ -195,7 +195,11 @@ def main(folder):
             continue
         px = load(path)
         if look == 'contrast':
-            second, close = px(404, 231), px(504, 231)
+            # Each button's left stroke, found within a few pixels of where
+            # its box starts (the footer's buttons round to whole pixels).
+            def edge(x0):
+                return min((px(x, 231) for x in range(x0 - 3, x0 + 4)), key=lum)
+            second, close = edge(404), edge(504)
             check(lum(close) < 128 and lum(second) < 128,
                   'ContentDialog\'s Close button has a Button\'s stroke (contrast): secondary edge #%02X%02X%02X, close edge #%02X%02X%02X'
                   % (second + close))
