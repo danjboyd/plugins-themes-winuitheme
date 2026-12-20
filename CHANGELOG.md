@@ -5,6 +5,217 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha14 (unreleased)
+
+Menus no longer flash, stay open or leave anything behind, and the largest
+memory leak in apps that draw check boxes is gone. Controls look, move and
+answer the keyboard as WinUI 3's do, measured against them. Those on cards mix
+their fills over the card, not the window. Lines are crisp at 125% and
+150%, and labels fit at larger Windows text sizes. A role pack draws
+Trellis apps as WinUI 3. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
+
+**Memory**
+- Drawing or sizing a check box or radio button raised an exception that
+  Windows' GNUstep runtime never frees: 74% of what Invito Agent Workforce
+  gained in a soak. It's no longer raised (#249).
+- The "..." menu's copies were kept alive by the same exceptions, about 3
+  menus and 8 items per opening. They now all go, as do their Windows
+  windows (#247, #249). QuirkProbe `menu-bar-overflow-frees-windows`,
+  `menu-bar-overflow-frees-menus`.
+
+**Menus**
+- No flash before the "..." menu, and no blank frame as a menu opens or
+  one submenu replaces another, with animations on or off (#236, #240,
+  #242).
+- A menu closes when its window is asked to close, when you switch to
+  another app, and with Escape after another key (#241, #244, #245).
+  Escape on a clicked "..." menu leaves the button as it was (#237).
+- Letting go of AltGr no longer selects the menu bar (#246).
+- A tool tip or a hover fill no longer stays after the pointer jumps off its
+  window (#250). QuirkProbe `tooltip-hides-after-jump`.
+- Menus and tool tips belong to the key window, so a tip over a panel no
+  longer brings the main window in front of it (#239).
+
+**Matching WinUI 3**
+- The theme is now measured against Microsoft's own controls on each push,
+  in light and dark, with disabled, off and on states and larger text
+  (#251). The differences it found are fixed:
+- Disabled text has WinUI's lower contrast; a disabled accent button stays
+  a filled button; a disabled slider has WinUI's greys and dot.
+- A check box's tick is WinUI's size and weight, placeholder text is the
+  secondary text colour, and a switch that's off has WinUI's knob and fill.
+- At a larger Windows text size, fonts grow as WinUI's do: body text is
+  19.5px at 150%, where it was 21. Nothing changes at 100%.
+
+**Moving and answering keys as WinUI 3 does**
+- Each push also records how the controls move, and compares 85 keyboard
+  and pointer actions, against Microsoft's own controls (#252). What
+  differed is fixed, all but what's listed last.
+- A menu slides open behind the edge it opens from, where it faded in. A
+  drop-down's list opens over its control, from its middle, with rows 37pt
+  apart. Buttons, check boxes, radio buttons, switches and combo boxes
+  change at WinUI's pace. Submenus and flyouts still fade in.
+- An alert takes the keyboard as it opens, so Enter and Escape answer it,
+  and the arrow keys move between its buttons.
+- Enter presses the focused button. The arrow keys move among radio
+  buttons without choosing one (Space does) and through a drop-down, which
+  also takes Home, End and letters, and opens with Space, Enter, F4 and
+  Alt+Down. Shift+F10 and the menu key open a context menu at its view.
+- Kept as GNUstep's: a click on a check box, radio button or pop-up
+  doesn't move the focus to it, Page Up and Page Down move a slider, and
+  undo in a text field is the app's to turn on.
+
+**Focus**
+- The focus ring shows whole round a control in a container just its size
+  (#235). A shortcut such as Ctrl+` no longer makes it show (#231).
+- A text box redraws whole as focus comes and goes (#238).
+
+**Text size and labels**
+- A segmented control's `-cellSize` is wide enough for its labels, and a
+  label that Windows' text size made too wide for a button or segment of
+  fixed width shrinks to fit, down to its size at 100% (#230).
+  QuirkProbe `size-to-fit-segmented`, `text-size-fixed-button`,
+  `text-size-fixed-segment`.
+- Labels under 13pt, and icon-font glyphs, are centred by their own line;
+  they sat 1 to 3pt high. QuirkProbe `label-small-centred`,
+  `label-icon-centred`.
+
+**Controls on cards**
+- Buttons, text boxes, check boxes, sliders, progress bars, level
+  indicators, switches and segmented tracks mix their translucent fills
+  over the card they sit on (#207, #209, #211, #214, #215).
+
+**Lines, scale and redraws**
+- Split view dividers and separators draw on whole device pixels at 125%
+  and 150% (#197). The caption's first pixel column drags the window at
+  150% (#200).
+- A bordered pop-up button is at least as tall as a Button (32 px at
+  100%), as WinUI's ComboBox is; it was 26 next to them (#86, #256).
+- Drawing a button or pop-up no longer asks for another draw (#194; #202,
+  #203).
+- A new horizontal slider's track is horizontal on its first paint (#224).
+- An indeterminate bar in a square frame is drawn as a ProgressRing.
+
+**Apps and settings**
+- A window loaded from a nib in an app built in code gets compact metrics,
+  so its labels and buttons fit (#182, #204).
+- `Resources/ThemeSettings.plist` describes the theme's settings for the
+  Theme Settings app (#196). The overlay scroll bar setting applies to
+  open windows (#213), and live settings work on gnustep-base 1.32 (#233).
+- Switching live between WinUITheme and another theme no longer crashes
+  (#234).
+
+**Trellis and icons**
+- `Resources/Trellis/roles.trellis` draws Trellis's roles as WinUI 3:
+  cards, InfoBars, settings rows, dialogs, forms, the navigation pane
+  (#225, #227, #229, #232, #248), and PersonPictures, Expanders and
+  callout cards. It needs Trellis 0.13.1 or later.
+- Cards, settings groups and list rows in Trellis screens sit on WinUI's
+  card layer, a step lighter than the page (#FAFAFB on #F3F3F3, #2A2A2A on
+  #202020); they were the page's colour. InfoBars and callout cards take
+  the severity's tinted fill under a neutral stroke instead of a coloured
+  outline. The theme adds `successBackgroundColor` and
+  `criticalBackgroundColor` (#255). The Trellis picture test checks both.
+- More of Trellis's roles match WinUI 3 (#256). Success and error tags
+  take the warning tag's tinted fill. A token field ("Add people") is a
+  TextBox with the other text boxes' fill. ContentDialog and empty-state
+  titles are Subtitle (20) and field headers Body (14). The selected
+  navigation item uses WinUI's subtle fill, and Highlight with
+  HighlightText in high contrast, where it was unreadable. The theme adds
+  `textBoxBackgroundColor`, `layerBackgroundColor` and the
+  `navigationSelection*` colours.
+- Beside the navigation pane, a Trellis page's content sits on WinUI's
+  layer, a step lighter than the window (#F9F9F9 on #F3F3F3, #282828 on
+  #202020), as Windows 11's Settings does. This needs a Trellis newer than
+  0.13.3 (the picture test pins f1a438a4); with an older one the content
+  keeps the window's colour. A settings row leaves 20 px between its icon
+  and its title, SettingsCard's gap (#256).
+- The Trellis picture test renders high contrast too, and measures
+  Button, TextBox and ComboBox heights, settings row spacing, corners,
+  the navigation item, the type ramp and the content layer against WinUI's
+  numbers (#256).
+- A Trellis window header's subtitle and search box go in the title bar
+  (#226).
+- A page's title can sit in its header, large, with a subtitle under it,
+  instead of in the title bar (#253). An app opts in with a small role pack
+  of its own; see `Docs/TRELLIS_ROLE_PACK.md`. Titles stay in the title bar
+  by default.
+- GNOME symbolic icon names are drawn with Windows' Segoe Fluent Icons
+  (#228).
+- The fixed-width font falls back to Consolas, not Courier New, where
+  Cascadia Mono isn't installed (#254).
+
+**Scrollers**
+- Under overlay scrollers, an overflow of one device pixel or less at the
+  window's scale (1pt at 100%, 0.8pt at 125%, 0.667pt at 150%) no longer
+  turns an auto-hiding scroller on. Larger overflows still do, on any
+  axis, as apps that rely on libs-gui's auto-hiding expect. Markdown
+  Viewer's source pane got a horizontal scroller from 0.667pt at 150%
+  (#190). QuirkProbe `scroller-autohide-snap-overflow`.
+
+**Scroll origin at 125% and 150%**
+- At a fractional scale, libs-gui's clip view moved a scroll view's origin
+  by a fraction of a pixel on every layout with nothing scrolled, so the
+  content crept and the overlay scrollbar showed at rest. The theme's
+  `-constrainScrollPoint:` puts the document on the pixel grid instead
+  (#191). QuirkProbe `scroll-origin-settles`. Tested at a real 125% and
+  150% with the carried libs-back. No real app has run it at those scales.
+- QuirkProbe's `scaled-125` passes on the stock libs-back, and CI runs it
+  (#191).
+
+**Segmented controls**
+- `-setEnabled:NO` dims the labels and icons. The theme asked only
+  `-isEnabledForSegment:`, so a disabled control stayed at full strength.
+  A segment now counts as enabled only if the cell is too (#187).
+  QuirkProbe `segment-disabled-dims`.
+- `-setGSThemeStyle: @"selector-bar"` on a segmented control draws it as
+  WinUI's SelectorBar: plain labels, with an accent pill under the selected
+  one (#253). Trellis's `<view-switcher kind="scope">` asks for it.
+  QuirkProbe `selector-bar-size`, `selector-bar-no-track`,
+  `selector-bar-click`, `selector-bar-pill`.
+- The SelectorBar answers the pointer as WinUI's does: a label dims under
+  the pointer and more while pressed, the item is picked on release over
+  it, and the accent pill grows in over 167 ms. At 150% the pill sits at
+  the bottom edge again; it was 3pt high (#254). QuirkProbe
+  `selector-bar-hover`, `selector-bar-press`.
+
+**Menu style `more`**
+- The "..." goes in the title bar whenever the theme draws the caption
+  and no toolbar is showing: right after the tabs, or before the caption
+  buttons. A window with no toolbar no longer keeps an empty row (#185).
+- Removing a menu refunds the row it was charged, so the window no longer
+  ends a row off (#185). QuirkProbe `menu-style-more-no-tabs`,
+  `menu-row-refund`.
+- Hiding the toolbar gives up its whole row and showing it takes the row
+  back, so the content keeps its size (#188). QuirkProbe
+  `menu-style-more-toolbar-toggle`.
+
+**Toolbar**
+- The ">>" is drawn in the title's colour, like a template image, so it
+  reads in dark mode at every scale (#181). QuirkProbe
+  `toolbar-overflow-chevron-ink`.
+
+**QuirkProbe checks**
+- The date flyout's timer events post through `-postEventFromTimer:`, so
+  CI's light run no longer hangs after them (#179).
+- `menu-style-more-fresh-flags`: the "..." flyout's copied submenus are
+  validated before they show (#186).
+- `mica-chrome` reports its caption part as skipped, with the reason,
+  when another window covers the probe's (#189).
+
+**Docs**
+- `Docs/RELEASE_READINESS.md` brought up to date as of alpha13, and the
+  segmented track follow-up corrected (#180, #189).
+- `Scripts/Run-ObjcMarkdownValidation.ps1` puts GPUpdaterCore's and
+  GPUpdaterUI's `obj` folders on `PATH` (#180).
+
+**QuirkProbe and CI**
+- The full matrix runs on hosted Windows runners (#220, #223), a hang
+  leaves every thread's backtrace (#217), and an exception fails its check
+  (#218). Smaller check fixes: #195, #198, #201, #205, #206, #208, #210,
+  #212, #216, #219, #221, #243.
+
 ## 0.1.0-alpha13 (2026-10-22)
 
 Window tabs move onto the shared tabbing code's `main`: tabs drag and
