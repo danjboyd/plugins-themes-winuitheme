@@ -1061,6 +1061,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMoveLoopModal;
 - (void) checkDPIAwareness;
 - (void) checkFontHintingSystemDpi;
+- (void) checkJapaneseFallback;
 - (void) checkMica;
 - (void) runCheck: (SEL)check;
 - (void) checkToolTipScaled;
@@ -11281,6 +11282,111 @@ QuirkProbeFontAdvancesWhole(NSFont *font)
    GSScaleFactor and per-monitor DPI. The server is made to answer a
    resolution of 90 and 108 (and 72 to compare) and not per-monitor
    aware, and a font made then is looked at. Carried backend only. */
+/* Draws one character of an attributed string into a 32x32 white bitmap
+   and returns its pixels, to tell a real glyph from a missing-glyph box. */
+static NSData *
+QuirkProbeDrawnCharacter(NSAttributedString *string, NSUInteger index)
+{
+  NSBitmapImageRep *rep = [[NSBitmapImageRep alloc]
+    initWithBitmapDataPlanes: NULL pixelsWide: 32 pixelsHigh: 32
+    bitsPerSample: 8 samplesPerPixel: 4 hasAlpha: YES isPlanar: NO
+    colorSpaceName: NSDeviceRGBColorSpace bytesPerRow: 32 * 4 bitsPerPixel: 32];
+  NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithBitmapImageRep: rep];
+  NSData *pixels = nil;
+
+  if (context != nil)
+    {
+      [NSGraphicsContext saveGraphicsState];
+      [NSGraphicsContext setCurrentContext: context];
+      [[NSColor whiteColor] set];
+      NSRectFill(NSMakeRect(0, 0, 32, 32));
+      [[string attributedSubstringFromRange: NSMakeRange(index, 1)] drawAtPoint: NSMakePoint(4, 4)];
+      [context flushGraphics];
+      [NSGraphicsContext restoreGraphicsState];
+      pixels = [NSData dataWithBytes: [rep bitmapData] length: 32 * 32 * 4];
+    }
+  RELEASE(rep);
+  return pixels;
+}
+
+/* Japanese in the interface font. Segoe UI has no kanji or kana, so text
+   in it needs a fallback font: gui 0.33 substitutes one by its name
+   (c0ddd65d7) when the string's attributes are fixed, as text drawing
+   does. The substituted font must cover the characters, and two different
+   kanji must draw differently: missing-glyph boxes draw the same. */
+- (void) checkJapaneseFallback
+{
+  static const unichar characters[] = { 0x65E5, 0x672C, 0x8A9E, 0x306E, 0x30C6, 0x30AD, 0x30B9, 0x30C8 };
+  NSString *text = [NSString stringWithCharacters: characters
+                                           length: sizeof(characters) / sizeof(characters[0])];
+  NSArray *candidates = [NSArray arrayWithObjects: @"Yu Gothic UI", @"Yu Gothic", @"Meiryo UI",
+                                 @"Meiryo", @"MS UI Gothic", @"MS Gothic", nil];
+  NSArray *families = [[NSFontManager sharedFontManager] availableFontFamilies];
+  NSFont *body = [NSFont systemFontOfSize: 0];
+  NSMutableAttributedString *string = nil;
+  NSFont *used = nil;
+  NSString *installed = nil;
+  NSData *first = nil;
+  NSData *second = nil;
+  NSUInteger index;
+
+  for (index = 0; index < [candidates count]; index++)
+    {
+      if ([families containsObject: [candidates objectAtIndex: index]])
+        {
+          installed = [candidates objectAtIndex: index];
+          break;
+        }
+    }
+  if (installed == nil)
+    {
+      [self skip: @"text-japanese-fallback" detail: @"no Japanese font (Yu Gothic, Meiryo, MS Gothic) is installed"];
+      return;
+    }
+  if (body == nil)
+    {
+      [self fail: @"text-japanese-fallback" detail: @"no interface font"];
+      return;
+    }
+
+  string = AUTORELEASE([[NSMutableAttributedString alloc]
+    initWithString: text
+        attributes: [NSDictionary dictionaryWithObject: body forKey: NSFontAttributeName]]);
+  [string fixAttributesInRange: NSMakeRange(0, [string length])];
+  used = [string attribute: NSFontAttributeName atIndex: 0 effectiveRange: NULL];
+  if (used == nil || [[used fontName] isEqualToString: [body fontName]])
+    {
+      [self fail: @"text-japanese-fallback"
+          detail: [NSString stringWithFormat: @"%@ kept for kanji: no fallback font (%@ is installed)",
+                            [body fontName], installed]];
+      return;
+    }
+  if ([[used coveredCharacterSet] characterIsMember: characters[0]] == NO)
+    {
+      [self fail: @"text-japanese-fallback"
+          detail: [NSString stringWithFormat: @"fallback %@ doesn't cover U+65E5", [used fontName]]];
+      return;
+    }
+
+  first = QuirkProbeDrawnCharacter(string, 0);
+  second = QuirkProbeDrawnCharacter(string, 1);
+  if (first == nil || second == nil)
+    {
+      [self skip: @"text-japanese-fallback" detail: @"couldn't draw into a bitmap"];
+      return;
+    }
+  if ([first isEqualToData: second])
+    {
+      [self fail: @"text-japanese-fallback"
+          detail: [NSString stringWithFormat: @"%@ falls back to %@, but U+65E5 and U+672C draw alike (missing-glyph boxes)",
+                            [body fontName], [used fontName]]];
+      return;
+    }
+  [self pass: @"text-japanese-fallback"
+      detail: [NSString stringWithFormat: @"%@ falls back to %@ for kanji and kana (%@ installed); U+65E5 and U+672C draw differently",
+                        [body fontName], [used fontName], installed]];
+}
+
 - (void) checkFontHintingSystemDpi
 {
   GSDisplayServer *server = GSCurrentServer();
@@ -20261,6 +20367,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkMoveLoopModal)];
   [self runCheck: @selector(checkDPIAwareness)];
   [self runCheck: @selector(checkFontHintingSystemDpi)];
+  [self runCheck: @selector(checkJapaneseFallback)];
   [self runCheck: @selector(checkMica)];
   [self runCheck: @selector(checkPopUpClick)];
   [self runCheck: @selector(checkContextMenuClick)];
