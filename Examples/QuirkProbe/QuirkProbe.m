@@ -11309,6 +11309,24 @@ QuirkProbeDrawnCharacter(NSAttributedString *string, NSUInteger index)
   return pixels;
 }
 
+/* YES when a 32x32 drawing from QuirkProbeDrawnCharacter has no dark
+   pixel: nothing was drawn. */
+static BOOL
+QuirkProbeDrawingIsBlank(NSData *pixels)
+{
+  const unsigned char *p = [pixels bytes];
+  NSUInteger i;
+
+  for (i = 0; i + 3 < [pixels length]; i += 4)
+    {
+      if (p[i] < 128 || p[i + 1] < 128 || p[i + 2] < 128)
+        {
+          return NO;
+        }
+    }
+  return YES;
+}
+
 /* Japanese in the interface font. Segoe UI has no kanji or kana, so text
    in it needs a fallback font: gui 0.33 substitutes one by its name
    (c0ddd65d7) when the string's attributes are fixed, as text drawing
@@ -11361,11 +11379,19 @@ QuirkProbeDrawnCharacter(NSAttributedString *string, NSUInteger index)
                             [body fontName], installed]];
       return;
     }
-  if ([[used coveredCharacterSet] characterIsMember: characters[0]] == NO)
+  /* Every character's own run must use a font that covers it: kanji
+     (U+65E5), hiragana (U+306E) and katakana (U+30C6) alike. */
+  for (index = 0; index < [text length]; index++)
     {
-      [self fail: @"text-japanese-fallback"
-          detail: [NSString stringWithFormat: @"fallback %@ doesn't cover U+65E5", [used fontName]]];
-      return;
+      NSFont *font = [string attribute: NSFontAttributeName atIndex: index effectiveRange: NULL];
+
+      if (font == nil || [[font coveredCharacterSet] characterIsMember: characters[index]] == NO)
+        {
+          [self fail: @"text-japanese-fallback"
+              detail: [NSString stringWithFormat: @"U+%04X is set in %@, which doesn't cover it",
+                                (unsigned)characters[index], font ? [font fontName] : @"no font"]];
+          return;
+        }
     }
 
   first = QuirkProbeDrawnCharacter(string, 0);
@@ -11373,6 +11399,13 @@ QuirkProbeDrawnCharacter(NSAttributedString *string, NSUInteger index)
   if (first == nil || second == nil)
     {
       [self skip: @"text-japanese-fallback" detail: @"couldn't draw into a bitmap"];
+      return;
+    }
+  if (QuirkProbeDrawingIsBlank(first) || QuirkProbeDrawingIsBlank(second))
+    {
+      [self fail: @"text-japanese-fallback"
+          detail: [NSString stringWithFormat: @"%@ falls back to %@, but U+65E5 or U+672C drew nothing",
+                            [body fontName], [used fontName]]];
       return;
     }
   if ([first isEqualToData: second])
