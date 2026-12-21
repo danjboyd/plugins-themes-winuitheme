@@ -14,6 +14,41 @@ ObjcMarkdown going green), which no longer described the real gate.
 Each item is done when its evidence exists. Status as of 2026-11-03
 (0.1.0-alpha13).
 
+### Where it stands, 2026-12-21 (alpha14 ready on #193, not yet released)
+
+What's still open, and who acts:
+
+| Gate | Open item | Who | Waiting on |
+| --- | --- | --- | --- |
+| 2 | Confirm the frozen settings and API tables | the owner | a read of section 2 |
+| 3 | GPU session: rounding, shadows, Snap on a tabbed window | the owner | #183, a GPU machine |
+| 3 | Live light/dark, accent and contrast switching | the owner | #184 |
+| 3 | The five real-PC checks added 2026-12-21 (Escape, the 150% search box, IME, open lists, Magnifier and Narrator) | the owner | a real PC; the Magnifier check also needs the libs-back `system-caret` branch carried |
+| 4 | ScreenshotTool and Markdown Viewer on one release, then two weeks | the apps' sessions | a release: alpha14 first |
+| 6 | Triage of the handoff's known gaps confirmed | the owner | the updated triage below |
+
+Gates 1, 5 and 7 are done; the libs-back upstream item in gate 1 stays
+deferred (ask #567).
+
+The triage below (2026-10-16) has moved on since. These proposed issues are
+fixed on `main`:
+- 1 (#130's whole row with no toolbar): the "..." moves into the title bar
+  (3ab9ebb, 2026-11-03).
+- 2 (the 0-height menu row): a menu's removal refunds the row it was
+  charged (3ab9ebb).
+- 4 (`motion-row-hover-fades` at 150%): the probe's window was too short,
+  not a theme bug; it passes at light-150 (754fed1, 2026-11-17).
+- 5 (a palette control in a real .gorm file): #32 and the real-app pass
+  #19 are closed. Reopening a saved .gorm hasn't been shown in a run, so
+  that part is worth one Gorm check on the real PC.
+
+Still open, with no issue: 3, the second-monitor edges (the first menu's
+dark strip, a pop-up list at the old monitor's scale, a window growing
+about 6px per round trip because `AdjustWindowRectEx` uses the system
+DPI). It needs two monitors at different scales; it should become an
+issue or a listed limitation before beta1. `HANDOFF.md`'s "Known gaps"
+still lists the toolbar-less row, which is stale.
+
 ### 1. The backend story is settled
 
 The title bar, shadows, per-monitor DPI and the second-monitor fixes need
