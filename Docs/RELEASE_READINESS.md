@@ -86,6 +86,24 @@ This VM has no GPU, one monitor, and blocks SendInput mouse buttons.
 - [ ] Snap on a tabbed window (with the GPU session above).
 - [ ] Live settings done for real: light/dark, the accent and a contrast
       theme switched in Windows Settings while an app runs (#105).
+- [ ] Escape on a real key press closes a single-OK alert, and an
+      "install" alert, in light and dark (QuirkProbe's alert-escape-*
+      checks pass with posted keys; a physical key is still owed).
+- [ ] At 150% with the theme-drawn caption, the title-bar search box sits
+      clear of the caption buttons (QuirkProbe titlebar-header-search-150
+      checks it only on the carried backend).
+- [ ] Japanese typed through the Microsoft IME into a text field: the
+      candidate window opens next to the text, and the committed text
+      draws in the fallback font, not boxes (QuirkProbe
+      text-japanese-fallback covers drawing only).
+- [ ] An open pop-up button list and a combo box's list, at 100% and
+      150%: corners, item height and hover as in WinUI's MenuFlyout
+      (QuirkProbe captures them closed only).
+- [ ] Magnifier's "follow the text cursor" and Narrator follow the
+      insertion point while typing in a text view, at 100% and 150%.
+      This needs the libs-back system-caret change (local branch
+      `system-caret`, not in the carry yet); without it, record it as a
+      known gap.
 
 ### 4. A soak
 
