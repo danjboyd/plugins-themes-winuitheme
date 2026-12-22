@@ -27,6 +27,7 @@
 #include <stdlib.h>
 #include <objc/runtime.h>
 #include <fcntl.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN 1
@@ -16824,7 +16825,13 @@ QuirkProbeClickIn(NSView *view, NSRect rect)
          would read as no freed object messaged. */
       fflush(stderr);
       savedStderr = dup(fileno(stderr));
+#ifdef _WIN32
+      /* GNUstep's fileSystemRepresentation is UTF-16 on Windows. */
+      logFile = _wopen((const wchar_t *)[logPath fileSystemRepresentation],
+                       _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
       logFile = open([logPath fileSystemRepresentation], O_CREAT | O_EXCL | O_WRONLY, 0600);
+#endif
       if (savedStderr >= 0 && logFile >= 0 && dup2(logFile, fileno(stderr)) >= 0)
         {
           captured = YES;
