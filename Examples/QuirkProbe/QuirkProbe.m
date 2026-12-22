@@ -26,10 +26,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <objc/runtime.h>
+#include <fcntl.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 static NSString *QuirkProbeImageItem = @"ImageItem";
@@ -677,6 +681,32 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* The theme's count of the overflow copies it keeps (WinUIThemeMenuBarKeyboard.m). */
+@interface NSView (QuirkProbeOverflowRetired)
+- (NSUInteger) winUIThemeRetiredOverflowCount;
+@end
+
+/* menu-bar-overflow-picks's first responder: counts the picks that reach
+   it. It keeps no sender, which may be a copy the theme lets go. */
+@interface QuirkProbePickTarget : NSView
+{
+@public
+  NSUInteger picks;
+}
+@end
+
+@implementation QuirkProbePickTarget
+- (BOOL) acceptsFirstResponder
+{
+  return YES;
+}
+
+- (void) quirkProbeOverflowPick: (id)sender
+{
+  picks++;
+}
+@end
+
 /* The same counts for a plain push button (button-draw-no-redisplay). */
 @interface QuirkProbeCountingButton : NSButton
 {
@@ -1082,6 +1112,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMenuBarKeyboard: (NSWindow *)window;
 - (void) checkMenuBarForeground: (NSWindow *)window;
 - (void) checkMenuBarOverflow: (NSWindow *)window;
+- (void) checkMenuBarOverflowPicks: (NSWindow *)window;
 - (void) checkMenuStyleMore: (NSWindow *)window;
 - (void) checkFlyoutSubmenus: (NSArray *)menus window: (NSWindow *)window bar: (NSMenuView *)bar
                       target: (NSInteger)target;
@@ -15522,6 +15553,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
       [self checkMenuBarKeyboard: _lateWindow];
       [self checkMenuBarForeground: _lateWindow];
       [self checkMenuBarOverflow: _lateWindow];
+      [self checkMenuBarOverflowPicks: _lateWindow];
       [self checkMenuStyleMore: _lateWindow];
       [self checkWindowsMenuConventions];
       [self checkThemeSwitchRestoresMethods];
@@ -16676,6 +16708,333 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       || NSWidth([bar rectOfItemAtIndex: count - 1]) == 0.0)
     {
       [self fail: @"menu-bar-overflow" detail: @"widened again, the bar still folds"];
+    }
+}
+
+/* A press and release at the middle of `rect` in `view`, as libs-back
+   delivers them to the view's window. */
+static void
+QuirkProbeClickIn(NSView *view, NSRect rect)
+{
+  NSWindow *window = [view window];
+  NSPoint point = [view convertPoint: NSMakePoint(NSMidX(rect), NSMidY(rect)) toView: nil];
+  NSEventType types[2] = { NSLeftMouseDown, NSLeftMouseUp };
+  NSUInteger step;
+
+  for (step = 0; step < 2; step++)
+    {
+      [NSApp sendEvent: [NSEvent mouseEventWithType: types[step]
+                                           location: point
+                                      modifierFlags: 0
+                                          timestamp: 0
+                                       windowNumber: [window windowNumber]
+                                            context: nil
+                                        eventNumber: 0
+                                         clickCount: 1
+                                           pressure: 1.0]];
+    }
+}
+
+/* An item picked from a folded title's menu, through the "..." button,
+   twice, in a second window, from the keyboard and with the pointer:
+   each pick reaches the key window's first responder, and nothing the
+   menu is made of is messaged once freed. In Invito Agent Workforce, in
+   a popped-out terminal window, "..." > Edit > Copy left the clipboard
+   as it was, and after the second the app crashed; with NSZombieEnabled
+   a freed NSMenu got -isTornOff and a freed NSMenuView 152 messages
+   (retain, isHidden, hitTest:) (workforce-winqa, build 18, 2026-12-22).
+   Zombies are on for this check only, and what libs-base says of them on
+   stderr is read back. */
+- (void) checkMenuBarOverflowPicks: (NSWindow *)window
+{
+  NSString *name = @"menu-bar-overflow-picks";
+  NSMenuView *bar = (NSMenuView *)QuirkProbeFindViewOfClass([[window contentView] superview],
+                                                            [NSMenuView class]);
+  NSMenu *mainMenu = [NSApp mainMenu];
+  NSRect saved = [window frame];
+  NSRect narrow = saved;
+  NSMenu *probeMenu = nil;
+  NSMenuItem *probeTitle = nil;
+  QuirkProbePickTarget *target = nil;
+  NSResponder *savedResponder = [window firstResponder];
+  NSMutableArray *problems = [NSMutableArray array];
+  NSString *escape = QuirkProbeKeyString(0x1b);
+  NSString *unique = [[NSProcessInfo processInfo] globallyUniqueString];
+  NSString *logPath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                         [NSString stringWithFormat: @"quirkprobe-zombies-%@.txt", unique]];
+  NSString *marker = [NSString stringWithFormat: @"quirkprobe-stderr-marker-%@", unique];
+  NSString *log = nil;
+  NSMutableArray *zombies = [NSMutableArray array];
+  BOOL wasZombies = NSZombieEnabled;
+  BOOL wasDeallocating = NSDeallocateZombies;
+  BOOL captured = NO;
+  BOOL restored = YES;
+  volatile NSUInteger expected = 0;
+  volatile NSUInteger round;
+  int savedStderr = -1;
+  int logFile = -1;
+
+  if (bar == nil || [bar isHorizontal] == NO || [mainMenu numberOfItems] < 2)
+    {
+      [self skip: name detail: @"the window has no menu bar"];
+      return;
+    }
+  if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO
+      || [bar respondsToSelector: @selector(winUIThemeSessionMenus)] == NO)
+    {
+      [self skip: name detail: @"the theme has no menu bar overflow"];
+      return;
+    }
+  if ([window isKeyWindow] == NO)
+    {
+      [self skip: name detail: @"the window isn't key"];
+      return;
+    }
+
+  /* A title of the probe's own at the bar's end, folded: one item, sent
+     up the responder chain (no target), as Edit > Copy is. */
+  probeMenu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Zprobe"]);
+  [probeMenu addItemWithTitle: @"Pick" action: @selector(quirkProbeOverflowPick:) keyEquivalent: @""];
+  probeTitle = AUTORELEASE([[NSMenuItem alloc] initWithTitle: @"Zprobe" action: NULL keyEquivalent: @""]);
+  [probeTitle setSubmenu: probeMenu];
+  [mainMenu addItem: probeTitle];
+  target = AUTORELEASE([[QuirkProbePickTarget alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]);
+  [[window contentView] addSubview: target];
+  [window makeFirstResponder: target];
+  {
+    NSRect first = [bar rectOfItemAtIndex: 0];
+    CGFloat factor = [window userSpaceScaleFactor];
+
+    narrow.size.width = (NSMaxX(first) + 2.0 * NSMinX(first) + 40.0 + 4.0) * factor
+      + (NSWidth(saved) - NSWidth([bar frame]) * factor);
+  }
+  [window setFrame: narrow display: YES];
+  QuirkProbeDispatchEvents(0.3);
+  [window display];
+
+  if (NSIsEmptyRect([(id)bar winUIThemeOverflowRect])
+      || NSWidth([bar rectOfItemAtIndex: [mainMenu indexOfItem: probeTitle]]) > 0.0)
+    {
+      [problems addObject: @"the probe's title didn't fold"];
+    }
+  else
+    {
+      /* stderr into a new file of its own (O_EXCL: never an old one), and
+         a marker through it that must come back: without it, an empty log
+         would read as no freed object messaged. */
+      fflush(stderr);
+      savedStderr = dup(fileno(stderr));
+      logFile = open([logPath fileSystemRepresentation], O_CREAT | O_EXCL | O_WRONLY, 0600);
+      if (savedStderr >= 0 && logFile >= 0 && dup2(logFile, fileno(stderr)) >= 0)
+        {
+          captured = YES;
+          fprintf(stderr, "%s\n", [marker UTF8String]);
+          fflush(stderr);
+        }
+      else
+        {
+          [problems addObject: [NSString stringWithFormat:
+            @"stderr couldn't be captured (dup %d, open %d): freed objects can't be looked for",
+            savedStderr, logFile]];
+        }
+      if ([window firstResponder] != target)
+        {
+          [problems addObject: [NSString stringWithFormat: @"the probe's view isn't the first responder (%@ is)",
+                                         [window firstResponder]]];
+        }
+      if (captured && [window firstResponder] == target)
+        {
+          NSZombieEnabled = YES;
+          NSDeallocateZombies = NO;
+
+          NS_DURING
+          for (round = 0; round < 4; round++)
+            {
+              NSAutoreleasePool *pool = [NSAutoreleasePool new];
+              NSUInteger before = target->picks;
+              NSArray *menus = nil;
+
+              expected++;
+              if (round % 2 == 0)
+                {
+                  /* F10, Left to the button, Up opens its menu on its last
+                     item (the probe's title), Right opens that, Enter picks. */
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSLeftArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSUpArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSRightArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeDispatchEvents(0.05);
+                  menus = QuirkProbeSessionMenus(bar);
+                  if ([menus count] != 2)
+                    {
+                      [problems addObject: [NSString stringWithFormat:
+                        @"round %lu (keys): %lu menus open, not 2", (unsigned long)round + 1,
+                        (unsigned long)[menus count]]];
+                    }
+                  QuirkProbeSendKey(window, QuirkProbeKeyString('\r'), 0);
+                }
+              else
+                {
+                  /* A click on the button, on the probe's title in its menu,
+                     then on the item. */
+                  NSMenu *overflow = nil;
+                  NSMenuView *overflowView = nil;
+
+                  QuirkProbeClickIn(bar, [(id)bar winUIThemeOverflowRect]);
+                  QuirkProbeDispatchEvents(0.05);
+                  menus = QuirkProbeSessionMenus(bar);
+                  overflow = [menus count] >= 1 ? [menus objectAtIndex: 0] : nil;
+                  overflowView = (NSMenuView *)[overflow menuRepresentation];
+                  if (overflow == nil || [overflow numberOfItems] == 0)
+                    {
+                      [problems addObject: [NSString stringWithFormat:
+                        @"round %lu (pointer): a click on the button opened no menu", (unsigned long)round + 1]];
+                    }
+                  else
+                    {
+                      QuirkProbeClickIn(overflowView,
+                                        [overflowView rectOfItemAtIndex: [overflow numberOfItems] - 1]);
+                      QuirkProbeDispatchEvents(0.05);
+                      menus = QuirkProbeSessionMenus(bar);
+                      if ([menus count] != 2)
+                        {
+                          [problems addObject: [NSString stringWithFormat:
+                            @"round %lu (pointer): %lu menus open after a click on the probe's title, not 2",
+                            (unsigned long)round + 1, (unsigned long)[menus count]]];
+                        }
+                      else
+                        {
+                          NSMenuView *submenuView = (NSMenuView *)[[menus objectAtIndex: 1] menuRepresentation];
+
+                          QuirkProbeClickIn(submenuView, [submenuView rectOfItemAtIndex: 0]);
+                        }
+                    }
+                }
+              /* Past the theme's linger for closed menus (0.15s), with the
+                 pointer over the window, as the crashes came on the next
+                 mouse input. */
+              QuirkProbeDispatchEvents(0.4);
+              [NSApp sendEvent: [NSEvent mouseEventWithType: NSMouseMoved
+                                                   location: NSMakePoint(20, 20)
+                                              modifierFlags: 0
+                                                  timestamp: 0
+                                               windowNumber: [window windowNumber]
+                                                    context: nil
+                                                eventNumber: 0
+                                                 clickCount: 0
+                                                   pressure: 0.0]];
+              [window display];
+              QuirkProbeDispatchEvents(0.2);
+              if (target->picks != before + 1)
+                {
+                  [problems addObject: [NSString stringWithFormat:
+                    @"round %lu (%@): %lu picks reached the first responder, not 1",
+                    (unsigned long)round + 1, round % 2 == 0 ? @"keys" : @"pointer",
+                    (unsigned long)(target->picks - before)]];
+                }
+              if (QuirkProbeSessionMenus(bar) != nil)
+                {
+                  QuirkProbeSendKey(window, escape, 0);
+                  QuirkProbeSendKey(window, escape, 0);
+                  QuirkProbeSendKey(window, escape, 0);
+                }
+              RELEASE(pool);
+            }
+          /* After the last pick, with nothing opening again: the copies
+             the theme kept go by themselves within a few seconds, still
+             under zombies, so a freed one messaged then is seen too. */
+          QuirkProbeDispatchEvents(3.0);
+          [window display];
+          QuirkProbeDispatchEvents(0.2);
+          if ([bar respondsToSelector: @selector(winUIThemeRetiredOverflowCount)] == NO)
+            {
+              [problems addObject: @"the theme doesn't report the overflow copies it keeps"];
+            }
+          else if ([(id)bar winUIThemeRetiredOverflowCount] != 0)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"3s after the last pick the theme still keeps %lu overflow copies",
+                (unsigned long)[(id)bar winUIThemeRetiredOverflowCount]]];
+            }
+          NS_HANDLER
+            {
+              [problems addObject: [NSString stringWithFormat: @"an exception in round %lu: %@: %@",
+                                             (unsigned long)expected, [localException name],
+                                             [localException reason]]];
+            }
+          NS_ENDHANDLER
+          NSZombieEnabled = wasZombies;
+          NSDeallocateZombies = wasDeallocating;
+        }
+
+      /* stderr back, checked, whatever happened above. */
+      fflush(stderr);
+      if (captured && dup2(savedStderr, fileno(stderr)) < 0)
+        {
+          restored = NO;
+        }
+      if (savedStderr >= 0)
+        {
+          close(savedStderr);
+        }
+      if (logFile >= 0)
+        {
+          close(logFile);
+        }
+      if (restored == NO)
+        {
+          [problems addObject: @"stderr couldn't be restored"];
+        }
+      log = captured ? [NSString stringWithContentsOfFile: logPath] : nil;
+      if (captured && (log == nil || [log rangeOfString: marker].location == NSNotFound))
+        {
+          [problems addObject: @"stderr's capture didn't hold its marker: freed objects weren't looked for"];
+        }
+      if (log != nil)
+        {
+          NSEnumerator *lines = [[log componentsSeparatedByString: @"***"] objectEnumerator];
+          NSString *line = nil;
+
+          /* What else went to stderr meanwhile goes on to it. */
+          fprintf(stderr, "%s", [log UTF8String]);
+          while ((line = [lines nextObject]) != nil)
+            {
+              if ([line rangeOfString: @"message sent to deallocated instance"].location != NSNotFound)
+                {
+                  [zombies addObject: [line stringByTrimmingCharactersInSet:
+                                              [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
+                }
+            }
+        }
+      if (logFile >= 0)
+        {
+          [[NSFileManager defaultManager] removeFileAtPath: logPath handler: nil];
+        }
+      if ([zombies count] > 0)
+        {
+          NSArray *first = [zombies subarrayWithRange: NSMakeRange(0, MIN((NSUInteger)4, [zombies count]))];
+
+          [problems addObject: [NSString stringWithFormat: @"%lu messages to freed objects, first: %@",
+                                         (unsigned long)[zombies count],
+                                         [first componentsJoinedByString: @" | "]]];
+        }
+    }
+
+  [mainMenu removeItem: probeTitle];
+  [window makeFirstResponder: savedResponder];
+  [target removeFromSuperview];
+  [window setFrame: saved display: YES];
+  QuirkProbeDispatchEvents(0.2);
+
+  if ([problems count] == 0)
+    {
+      [self pass: name detail: [NSString stringWithFormat:
+        @"%lu picks through the \"...\" button (keys and pointer, alternately) reached the first responder; no freed object was messaged",
+        (unsigned long)expected]];
+    }
+  else
+    {
+      [self fail: name detail: [problems componentsJoinedByString: @"; "]];
     }
 }
 
