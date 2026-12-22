@@ -1135,6 +1135,12 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (BOOL) clientDrawsCaptions;
 @end
 
+/* WIN32Server's per-monitor DPI awareness, in the carried libs-back only
+   (asked after -respondsToSelector:). It answers a BOOL. */
+@interface GSDisplayServer (QuirkProbeDPI)
+- (BOOL) isPerMonitorDPIAware;
+@end
+
 /* The theme's title-bar hooks for a window's header (Trellis's
    window-header; checkTitleBarHeader). */
 @interface NSWindow (QuirkProbeTitleBarHeader)
@@ -5823,10 +5829,10 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
   [window orderFront: nil];
   [window display];
   [[window contentView] addSubview: slider];
-  if ([[slider cell] isVertical] != -1)
+  if ([(NSSliderCell *)[slider cell] isVertical] != -1)
     {
       [self skip: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
-        @"the new cell's isVertical is already %ld, not -1", (long)[[slider cell] isVertical]]];
+        @"the new cell's isVertical is already %ld, not -1", (long)[(NSSliderCell *)[slider cell] isVertical]]];
       [slider removeFromSuperview];
       [window orderOut: nil];
       return;
@@ -5846,7 +5852,7 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
     {
       [self fail: @"slider-first-paint-horizontal" detail: [NSString stringWithFormat:
         @"%ld px differ between the first paint and the second, in %@ (isVertical is now %ld)",
-        (long)changed, NSStringFromRect(box), (long)[[slider cell] isVertical]]];
+        (long)changed, NSStringFromRect(box), (long)[(NSSliderCell *)[slider cell] isVertical]]];
     }
   [slider removeFromSuperview];
   [window orderOut: nil];
@@ -11245,7 +11251,7 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
   QuirkProbeDispatchEvents(0.2);
   awareness = awarenessOf(threadContext());
   /* DPI_AWARENESS_PER_MONITOR_AWARE */
-  if ([(id)server isPerMonitorDPIAware] == NO || awareness != 2)
+  if ([server isPerMonitorDPIAware] == NO || awareness != 2)
     {
       [problems addObject: [NSString stringWithFormat: @"awareness %d, not per-monitor (2)", awareness]];
     }
