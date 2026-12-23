@@ -103,116 +103,6 @@ WinUIThemeOverflowCopyWindows(NSMenu *menu, BOOL release)
     }
 }
 
-/* Whether any window of a copy, or of its submenus' copies, is still on
-   the screen (as one closed in a swap stays a moment, WinUIThemeMotion.m). */
-static BOOL
-WinUIThemeOverflowCopyShown(NSMenu *menu)
-{
-  NSEnumerator *enumerator = [[menu itemArray] objectEnumerator];
-  NSMenuItem *item = nil;
-
-  if ([[(NSView *)[menu menuRepresentation] window] isVisible])
-    {
-      return YES;
-    }
-  while ((item = [enumerator nextObject]) != nil)
-    {
-      if ([item hasSubmenu] && WinUIThemeOverflowCopyShown([item submenu]))
-        {
-          return YES;
-        }
-    }
-  return NO;
-}
-
-/* The overflow menus closed, kept until none of their windows is on the
-   screen and the action an item of them sent has run. Let go as they
-   closed, a copy was freed while its views were still in a window that
-   draws and takes the pointer: in Invito Agent Workforce, "..." > Edit >
-   Copy, twice, then a click crashed the app, and with zombies on a freed
-   NSMenu got -isTornOff and a freed NSMenuView retain, isHidden and
-   hitTest: (workforce-winqa, build 18, 2026-12-22).
-
-   When they go: never while an action picked from the session runs
-   (WinUIThemeOverflowActionDepth: the action may open menus, or the "..."
-   menu again, which retires and releases in turn); otherwise as the next
-   one opens, as another closes, and in any case a second after each close
-   or pick, then each second until all of them are off the screen, so the
-   last one doesn't stay for want of a next opening. A copy is a plain
-   NSMenu of the app's items, so it may go after a theme switch too; at
-   exit nothing needs to run. */
-static NSMutableArray *WinUIThemeOverflowRetired = nil;
-static NSUInteger WinUIThemeOverflowActionDepth = 0;
-static const NSTimeInterval WinUIThemeOverflowReleaseDelay = 1.0;
-
-@interface WinUIThemeOverflowReleaser : NSObject
-+ (void) releaseRetired: (id)unused;
-@end
-
-static void
-WinUIThemeScheduleRetiredRelease(void)
-{
-  Class releaser = [WinUIThemeOverflowReleaser class];
-
-  if ([WinUIThemeOverflowRetired count] == 0)
-    {
-      return;
-    }
-  [NSObject cancelPreviousPerformRequestsWithTarget: releaser
-                                           selector: @selector(releaseRetired:)
-                                             object: nil];
-  [releaser performSelector: @selector(releaseRetired:)
-                 withObject: nil
-                 afterDelay: WinUIThemeOverflowReleaseDelay
-                    inModes: [NSArray arrayWithObjects: NSDefaultRunLoopMode,
-                                      NSEventTrackingRunLoopMode, NSModalPanelRunLoopMode, nil]];
-}
-
-static void
-WinUIThemeReleaseRetiredOverflows(void)
-{
-  NSUInteger index = [WinUIThemeOverflowRetired count];
-
-  if (WinUIThemeOverflowActionDepth > 0)
-    {
-      return;
-    }
-  while (index-- > 0)
-    {
-      NSMenu *menu = [WinUIThemeOverflowRetired objectAtIndex: index];
-
-      if (WinUIThemeOverflowCopyShown(menu) == NO)
-        {
-          WinUIThemeOverflowCopyWindows(menu, YES);
-          [WinUIThemeOverflowRetired removeObjectAtIndex: index];
-        }
-    }
-}
-
-@implementation WinUIThemeOverflowReleaser
-+ (void) releaseRetired: (id)unused
-{
-  WinUIThemeReleaseRetiredOverflows();
-  WinUIThemeScheduleRetiredRelease();
-}
-@end
-
-/* Takes the overflow menu that just closed (and the caller's reference).
-   Those closed before it go first, if they can; it stays at least until
-   the next release, so an item picked from it runs with it whole. */
-static void
-WinUIThemeRetireOverflow(NSMenu *menu)
-{
-  WinUIThemeReleaseRetiredOverflows();
-  if (WinUIThemeOverflowRetired == nil)
-    {
-      WinUIThemeOverflowRetired = [NSMutableArray new];
-    }
-  [WinUIThemeOverflowRetired addObject: menu];
-  RELEASE(menu);
-  WinUIThemeScheduleRetiredRelease();
-}
-
 static BOOL
 WinUIThemeIsWindowMenuBar(NSMenuView *view)
 {
@@ -610,8 +500,8 @@ WinUIThemeCloseSessionMenus(NSUInteger level)
     {
       [[WinUIThemeSessionOverflow menuRepresentation] detachSubmenu];
       [WinUIThemeSessionOverflow close];
-      WinUIThemeRetireOverflow(WinUIThemeSessionOverflow);
-      WinUIThemeSessionOverflow = nil;
+      WinUIThemeOverflowCopyWindows(WinUIThemeSessionOverflow, YES);
+      DESTROY(WinUIThemeSessionOverflow);
       [bar setNeedsDisplay: YES];
     }
   else
@@ -793,7 +683,6 @@ WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst)
           NSRect frame;
           NSInteger item;
 
-          WinUIThemeReleaseRetiredOverflows();
           for (item = fold.folded; item < [barMenu numberOfItems]; item++)
             {
               NSMenuItem *copy = [(NSMenuItem *)[barMenu itemAtIndex: item] copy];
@@ -915,24 +804,9 @@ WinUIThemeActivateSessionItem(NSUInteger level, NSInteger index, BOOL highlightF
       return;
     }
   RETAIN(menu);
-  /* The "..." menu's copies stay while the action runs (above). */
-  WinUIThemeOverflowActionDepth++;
-  NS_DURING
-    {
-      WinUIThemeEndMenuBarSession();
-      [menu performActionForItemAtIndex: index];
-    }
-  NS_HANDLER
-    {
-      WinUIThemeOverflowActionDepth--;
-      RELEASE(menu);
-      WinUIThemeScheduleRetiredRelease();
-      [localException raise];
-    }
-  NS_ENDHANDLER
-  WinUIThemeOverflowActionDepth--;
+  WinUIThemeEndMenuBarSession();
+  [menu performActionForItemAtIndex: index];
   RELEASE(menu);
-  WinUIThemeScheduleRetiredRelease();
 }
 
 /* The stop whose title has access key `key`, or -1. A folded title's is
@@ -1485,7 +1359,6 @@ WinUIThemeMenuBarHandleEvent(NSEvent *event)
 @interface NSMenuView (WinUIThemeMenuBarProbe)
 - (NSRect) winUIThemeOverflowRect;
 - (NSArray *) winUIThemeSessionMenus;
-- (NSUInteger) winUIThemeRetiredOverflowCount;
 @end
 
 @implementation NSMenuView (WinUIThemeMenuBarProbe)
@@ -1497,12 +1370,6 @@ WinUIThemeMenuBarHandleEvent(NSEvent *event)
 - (NSArray *) winUIThemeSessionMenus
 {
   return (WinUIThemeSessionBar == self) ? [NSArray arrayWithArray: WinUIThemeSessionMenus] : nil;
-}
-
-/* The closed overflow menus the theme still keeps (any bar's). */
-- (NSUInteger) winUIThemeRetiredOverflowCount
-{
-  return [WinUIThemeOverflowRetired count];
 }
 @end
 
