@@ -1056,6 +1056,8 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTextFieldInvalid;
 - (void) checkLiveAppearanceSwitch;
 - (void) checkLiveContrastSwitch;
+- (void) checkLiveAccentFromSettings;
+- (void) checkLiveContrastSchemeSwitch;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -11666,6 +11668,224 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     }
 }
 
+/* Windows' accent as Settings stores it (#184): AccentPalette, eight RGBA
+   entries with the accent fourth, and AccentColorMenu, 0xAABBGGRR. */
+static const wchar_t *QuirkProbeAccentKey =
+  L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent";
+
+/* Tells every top-level window what Settings broadcasts when the accent
+   or app mode changes, as Windows does (not to the theme's listener by
+   hand), then lets the theme's 0.1 s refresh run. */
+static void
+QuirkProbeBroadcastImmersiveColorSet(void)
+{
+  DWORD_PTR result = 0;
+
+  SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet",
+                      SMTO_ABORTIFHUNG, 2000, &result);
+  QuirkProbeDispatchEvents(0.8);
+}
+
+static NSColor *
+QuirkProbeSelectedControlRGB(void)
+{
+  return [[NSColor selectedControlColor] colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+}
+
+/* The theme follows an accent changed in Windows' own settings store
+   (#184): the probe writes AccentPalette and AccentColorMenu as Settings
+   does, with a red accent (C42B1C), and broadcasts WM_SETTINGCHANGE
+   "ImmersiveColorSet" to every window. The selection colour turns red,
+   and comes back when the runner's values are put back. checkLiveSettings
+   stands in WinUIThemeAccentColorHex and messages the listener directly;
+   this one goes the way Settings does. It writes the user's registry, so
+   it runs only on a CI runner, in the system configuration. */
+- (void) checkLiveAccentFromSettings
+{
+  const char *ci = getenv("GITHUB_ACTIONS");
+  BYTE originalPalette[64];
+  DWORD paletteSize = sizeof(originalPalette);
+  DWORD originalMenu = 0;
+  DWORD menuSize = sizeof(DWORD);
+  BOOL hadPalette, hadMenu;
+  BYTE redPalette[32];
+  DWORD redMenu = 0xFF1C2BC4;
+  NSColor *before, *changed, *restored;
+  NSUInteger i;
+  NSString *detail;
+
+  if (ci == NULL || strcmp(ci, "true") != 0)
+    {
+      [self skip: @"live-accent-from-settings" detail: @"writes HKCU's accent, so it runs only on a CI runner"];
+      return;
+    }
+  if (QuirkProbeHasArgument(@"--mode", nil) || QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"live-accent-from-settings" detail: @"the scheme is pinned (--mode or high contrast); the system configuration runs it"];
+      return;
+    }
+  if ([[NSUserDefaults standardUserDefaults] stringForKey: @"WinUIThemeAccentColorHex"] != nil)
+    {
+      [self skip: @"live-accent-from-settings" detail: @"WinUIThemeAccentColorHex overrides the system's accent here"];
+      return;
+    }
+
+  hadPalette = RegGetValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentPalette",
+                            RRF_RT_REG_BINARY, NULL, originalPalette, &paletteSize) == ERROR_SUCCESS;
+  hadMenu = RegGetValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentColorMenu",
+                         RRF_RT_REG_DWORD, NULL, &originalMenu, &menuSize) == ERROR_SUCCESS;
+  before = QuirkProbeSelectedControlRGB();
+
+  /* Every shade the same red: the check reads the accent, not the ramp. */
+  for (i = 0; i < 8; i++)
+    {
+      redPalette[i * 4] = 0xC4;
+      redPalette[i * 4 + 1] = 0x2B;
+      redPalette[i * 4 + 2] = 0x1C;
+      redPalette[i * 4 + 3] = 0x00;
+    }
+  RegSetKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentPalette",
+                  REG_BINARY, redPalette, sizeof(redPalette));
+  RegSetKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentColorMenu",
+                  REG_DWORD, &redMenu, sizeof(redMenu));
+  QuirkProbeBroadcastImmersiveColorSet();
+  changed = QuirkProbeSelectedControlRGB();
+
+  /* Put the runner's own values back. */
+  if (hadPalette)
+    {
+      RegSetKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentPalette",
+                      REG_BINARY, originalPalette, paletteSize);
+    }
+  else
+    {
+      RegDeleteKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentPalette");
+    }
+  if (hadMenu)
+    {
+      RegSetKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentColorMenu",
+                      REG_DWORD, &originalMenu, sizeof(originalMenu));
+    }
+  else
+    {
+      RegDeleteKeyValueW(HKEY_CURRENT_USER, QuirkProbeAccentKey, L"AccentColorMenu");
+    }
+  QuirkProbeBroadcastImmersiveColorSet();
+  restored = QuirkProbeSelectedControlRGB();
+
+  detail = [NSString stringWithFormat:
+    @"selection colour: before %.2f,%.2f,%.2f; red accent %.2f,%.2f,%.2f; restored %.2f,%.2f,%.2f",
+    [before redComponent], [before greenComponent], [before blueComponent],
+    [changed redComponent], [changed greenComponent], [changed blueComponent],
+    [restored redComponent], [restored greenComponent], [restored blueComponent]];
+  if (before == nil || changed == nil || restored == nil)
+    {
+      [self fail: @"live-accent-from-settings" detail: detail];
+    }
+  else if ([changed redComponent] > [changed blueComponent] + 0.25
+           && [changed redComponent] > [changed greenComponent] + 0.25
+           && fabs([restored redComponent] - [before redComponent]) < 0.03
+           && fabs([restored greenComponent] - [before greenComponent]) < 0.03
+           && fabs([restored blueComponent] - [before blueComponent]) < 0.03)
+    {
+      [self pass: @"live-accent-from-settings" detail: detail];
+    }
+  else
+    {
+      [self fail: @"live-accent-from-settings" detail: detail];
+    }
+}
+
+/* The theme follows one contrast theme to another (#45, #184): with
+   High Contrast Black on, Windows switches to High Contrast White, as
+   Settings' contrast theme picker does, and the open window's background
+   follows Windows' new Window colour without a relaunch. Then contrast is
+   turned off again. It changes the desktop, so it runs only on a CI
+   runner, in the system configuration, and puts the runner's setting
+   back. */
+- (void) checkLiveContrastSchemeSwitch
+{
+  const char *ci = getenv("GITHUB_ACTIONS");
+  wchar_t blackScheme[] = L"High Contrast Black";
+  wchar_t whiteScheme[] = L"High Contrast White";
+  HIGHCONTRASTW original;
+  HIGHCONTRASTW settings;
+  NSWindow *window = nil;
+  COLORREF plain = 0, black = 0, white = 0;
+  CGFloat blackExpected = 0.0, whiteExpected = 0.0;
+  CGFloat blackPixel = 0.0, whitePixel = 0.0;
+  BOOL reachedBlack = NO, reachedWhite = NO, restored = NO;
+  NSString *detail = nil;
+
+  if (ci == NULL || strcmp(ci, "true") != 0)
+    {
+      [self skip: @"live-contrast-scheme-switch" detail: @"switches Windows' contrast theme, so it runs only on a CI runner"];
+      return;
+    }
+  if (QuirkProbeHasArgument(@"--mode", nil) || QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"live-contrast-scheme-switch" detail: @"the scheme is pinned (--mode or high contrast); the system configuration runs it"];
+      return;
+    }
+  memset(&original, 0, sizeof(original));
+  original.cbSize = sizeof(original);
+  if (SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof(original), &original, 0) == FALSE
+      || (original.dwFlags & HCF_HIGHCONTRASTON) != 0)
+    {
+      [self skip: @"live-contrast-scheme-switch" detail: @"a contrast theme is already on, or Windows won't say"];
+      return;
+    }
+
+  window = [self windowWithFrame: NSMakeRect(420, 300, 200, 80) title: @"QuirkProbe Contrast Schemes"];
+  [window orderFront: nil];
+  plain = GetSysColor(COLOR_WINDOW);
+
+  settings = original;
+  settings.lpszDefaultScheme = blackScheme;
+  reachedBlack = QuirkProbeSetHighContrast(&settings, YES) && QuirkProbeWaitForWindowColor(plain, NO);
+  black = GetSysColor(COLOR_WINDOW);
+  blackExpected = (GetRValue(black) + GetGValue(black) + GetBValue(black)) / (3.0 * 255.0);
+  blackPixel = QuirkProbeViewPixelBrightness([window contentView]);
+
+  if (reachedBlack)
+    {
+      settings = original;
+      settings.lpszDefaultScheme = whiteScheme;
+      reachedWhite = QuirkProbeSetHighContrast(&settings, YES) && QuirkProbeWaitForWindowColor(black, NO);
+      white = GetSysColor(COLOR_WINDOW);
+      whiteExpected = (GetRValue(white) + GetGValue(white) + GetBValue(white)) / (3.0 * 255.0);
+      whitePixel = QuirkProbeViewPixelBrightness([window contentView]);
+    }
+
+  settings = original;
+  QuirkProbeSetHighContrast(&settings, NO);
+  restored = QuirkProbeWaitForWindowColor(plain, YES);
+  [window orderOut: nil];
+
+  detail = [NSString stringWithFormat:
+    @"window pixel: Black %.2f (Windows' Window colour %.2f), White %.2f (%.2f)",
+    blackPixel, blackExpected, whitePixel, whiteExpected];
+  if (reachedBlack == NO || reachedWhite == NO)
+    {
+      [self skip: @"live-contrast-scheme-switch" detail: [NSString stringWithFormat:
+        @"Windows didn't apply both contrast themes within 15 s each here; %@", detail]];
+    }
+  else if (restored == NO)
+    {
+      [self fail: @"live-contrast-scheme-switch" detail: [NSString stringWithFormat:
+        @"Windows' own colours didn't come back within 15 s; %@", detail]];
+    }
+  else if (fabs(blackPixel - blackExpected) < 0.03 && fabs(whitePixel - whiteExpected) < 0.03
+           && fabs(whiteExpected - blackExpected) > 0.3)
+    {
+      [self pass: @"live-contrast-scheme-switch" detail: detail];
+    }
+  else
+    {
+      [self fail: @"live-contrast-scheme-switch" detail: detail];
+    }
+}
+
 /* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
    invalid=) draws its bottom edge in SystemFillColorCritical: the same
    field, plain and invalid, differs only along its foot; and any other
@@ -20256,6 +20476,8 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTextFieldInvalid)];
   [self runCheck: @selector(checkLiveAppearanceSwitch)];
   [self runCheck: @selector(checkLiveContrastSwitch)];
+  [self runCheck: @selector(checkLiveAccentFromSettings)];
+  [self runCheck: @selector(checkLiveContrastSchemeSwitch)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];
