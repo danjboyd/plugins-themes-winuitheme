@@ -102,6 +102,9 @@ BOOL WinUIThemeWindowIsFadingIn(NSWindow *window);
    never leaves. */
 void WinUIThemeBeginMenuSwap(void);
 void WinUIThemeEndMenuSwap(void);
+/* Whether a menu's window is being hidden right now: what happens then is
+   the hiding's doing (a window Windows activates in its place). */
+BOOL WinUIThemeMenuWindowIsHiding(void);
 
 /* Text size changes reaching open windows (#105, WinUIThemeTextScale.m):
    the theme's font sizes before a reload, and after it every open

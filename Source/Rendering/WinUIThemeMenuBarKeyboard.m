@@ -417,6 +417,17 @@ static BOOL WinUIThemeAltAlone = NO;
 static BOOL WinUIThemeAltHeld = NO;
 static NSMenuView *WinUIThemeAltBar = nil;
 
+/* Counts the sessions, telling one from another on the same bar. */
+static NSUInteger WinUIThemeSessionSerial = 0;
+/* The session whose menus are closing, or 0. */
+static NSUInteger WinUIThemeSessionClosing = 0;
+/* The bar's window while it closes: visible and key as it says so. */
+static NSWindow *WinUIThemeSessionLeavingWindow = nil;
+/* How often a window became key while a session was on, and how often of
+   those inside the hiding of a menu's window. */
+static NSUInteger WinUIThemeKeyChanges = 0;
+static NSUInteger WinUIThemeKeyChangesInHiding = 0;
+
 static void WinUIThemeEndMenuBarSession(void);
 static void WinUIThemeSessionHoverItem(NSUInteger level, NSInteger index);
 static void WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFirst);
@@ -433,6 +444,7 @@ static const NSTimeInterval WinUIThemeSubmenuAimDelay = 0.3;
 
 @interface WinUIThemeMenuBarSessionObserver : NSObject
 + (void) windowWillLeave: (NSNotification *)notification;
++ (void) windowBecameKey: (NSNotification *)notification;
 + (void) hoverSettled: (id)unused;
 + (void) checkForeground: (NSTimer *)timer;
 @end
@@ -440,9 +452,43 @@ static const NSTimeInterval WinUIThemeSubmenuAimDelay = 0.3;
 @implementation WinUIThemeMenuBarSessionObserver
 + (void) windowWillLeave: (NSNotification *)notification
 {
-  if ([notification object] == [WinUIThemeSessionBar window])
+  NSString *name = [notification name];
+  NSWindow *outerLeaving = WinUIThemeSessionLeavingWindow;
+
+  if ([notification object] != [WinUIThemeSessionBar window])
+    {
+      return;
+    }
+  /* Lost as this session's own menus close: WinUIThemeCloseSessionMenus
+     sees to it once they have. */
+  if (WinUIThemeSessionClosing == WinUIThemeSessionSerial
+      && [name isEqualToString: NSWindowDidResignKeyNotification])
+    {
+      return;
+    }
+  if ([name isEqualToString: NSWindowWillCloseNotification])
+    {
+      WinUIThemeSessionLeavingWindow = [notification object];
+    }
+  NS_DURING
     {
       WinUIThemeEndMenuBarSession();
+    }
+  NS_HANDLER
+    {
+      WinUIThemeSessionLeavingWindow = outerLeaving;
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeSessionLeavingWindow = outerLeaving;
+}
+
++ (void) windowBecameKey: (NSNotification *)notification
+{
+  WinUIThemeKeyChanges++;
+  if (WinUIThemeMenuWindowIsHiding())
+    {
+      WinUIThemeKeyChangesInHiding++;
     }
 }
 
@@ -587,40 +633,57 @@ WinUIThemeMenuBarOverflowSelected(NSMenuView *bar)
           && WinUIThemeSessionIndex == WinUIThemeMenuBarShownCount(bar, fold));
 }
 
-/* Closes the open menus from `level` in; the item whose submenu closed
-   stays highlighted, and so does the bar's title. */
-static void
-WinUIThemeCloseSessionMenus(NSUInteger level)
+/* Whether the session `serial` is still the one that's on. */
+static BOOL
+WinUIThemeSessionIsCurrent(NSUInteger serial)
 {
-  NSMenuView *bar = WinUIThemeSessionBar;
+  return WinUIThemeSessionBar != nil && WinUIThemeSessionSerial == serial;
+}
 
-  if (level >= [WinUIThemeSessionMenus count])
-    {
-      return;
-    }
+/* Closes the open menus from `level` in; the item whose submenu closed
+   stays highlighted, and so does the bar's title. Hiding a menu can call
+   out to the app, which may end this session or start another: what closes
+   is taken out of the session's state first, and the state is only touched
+   again if the session is still on. */
+static void
+WinUIThemeCloseSessionMenusFrom(NSUInteger level, NSUInteger serial)
+{
+  NSMenuView *bar = AUTORELEASE(RETAIN(WinUIThemeSessionBar));
+  NSMenuView *parentView = nil;
+  NSMenu *overflow = nil;
+
   if (level > 0)
     {
-      NSMenuView *parentView = [[WinUIThemeSessionMenus objectAtIndex: level - 1] menuRepresentation];
+      parentView = [[WinUIThemeSessionMenus objectAtIndex: level - 1] menuRepresentation];
+      parentView = AUTORELEASE(RETAIN(parentView));
+    }
+  else
+    {
+      overflow = WinUIThemeSessionOverflow;
+      WinUIThemeSessionOverflow = nil;
+    }
+  [WinUIThemeSessionMenus removeObjectsInRange:
+    NSMakeRange(level, [WinUIThemeSessionMenus count] - level)];
+
+  if (parentView != nil)
+    {
       NSInteger highlighted = [parentView highlightedItemIndex];
 
       [parentView detachSubmenu];
       [parentView setHighlightedItemIndex: highlighted];
     }
-  else if (WinUIThemeSessionOverflow != nil)
+  else if (overflow != nil)
     {
-      [[WinUIThemeSessionOverflow menuRepresentation] detachSubmenu];
-      [WinUIThemeSessionOverflow close];
-      WinUIThemeRetireOverflow(WinUIThemeSessionOverflow);
-      WinUIThemeSessionOverflow = nil;
+      [[overflow menuRepresentation] detachSubmenu];
+      [overflow close];
+      WinUIThemeRetireOverflow(overflow);
       [bar setNeedsDisplay: YES];
     }
   else
     {
       [bar detachSubmenu];
     }
-  [WinUIThemeSessionMenus removeObjectsInRange:
-    NSMakeRange(level, [WinUIThemeSessionMenus count] - level)];
-  if (level == 0 && bar != nil)
+  if (level == 0 && WinUIThemeSessionIsCurrent(serial))
     {
       WinUIThemeMenuBarFold fold = WinUIThemeMenuBarFolding(bar);
 
@@ -629,10 +692,114 @@ WinUIThemeCloseSessionMenus(NSUInteger level)
     }
 }
 
+/* Gives the key window back to `window`, the bar's, when hiding the
+   session's menus handed it on by itself. That is taken as shown only when,
+   since the closing began, exactly one window became key, it did so inside
+   the hiding of a menu's window, and it still is. Any other change is the
+   app's or the user's, and stays. This goes by when the change came, not by
+   who made it: an app that makes the same window key itself just then, or a
+   click delivered inside the hiding, looks the same and is undone. Each
+   step may call out, so what it relies on is looked at again before the
+   next. */
+static void
+WinUIThemeTakeBackKeyWindow(NSWindow *window, NSUInteger serial, NSUInteger changes,
+                            NSUInteger hidingChanges, BOOL wasMain)
+{
+  NSWindow *taker = [NSApp keyWindow];
+
+  if (WinUIThemeSessionIsCurrent(serial) == NO
+      || window == WinUIThemeSessionLeavingWindow
+      || taker == nil || taker == window
+      || WinUIThemeKeyChanges != changes + 1
+      || WinUIThemeKeyChangesInHiding != hidingChanges + 1
+      || [window isVisible] == NO
+      || WinUIThemeAppIsForeground() == NO)
+    {
+      return;
+    }
+  changes = WinUIThemeKeyChanges;
+  [window makeKeyWindow];
+  if (WinUIThemeSessionIsCurrent(serial) == NO || WinUIThemeKeyChanges != changes + 1
+      || [window isKeyWindow] == NO || [window isVisible] == NO
+      || WinUIThemeAppIsForeground() == NO)
+    {
+      return;
+    }
+  if (wasMain && [NSApp mainWindow] == taker)
+    {
+      [window makeMainWindow];
+      if (WinUIThemeSessionIsCurrent(serial) == NO || WinUIThemeKeyChanges != changes + 1
+          || [window isKeyWindow] == NO || [window isVisible] == NO
+          || WinUIThemeAppIsForeground() == NO)
+        {
+          return;
+        }
+    }
+  [window orderFront: nil];
+}
+
+/* Closes the open menus from `level` in, the bar's window staying key.
+
+   A menu's window can have the foreground on Windows (libs-back's
+   -orderwindow::: gives it), and hiding the window in front makes Windows
+   activate another one, which libs-back makes key at once, inside the
+   hiding. With another window of the app taking over, the session, told
+   its window had left, ended inside its own closing and raised; an item
+   picked then didn't run, and libs-gui drops the exception silently.
+   Reproduced on X11 with that hand-over imitated. It fits the picks lost
+   from a second window's "..." menu in Invito Agent Workforce (build 19,
+   2026-12-23), but hasn't been confirmed on Windows.
+
+   So this session's window losing the key window to its own closing doesn't
+   end it here (windowWillLeave:); the window takes it back where that can
+   be told from any other change, and the session ends if it stays lost. */
+static void
+WinUIThemeCloseSessionMenus(NSUInteger level)
+{
+  NSUInteger serial = WinUIThemeSessionSerial;
+  NSUInteger changes = WinUIThemeKeyChanges;
+  NSUInteger hidingChanges = WinUIThemeKeyChangesInHiding;
+  NSUInteger outerClosing = WinUIThemeSessionClosing;
+  NSWindow *window = nil;
+  BOOL wasKey = NO;
+  BOOL wasMain = NO;
+
+  if (level >= [WinUIThemeSessionMenus count])
+    {
+      return;
+    }
+  window = RETAIN([WinUIThemeSessionBar window]);
+  wasKey = [window isKeyWindow];
+  wasMain = [window isMainWindow];
+  WinUIThemeSessionClosing = serial;
+  NS_DURING
+    {
+      WinUIThemeCloseSessionMenusFrom(level, serial);
+      if (wasKey && [window isKeyWindow] == NO)
+        {
+          WinUIThemeTakeBackKeyWindow(window, serial, changes, hidingChanges, wasMain);
+        }
+    }
+  NS_HANDLER
+    {
+      WinUIThemeSessionClosing = outerClosing;
+      RELEASE(window);
+      [localException raise];
+    }
+  NS_ENDHANDLER
+  WinUIThemeSessionClosing = outerClosing;
+  if (wasKey && [window isKeyWindow] == NO && WinUIThemeSessionIsCurrent(serial))
+    {
+      WinUIThemeEndMenuBarSession();
+    }
+  RELEASE(window);
+}
+
 static void
 WinUIThemeEndMenuBarSession(void)
 {
   NSMenuView *bar = WinUIThemeSessionBar;
+  NSUInteger serial = WinUIThemeSessionSerial;
 
   if (bar == nil)
     {
@@ -641,6 +808,11 @@ WinUIThemeEndMenuBarSession(void)
   [WinUIThemeSessionForegroundTimer invalidate];
   DESTROY(WinUIThemeSessionForegroundTimer);
   WinUIThemeCloseSessionMenus(0);
+  /* Ended already, or replaced, by what the closing called. */
+  if (WinUIThemeSessionIsCurrent(serial) == NO)
+    {
+      return;
+    }
   [bar setHighlightedItemIndex: -1];
   if (WinUIThemeSessionBarTracksMoves == NO)
     {
@@ -669,6 +841,7 @@ WinUIThemeBeginMenuBarSession(NSMenuView *bar, BOOL accessKeys)
     {
       WinUIThemeSessionMenus = [NSMutableArray new];
     }
+  WinUIThemeSessionSerial++;
   WinUIThemeSessionBar = RETAIN(bar);
   WinUIThemeSessionAccessKeys = accessKeys;
   WinUIThemeSessionIndex = -1;
@@ -683,6 +856,10 @@ WinUIThemeBeginMenuBarSession(NSMenuView *bar, BOOL accessKeys)
              selector: @selector(windowWillLeave:)
                  name: NSWindowWillCloseNotification
                object: window];
+  [center addObserver: [WinUIThemeMenuBarSessionObserver class]
+             selector: @selector(windowBecameKey:)
+                 name: NSWindowDidBecomeKeyNotification
+               object: nil];
   /* Dragging or resizing the window (its title bar is Windows', which the
      gui doesn't see pressed) closes the menus, as a press outside them
      does; they don't stay behind on the screen. */
@@ -776,8 +953,13 @@ WinUIThemeSelectBarStopInSwap(NSInteger index, BOOL open, BOOL highlightFirst)
   NSMenu *barMenu = [bar menu];
   WinUIThemeMenuBarFold fold = WinUIThemeMenuBarFolding(bar);
   NSInteger shown = WinUIThemeMenuBarShownCount(bar, fold);
+  NSUInteger serial = WinUIThemeSessionSerial;
 
   WinUIThemeCloseSessionMenus(0);
+  if (WinUIThemeSessionIsCurrent(serial) == NO)
+    {
+      return;
+    }
   WinUIThemeSessionIndex = index;
   if (index >= shown)
     {
@@ -859,6 +1041,7 @@ WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFi
   NSMenu *menu = [WinUIThemeSessionMenus objectAtIndex: level];
   NSMenuView *view = [menu menuRepresentation];
   NSMenu *submenu = [(NSMenuItem *)[menu itemAtIndex: index] submenu];
+  NSUInteger serial = WinUIThemeSessionSerial;
 
   if (submenu != nil && level + 1 < [WinUIThemeSessionMenus count]
       && [WinUIThemeSessionMenus objectAtIndex: level + 1] == submenu
@@ -876,8 +1059,11 @@ WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFi
   NS_DURING
     {
       WinUIThemeCloseSessionMenus(level + 1);
-      [view setHighlightedItemIndex: index];
-      if (submenu != nil)
+      if (WinUIThemeSessionIsCurrent(serial))
+        {
+          [view setHighlightedItemIndex: index];
+        }
+      if (submenu != nil && WinUIThemeSessionIsCurrent(serial))
         {
           [view attachSubmenuForItemAtIndex: index];
           [[[submenu menuRepresentation] window] setAcceptsMouseMovedEvents: YES];
@@ -897,6 +1083,130 @@ WinUIThemeOpenSessionSubmenu(NSUInteger level, NSInteger index, BOOL highlightFi
   WinUIThemeEndMenuSwap();
 }
 
+/* The window an action's receiver belongs to and goes with: itself, a
+   view's, or `window` for that window's delegate and controller; nil for
+   the app's own (NSApp, its delegate). */
+static NSWindow *
+WinUIThemeWindowOfReceiver(id receiver, NSWindow *window)
+{
+  if ([receiver isKindOfClass: [NSWindow class]])
+    {
+      return receiver;
+    }
+  if ([receiver isKindOfClass: [NSView class]])
+    {
+      return [(NSView *)receiver window];
+    }
+  if (receiver != nil && (receiver == [window delegate] || receiver == [window windowController]))
+    {
+      return window;
+    }
+  return nil;
+}
+
+/* The window a pick's receiver belongs to, for as long as the pick lasts:
+   whether it was on the screen then, and whether it has closed since, which
+   a window that wasn't doesn't show otherwise. */
+@interface WinUIThemePickOwner : NSObject
+{
+@public
+  NSWindow *window;
+  BOOL shown;
+  BOOL closed;
+}
+- (id) initWithWindow: (NSWindow *)aWindow;
+- (void) stop;
+@end
+
+@implementation WinUIThemePickOwner
+
+- (id) initWithWindow: (NSWindow *)aWindow
+{
+  if ((self = [super init]) != nil && aWindow != nil)
+    {
+      window = RETAIN(aWindow);
+      shown = [aWindow isVisible];
+      [[NSNotificationCenter defaultCenter] addObserver: self
+                                               selector: @selector(windowWillClose:)
+                                                   name: NSWindowWillCloseNotification
+                                                 object: aWindow];
+    }
+  return self;
+}
+
+- (void) windowWillClose: (NSNotification *)notification
+{
+  closed = YES;
+}
+
+- (void) stop
+{
+  [[NSNotificationCenter defaultCenter] removeObserver: self];
+}
+
+- (void) dealloc
+{
+  [self stop];
+  RELEASE(window);
+  DEALLOC
+}
+
+@end
+
+/* Whether `item`, picked in `window`, can still run as it was picked: it is
+   in the menu, enabled and unchanged, and its receiver, looked up or the
+   item's own target, hasn't left its window (`owner`, whose window is nil
+   for the app's own), nor gone with it. A window that wasn't on the screen
+   at the pick needn't be, unless it closed: an item may be there to show
+   it. */
+static BOOL
+WinUIThemePickedItemStands(NSMenu *menu, NSMenuItem *item, SEL action, id target,
+                           id receiver, NSWindow *window, WinUIThemePickOwner *owner)
+{
+  if ([[menu itemArray] indexOfObjectIdenticalTo: item] == NSNotFound
+      || [item isEnabled] == NO || [item action] != action || [item target] != target)
+    {
+      return NO;
+    }
+  if (action != NULL && receiver == nil)
+    {
+      return NO;
+    }
+  return owner->window == nil
+    || (owner->closed == NO
+        && WinUIThemeWindowOfReceiver(receiver, window) == owner->window
+        && (owner->shown == NO || [owner->window isVisible]));
+}
+
+/* Runs `item` of `menu`, picked in `window` before the menus closed, with
+   the action, target and receiver it had then. Closing them can call out to
+   the app and change the key window, so nothing is looked up again, and the
+   item runs only if it still stands, asked again after the notification that
+   it will. It is sent as -performActionForItemAtIndex: does, but to that
+   receiver, and the item isn't touched: the action may remove or retarget
+   it. Observers see no notification for an item dropped before it, and both
+   for one dropped after. The caller holds on to all of them. */
+static void
+WinUIThemeRunPickedItem(NSMenu *menu, NSMenuItem *item, SEL action, id target,
+                        id receiver, NSWindow *window, WinUIThemePickOwner *owner)
+{
+  NSNotificationCenter *center = [NSNotificationCenter defaultCenter];
+  NSDictionary *info = nil;
+
+  if (WinUIThemePickedItemStands(menu, item, action, target, receiver, window, owner) == NO)
+    {
+      return;
+    }
+  info = [NSDictionary dictionaryWithObject: item forKey: @"MenuItem"];
+  [center postNotificationName: NSMenuWillSendActionNotification object: menu userInfo: info];
+  if (action != NULL
+      && WinUIThemePickedItemStands(menu, item, action, target, receiver, window, owner))
+    {
+      [NSApp sendAction: action to: receiver from: item];
+    }
+  [center postNotificationName: NSMenuDidSendActionNotification object: menu userInfo: info];
+}
+
 /* Picks item `index` of the open menu at `level`: opens its submenu, or
    closes the menus and runs it. */
 static void
@@ -904,6 +1214,11 @@ WinUIThemeActivateSessionItem(NSUInteger level, NSInteger index, BOOL highlightF
 {
   NSMenu *menu = [WinUIThemeSessionMenus objectAtIndex: level];
   NSMenuItem *item = (NSMenuItem *)[menu itemAtIndex: index];
+  NSWindow *window = nil;
+  WinUIThemePickOwner *owner = nil;
+  SEL action = NULL;
+  id target = nil;
+  id receiver = nil;
 
   if ([item hasSubmenu])
     {
@@ -915,23 +1230,47 @@ WinUIThemeActivateSessionItem(NSUInteger level, NSInteger index, BOOL highlightF
       return;
     }
   RETAIN(menu);
+  RETAIN(item);
+  window = RETAIN([WinUIThemeSessionBar window]);
+  action = [item action];
+  target = RETAIN([item target]);
+  receiver = target;
+  if (target == nil && action != NULL)
+    {
+      receiver = [NSApp targetForAction: action];
+    }
+  RETAIN(receiver);
+  owner = [[WinUIThemePickOwner alloc]
+            initWithWindow: WinUIThemeWindowOfReceiver(receiver, window)];
   /* The "..." menu's copies stay while the action runs (above). */
   WinUIThemeOverflowActionDepth++;
   NS_DURING
     {
       WinUIThemeEndMenuBarSession();
-      [menu performActionForItemAtIndex: index];
+      WinUIThemeRunPickedItem(menu, item, action, target, receiver, window, owner);
     }
   NS_HANDLER
     {
       WinUIThemeOverflowActionDepth--;
       RELEASE(menu);
+      RELEASE(item);
+      RELEASE(window);
+      [owner stop];
+      RELEASE(owner);
+      RELEASE(target);
+      RELEASE(receiver);
       WinUIThemeScheduleRetiredRelease();
       [localException raise];
     }
   NS_ENDHANDLER
   WinUIThemeOverflowActionDepth--;
   RELEASE(menu);
+  RELEASE(item);
+  RELEASE(window);
+  [owner stop];
+  RELEASE(owner);
+  RELEASE(target);
+  RELEASE(receiver);
   WinUIThemeScheduleRetiredRelease();
 }
 

@@ -770,6 +770,7 @@ static const NSTimeInterval WinUIThemeMenuSwapWindow = 0.25;
    (QuirkProbe menu-swap-stays-drawn). So the old one goes a little later,
    or as soon as any menu closes otherwise. */
 static NSUInteger WinUIThemeMenuSwapDepth = 0;
+static NSUInteger WinUIThemeMenuHidingDepth = 0;
 static NSMutableArray *WinUIThemeMenuSwapClosed = nil;
 static const NSTimeInterval WinUIThemeMenuSwapLinger = 0.15;
 
@@ -803,6 +804,12 @@ WinUIThemeHideClosedMenus(void)
   WinUIThemeHideClosedMenus();
 }
 @end
+
+BOOL
+WinUIThemeMenuWindowIsHiding(void)
+{
+  return WinUIThemeMenuHidingDepth > 0;
+}
 
 void
 WinUIThemeBeginMenuSwap(void)
@@ -1002,7 +1009,22 @@ typedef void (*OrderWindowIMP)(id, SEL, NSWindowOrderingMode, NSInteger);
       cloaked = WinUIThemeWindowIntegrationCloak(window, YES);
       [window setAlphaValue: cloaked ? 1.0 : 0.0];
     }
-  if (originalIMP != NULL)
+  if (originalIMP != NULL && place == NSWindowOut && WinUIThemeWindowIsMenuPanel(window))
+    {
+      WinUIThemeMenuHidingDepth++;
+      NS_DURING
+        {
+          originalIMP(self, _cmd, place, otherWin);
+        }
+      NS_HANDLER
+        {
+          WinUIThemeMenuHidingDepth--;
+          [localException raise];
+        }
+      NS_ENDHANDLER
+      WinUIThemeMenuHidingDepth--;
+    }
+  else if (originalIMP != NULL)
     {
       originalIMP(self, _cmd, place, otherWin);
     }
