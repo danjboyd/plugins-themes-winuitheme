@@ -230,7 +230,6 @@
   .tr-nav-item-pill { width: 3px; height: 16px; border-radius: 2px; }
   .tr-nav-item-selected-yes { background-color: var(--tr-nav-selected); }
   .tr-nav-item-selected-yes .tr-nav-item-title { color: var(--tr-nav-selected-text); }
-  .tr-nav-item-selected-yes .tr-nav-item-key { color: var(--tr-nav-selected-text); }
   .tr-nav-item-selected-yes .tr-nav-item-pill { background-color: var(--tr-nav-selected-mark); }
   .tr-nav-item-icon { width: 16px; height: 16px; }
   .tr-nav-item-icon- { display: none; }
@@ -239,7 +238,10 @@
                        border-radius: 999px; background-color: var(--tr-accent); }
   .tr-nav-item-badge-label { color: var(--tr-accent-text); font-size: 11px; }
   .tr-nav-item-badge- { display: none; }
-  .tr-nav-item-key { color: var(--tr-muted); font-size: 12px; }
+  /* NavigationView shows no shortcut on an item: its KeyboardAccelerator
+     is in the tooltip, and the letters read as content (cssbox review
+     12-21, item 1). The key stays a prop, matching the fallback pack. */
+  .tr-nav-item-key { display: none; }
 
   /* switch-row: a SettingsCard with a ToggleSwitch at its end, the same
      card as a list-row (the whole row toggles). */
@@ -311,6 +313,15 @@
   .tr-form-actions-hint { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; gap: 4px; }
   .tr-form-actions-buttons { align-items: center; gap: 8px; flex-shrink: 0; }
   .tr-form-actions-buttons button { min-width: 120px; }
+
+  /* status-bar (Trellis 0.14): WinUI has no status bar control, so a strip
+     of CommandBar height (40 px) on the layer fill, divided from the content
+     by its stroke, with body text and the children at the end (cssbox
+     review 12-21, item 8). Older Trellis pins skip the role. */
+  .tr-status-bar { align-items: center; gap: 8px; min-height: 40px; padding: 0 12px;
+                   background-color: var(--tr-layer); border-top: 1px solid var(--tr-border); }
+  .tr-status-bar-text { flex-grow: 1; flex-shrink: 1; min-width: 0; color: var(--tr-muted); font-size: 12px; }
+  .tr-status-bar-end { align-items: center; gap: 8px; flex-shrink: 0; }
 
   /* kbd: a keycap, as WinUI shows a KeyboardAccelerator's keys: a small
      4 px-rounded box on the layer fill, its bottom edge heavier. */
@@ -522,6 +533,13 @@
   <row class="tr-form-actions">
     <row class="tr-form-actions-hint"><slot name="hint"/></row>
     <row class="tr-form-actions-buttons"><slot/></row>
+  </row>
+</component>
+<component name="status-bar" description="A line of status along the window's foot (Trellis 0.14)">
+  <prop name="text" type="string" default=""/>
+  <row class="tr-status-bar">
+    <label id="tr-status-bar-text" class="tr-status-bar-text">{text}</label>
+    <row class="tr-status-bar-end"><slot/></row>
   </row>
 </component>
 <component name="kbd" description="A key, as on the keyboard (a keycap)">
