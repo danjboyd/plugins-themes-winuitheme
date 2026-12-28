@@ -10349,6 +10349,37 @@ QuirkProbeContrastRatio(NSColor *one, NSColor *two)
     }
 }
 
+/* A menu's check column holds WinUI's check glyph at the chevron's size,
+   12pt for 14pt text and growing with it (21pt at 225%); libs-gui's
+   NSMenuCheckmark bitmap kept it about 12pt beside 27.5pt text (#789).
+   Measured without drawing: the menu view's state column. */
+- (void) checkLargeTextMenuCheck
+{
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"QuirkProbe Check"]);
+  NSMenuView *view = AUTORELEASE([[NSMenuView alloc] initWithFrame: NSMakeRect(0, 0, 200, 100)]);
+  NSMenuItem *item = AUTORELEASE([[NSMenuItem alloc] initWithTitle: @"Word Wrap" action: NULL keyEquivalent: @""]);
+  NSFont *font = [NSFont menuFontOfSize: 0];
+  CGFloat expected = MAX(12.0, round(12.0 * [font pointSize] / 14.0));
+  CGFloat column;
+  NSString *detail;
+
+  [menu addItem: item];
+  [item setState: NSOnState];
+  [view setMenu: menu];
+  [view sizeToFit];
+  column = [view stateImageWidth];
+  detail = [NSString stringWithFormat: @"the check column is %.1fpt for %.1fpt menu text; expected at least %.0f",
+                     column, [font pointSize], expected];
+  if (column + 0.01 >= expected)
+    {
+      [self pass: @"large-text-menu-check" detail: detail];
+    }
+  else
+    {
+      [self fail: @"large-text-menu-check" detail: detail];
+    }
+}
+
 /* -sizeToFit and -cellSize measure with the theme's drawing geometry
    (issue #14): a control sized to fit shows as much of its title as one
    200pt wider, and a narrow button's padding gives way before its title.
