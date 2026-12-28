@@ -17057,16 +17057,13 @@ QuirkProbeStrongestContrast(NSBitmapImageRep *rep, NSRect area)
   after = QuirkProbeMeasureIn(QuirkProbeRender(icons), QuirkProbeIsMagenta, NSZeroRect);
   [window orderOut: nil];
 
-  /* The plain --high-contrast palette has GrayText in the same ink as the
-     text, so its labels can't dim; a contrast theme has its own colour. */
+  /* Every palette dims a disabled label, the plain --high-contrast one
+     too: its GrayText is Windows' contrast grey, not the text's ink. */
   if (before.count == 0)
     {
       [self fail: @"segment-disabled-dims" detail: @"the icons drew no magenta while enabled"];
     }
-  else if (after.count != 0
-           || ((QuirkProbeHasArgument(@"--high-contrast", nil) == NO
-                || QuirkProbeHasArgument(@"--contrast-theme", nil))
-               && labelAfter >= labelBefore))
+  else if (after.count != 0 || labelAfter >= labelBefore)
     {
       [self fail: @"segment-disabled-dims" detail: [NSString stringWithFormat:
         @"disabled: %lu px of full-strength icon (was %lu), label contrast %lu (was %lu)",

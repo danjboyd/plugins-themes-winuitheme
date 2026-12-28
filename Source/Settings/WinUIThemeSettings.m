@@ -552,16 +552,20 @@ WinUIThemeContrastColorsFromThemeFile(NSString *path)
 
 /* High contrast forced on (WinUIThemeHighContrast, --high-contrast)
    without Windows' being on: black on white, or white on black in the dark
-   scheme, with the highlight in the text colour. */
+   scheme, with the highlight in the text colour. Disabled text is a grey,
+   as in Windows' own contrast themes (Desert's #6D6D6D on white, 5.3:1;
+   Aquatic's #A6A6A6 on black, 8.6:1): in the text's own ink a disabled
+   control looked the same as an enabled one. */
 static NSDictionary *
 WinUIThemeContrastColorsForScheme(BOOL dark)
 {
   NSColor *back = dark ? [NSColor blackColor] : [NSColor whiteColor];
   NSColor *ink = dark ? [NSColor whiteColor] : [NSColor blackColor];
+  NSColor *gray = dark ? WinUIThemeContrastRGB(166, 166, 166) : WinUIThemeContrastRGB(109, 109, 109);
 
   return [NSDictionary dictionaryWithObjectsAndKeys:
     back, @"Window", ink, @"WindowText", ink, @"Hilight", back, @"HilightText",
-    ink, @"HotTrackingColor", ink, @"GrayText", back, @"ButtonFace", ink, @"ButtonText",
+    ink, @"HotTrackingColor", gray, @"GrayText", back, @"ButtonFace", ink, @"ButtonText",
     nil];
 }
 
