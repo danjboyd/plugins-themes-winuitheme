@@ -227,14 +227,17 @@ WinUIThemeViewIsActive(NSView *view)
   return (window != nil ? [window isKeyWindow] : NO);
 }
 
+/* A chevron at most maxWidth wide, stroked lineWidth thick. */
 static void
-WinUIThemeDrawMenuChevron(NSRect rect,
-                          WinUIThemeMenuChevronDirection direction,
-                          NSColor *color)
+WinUIThemeDrawMenuChevronSized(NSRect rect,
+                               WinUIThemeMenuChevronDirection direction,
+                               NSColor *color,
+                               CGFloat maxWidth,
+                               CGFloat lineWidth)
 {
   NSBezierPath *path = [NSBezierPath bezierPath];
   NSPoint center = NSMakePoint(NSMidX(rect), NSMidY(rect));
-  CGFloat width = MAX(4.0, MIN(7.0, floor(MIN(rect.size.width, rect.size.height) * 0.45)));
+  CGFloat width = MAX(4.0, MIN(maxWidth, floor(MIN(rect.size.width, rect.size.height) * 0.45)));
   CGFloat height = MAX(3.0, width * 0.58);
 
   switch (direction)
@@ -265,11 +268,30 @@ WinUIThemeDrawMenuChevron(NSRect rect,
         break;
     }
 
-  [path setLineWidth: 1.5];
+  [path setLineWidth: lineWidth];
   [path setLineJoinStyle: NSRoundLineJoinStyle];
   [path setLineCapStyle: NSRoundLineCapStyle];
   [color set];
   [path stroke];
+}
+
+static void
+WinUIThemeDrawMenuChevron(NSRect rect,
+                          WinUIThemeMenuChevronDirection direction,
+                          NSColor *color)
+{
+  WinUIThemeDrawMenuChevronSized(rect, direction, color, 7.0, 1.5);
+}
+
+/* A menu item's submenu chevron: 12pt for 14pt text, as MenuFlyoutItem's
+   12px glyph, growing with the menu font as Windows' text size grows it
+   (21pt at 225%). It stayed 12pt, a speck beside 27.5pt text. */
+static CGFloat
+WinUIThemeMenuGlyphSize(NSFont *font)
+{
+  CGFloat size = (font != nil) ? [font pointSize] : 14.0;
+
+  return MAX(12.0, round(12.0 * size / 14.0));
 }
 
 static NSImage *
@@ -2298,7 +2320,10 @@ WinUIThemeScreenUnderPointer(void)
     {
       /* MenuFlyoutItem: 24pt between the text and the accelerator, and
          padding after it. */
-      width = MAX(width, 12.0) + WinUIThemeMenuKeyEquivalentGap + WinUIThemeMenuKeyEquivalentTrailing;
+      NSFont *font = [cell font] != nil ? [cell font] : [NSFont menuFontOfSize: 0.0];
+
+      width = MAX(width, WinUIThemeMenuGlyphSize(font)) + WinUIThemeMenuKeyEquivalentGap
+        + WinUIThemeMenuKeyEquivalentTrailing;
     }
   return width;
 }
@@ -2354,9 +2379,15 @@ WinUIThemeScreenUnderPointer(void)
 
   if ([[cell menuItem] hasSubmenu])
     {
-      WinUIThemeDrawMenuChevron(NSMakeRect(NSMaxX(keyRect) - 12.0, NSMidY(keyRect) - 6.0, 12.0, 12.0),
-                                WinUIThemeMenuChevronRight,
-                                color);
+      NSFont *font = [cell font] != nil ? [cell font] : [NSFont menuFontOfSize: 0.0];
+      CGFloat glyph = WinUIThemeMenuGlyphSize(font);
+
+      WinUIThemeDrawMenuChevronSized(NSMakeRect(NSMaxX(keyRect) - glyph, NSMidY(keyRect) - glyph / 2.0,
+                                                glyph, glyph),
+                                     WinUIThemeMenuChevronRight,
+                                     color,
+                                     7.0 * glyph / 12.0,
+                                     1.5 * glyph / 12.0);
     }
   else
     {
