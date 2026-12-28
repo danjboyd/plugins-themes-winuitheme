@@ -46,6 +46,9 @@ $configurationArguments = @{
   "light"         = @("--mode", "light")
   "dark"          = @("--mode", "dark")
   "high-contrast" = @("--mode", "light", "--high-contrast", "yes")
+  # Forced high contrast in the dark scheme, white on black (large-text
+  # audit, 2026-12-28). Not in the default list.
+  "high-contrast-dark" = @("--mode", "dark", "--high-contrast", "yes")
   "light-150"     = @("--mode", "light", "--scale", "1.5")
   # Dark at 150% (#209): card fills and washes at a scaled desktop. Not in
   # the default list; run it with -Configuration dark-150.

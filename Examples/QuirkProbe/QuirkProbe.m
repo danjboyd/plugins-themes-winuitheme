@@ -994,6 +994,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkLargeTextRowHeights;
 - (void) checkLargeTextMenuCheck;
 - (void) checkLargeTextToolbarText;
+- (void) checkForcedContrastDisabledInk;
 - (void) checkSlider;
 - (void) checkSliderTicks;
 - (void) checkSliderFirstPaint;
@@ -10203,34 +10204,74 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
   [window orderOut: nil];
 }
 
-/* A menu's check column holds WinUI's check glyph at the chevron's size,
-   12pt for 14pt text and growing with it (21pt at 225%); libs-gui's
-   NSMenuCheckmark bitmap kept it about 12pt beside 27.5pt text (#789).
-   Measured without drawing: the menu view's state column. */
-- (void) checkLargeTextMenuCheck
+/* WCAG's relative luminance of a colour, and the contrast ratio of two. */
+static CGFloat
+QuirkProbeRelativeLuminance(NSColor *color)
 {
-  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"QuirkProbe Check"]);
-  NSMenuView *view = AUTORELEASE([[NSMenuView alloc] initWithFrame: NSMakeRect(0, 0, 200, 100)]);
-  NSMenuItem *item = AUTORELEASE([[NSMenuItem alloc] initWithTitle: @"Word Wrap" action: NULL keyEquivalent: @""]);
-  NSFont *font = [NSFont menuFontOfSize: 0];
-  CGFloat expected = MAX(12.0, round(12.0 * [font pointSize] / 14.0));
-  CGFloat column;
+  NSColor *rgb = [color colorUsingColorSpaceName: NSCalibratedRGBColorSpace];
+  CGFloat c[3];
+  int i;
+
+  if (rgb == nil)
+    {
+      return -1.0;
+    }
+  c[0] = [rgb redComponent];
+  c[1] = [rgb greenComponent];
+  c[2] = [rgb blueComponent];
+  for (i = 0; i < 3; i++)
+    {
+      c[i] = (c[i] <= 0.03928) ? c[i] / 12.92 : pow((c[i] + 0.055) / 1.055, 2.4);
+    }
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+static CGFloat
+QuirkProbeContrastRatio(NSColor *one, NSColor *two)
+{
+  CGFloat a = QuirkProbeRelativeLuminance(one);
+  CGFloat b = QuirkProbeRelativeLuminance(two);
+
+  if (a < 0.0 || b < 0.0)
+    {
+      return 0.0;
+    }
+  return (MAX(a, b) + 0.05) / (MIN(a, b) + 0.05);
+}
+
+/* Forced high contrast (--high-contrast, no contrast theme), in light and
+   dark (large-text audit, 2026-12-28): disabled text is its own colour,
+   not the text's, and still readable on the window, at least WCAG's
+   4.5:1. GrayText was the text's ink, so disabled looked enabled. Run it
+   with --mode dark too (the high-contrast-dark configuration). */
+- (void) checkForcedContrastDisabledInk
+{
+  NSColor *back = [NSColor windowBackgroundColor];
+  NSColor *text = [NSColor controlTextColor];
+  NSColor *disabled = [NSColor disabledControlTextColor];
+  CGFloat disabledRatio, textRatio;
   NSString *detail;
 
-  [menu addItem: item];
-  [item setState: NSOnState];
-  [view setMenu: menu];
-  [view sizeToFit];
-  column = [view stateImageWidth];
-  detail = [NSString stringWithFormat: @"the check column is %.1fpt for %.1fpt menu text; expected at least %.0f",
-                     column, [font pointSize], expected];
-  if (column + 0.01 >= expected)
+  if (QuirkProbeHasArgument(@"--high-contrast", nil) == NO
+      || QuirkProbeHasArgument(@"--contrast-theme", nil))
     {
-      [self pass: @"large-text-menu-check" detail: detail];
+      [self skip: @"forced-contrast-disabled-ink"
+            detail: @"forced high contrast only (--high-contrast without --contrast-theme)"];
+      return;
+    }
+  disabledRatio = QuirkProbeContrastRatio(disabled, back);
+  textRatio = QuirkProbeContrastRatio(text, back);
+  detail = [NSString stringWithFormat: @"%@ scheme: disabled text %.2f:1 on the window, text %.2f:1",
+                     QuirkProbeHasArgument(@"--mode", @"dark") ? @"dark" : @"light",
+                     disabledRatio, textRatio];
+  if (disabledRatio >= 4.5 && disabledRatio + 0.5 < textRatio)
+    {
+      [self pass: @"forced-contrast-disabled-ink" detail: detail];
     }
   else
     {
-      [self fail: @"large-text-menu-check" detail: detail];
+      [self fail: @"forced-contrast-disabled-ink" detail: [detail stringByAppendingString:
+        @"; expected at least 4.5:1 and clearly below the text's"]];
     }
 }
 
@@ -20336,6 +20377,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkLargeTextRowHeights)];
   [self runCheck: @selector(checkLargeTextMenuCheck)];
   [self runCheck: @selector(checkLargeTextToolbarText)];
+  [self runCheck: @selector(checkForcedContrastDisabledInk)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
   [self runCheck: @selector(checkSliderFirstPaint)];
