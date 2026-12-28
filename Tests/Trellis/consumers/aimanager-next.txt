@@ -14,10 +14,10 @@ kind button close         # 2
 kind button destructive   # 1
 kind label body-strong    # 16
 kind label title          # 5
-optional kind label dim             # 35: Trellis's own dim label
-optional kind label caption-heading # 5
+kind label dim             # 35
+kind label caption-heading # 5
 kind view-switcher scope
-optional kind view-switcher view
+optional kind view-switcher view  # deliberate: stays the Segmented control (WinUI picks views with a segmented control); scope is the SelectorBar
 kind field search         # 2
 
 component tag
@@ -47,3 +47,18 @@ optional system sidebarSelectedColor
 optional system systemRedColor
 
 # No assets: no fixed imageNamed:, and icon= close and grid are Trellis's.
+
+# Trellis message kinds for the single-text-view chat (gnustep-cssbox #8654029).
+kind message me
+kind message other
+kind message event
+kind message code
+kind message code-inline
+
+# Pack tokens the app reads instead of other themes' -tr-system() names
+# (aimanager-next-windows #8651619); names not yet agreed with Trellis.
+token tr-muted
+token tr-danger
+token tr-sidebar
+token tr-sidebar-selected
+token tr-sidebar-selected-text

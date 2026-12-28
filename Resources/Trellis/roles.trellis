@@ -44,7 +44,13 @@
   --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
   --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
-  --tr-warning-text: -tr-system(cautionColor, #9d5d00)</theme-tokens>
+  --tr-warning-text: -tr-system(cautionColor, #9d5d00);
+  --tr-muted: -tr-system(secondaryLabelColor, #616161);
+  --tr-sidebar: -tr-system(windowBackgroundColor, #f3f3f3);
+  --tr-sidebar-selected: -tr-system(navigationSelectionColor, #eaeaea);
+  --tr-sidebar-selected-text: -tr-system(navigationSelectionTextColor, #1a1a1a);
+  --tr-message-me: -tr-system(highlightedTableRowBackgroundColor, #e8f2ff);
+  --tr-message-me-text: -tr-system(highlightedTableRowTextColor, #161616)</theme-tokens>
 <!-- The content beside a NavigationView pane: Windows 11 puts it on a
      lighter layer (LayerFillColorDefault) with an 8 px top-start corner
      and a hairline stroke, the pane on the window's backdrop. Trellis
@@ -75,6 +81,20 @@
 <kind element="label" name="subtitle">font-size: 20px; font-weight: bold</kind>
 <kind element="label" name="body-strong">font-weight: bold</kind>
 <kind element="label" name="caption">font-size: 12px; color: var(--tr-muted)</kind>
+<!-- Secondary body text (TextFillColorSecondary), and a 12 px group
+     heading above a list (Caption in BodyStrong). In high contrast
+     --tr-muted is WindowText, so neither goes grey. -->
+<kind element="label" name="dim">color: var(--tr-muted)</kind>
+<kind element="label" name="caption-heading">font-size: 12px; font-weight: bold</kind>
+<!-- A conversation in one text view (Trellis message kinds): the user's
+     own messages on the selection tint at the end, with its own text colour
+     (Highlight and HighlightText in high contrast); the other side as plain
+     text; events as a 12 px muted caption; code on the layer fill. -->
+<kind element="message" name="me">color: var(--tr-message-me-text); background-color: var(--tr-message-me); padding: 8px 12px; border-radius: 8px</kind>
+<kind element="message" name="other">color: var(--tr-text)</kind>
+<kind element="message" name="event">font-size: 12px; color: var(--tr-muted)</kind>
+<kind element="message" name="code">font-family: "Cascadia Mono", Consolas, "Courier New"; background-color: var(--tr-layer); border: 1px solid var(--tr-border); padding: 8px 12px; border-radius: 4px</kind>
+<kind element="message" name="code-inline">font-family: "Cascadia Mono", Consolas, "Courier New"; background-color: var(--tr-layer); padding: 0px 4px; border-radius: 4px</kind>
 <!-- AutoSuggestBox: the theme's search field; a borderless Subtitle title. -->
 <!-- ToggleSwitch: the theme draws NSSwitch as WinUI's, a 40x20 track. -->
 <kind element="switch" name="default">-tr-size: 40 20</kind>

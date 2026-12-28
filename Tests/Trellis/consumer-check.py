@@ -6,6 +6,7 @@ An app's manifest (Tests/Trellis/consumers/*.txt) lists what its markup uses:
     component card             a <component name="card"> in the pack
     value tag kind accent      the card/tag/banner component's kind prop allows it
     class suggested            a .suggested rule in the pack's <style>
+    token tr-muted             the pack's <theme-tokens> sets --tr-muted
     system dimTextColor        a key WinUITheme sets in the System colour list
                                (Source/Rendering/WinUIThemePalette.m)
     asset name                 a file Resources/Trellis/<name> beside the pack
@@ -47,6 +48,8 @@ def load_system_keys(palette_text):
 
 def check(lines, pack_text, palette_text, assets):
     kinds, components, classes = load_pack(pack_text)
+    token_text = " ".join(re.findall(r"<theme-tokens>(.*?)</theme-tokens>", pack_text, re.S))
+    tokens = set(re.findall(r"--(tr-[a-z0-9-]+)\s*:", token_text))
     keys = load_system_keys(palette_text)
     results = []
     for raw in lines:
@@ -67,6 +70,9 @@ def check(lines, pack_text, palette_text, assets):
         elif what == "value":
             ok = args[2] in components.get(args[0], {}).get(args[1], [])
             miss = "not a value of the pack's prop"
+        elif what == "token":
+            ok = args[0] in tokens
+            miss = "not in the pack's theme-tokens: Trellis's default token"
         elif what == "class":
             ok = args[0] in classes
             miss = "no rule in the pack's CSS"
@@ -97,7 +103,7 @@ def report(results):
     return failed
 
 
-SELF_TEST_PACK = """<components roles-version="1"><style> .tr-card { } .suggested { } </style>
+SELF_TEST_PACK = """<components roles-version="1"><theme-tokens>--tr-muted: #616161</theme-tokens><style> .tr-card { } .suggested { } </style>
 <kind element="button" name="primary">-tr-theme-style: accent</kind>
 <!-- <kind element="label" name="dim"/> is commented out, so not there -->
 <component name="tag"><prop name="kind" type="enum" values="neutral, accent" default="neutral"/>
@@ -107,16 +113,18 @@ SELF_TEST_PALETTE = '[colors setColor: c forKey: @"windowBackgroundColor"];'
 
 def self_test():
     good = ["kind button primary", "component tag", "value tag kind accent",
-            "class suggested", "system windowBackgroundColor", "asset roles.trellis"]
+            "class suggested", "system windowBackgroundColor", "asset roles.trellis",
+            "token tr-muted"]
     bad = ["kind label dim", "component banner", "value tag kind warning",
-           "class missing-class", "system dimTextColor", "asset pencil.png"]
+           "class missing-class", "system dimTextColor", "asset pencil.png",
+           "token tr-sidebar"]
     results = check(good, SELF_TEST_PACK, SELF_TEST_PALETTE, {"roles.trellis"})
     assert all(r[0] for r in results), results
     results = check(bad, SELF_TEST_PACK, SELF_TEST_PALETTE, {"roles.trellis"})
     assert not any(r[0] for r in results), results
     results = check(["optional kind label dim"], SELF_TEST_PACK, SELF_TEST_PALETTE, set())
     assert results == [(False, True, "kind label dim", "no pack rule: Trellis's own look")], results
-    print("self-test: 6 known-good covered, 6 deliberately missing caught, optional reported")
+    print("self-test: 7 known-good covered, 7 deliberately missing caught, optional reported")
 
 
 def main(argv):
