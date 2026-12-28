@@ -62,3 +62,13 @@ token tr-danger
 token tr-sidebar
 token tr-sidebar-selected
 token tr-sidebar-selected-text
+
+# Fills and their text stay paired, so high contrast never draws the wrong
+# text on a selection (lead #8654384).
+pair tr-sidebar-selected tr-sidebar-selected-text
+pair tr-nav-selected tr-nav-selected-text
+pair tr-message-me tr-message-me-text
+kind-pair message me
+kind-pair message other
+kind-pair message code
+kind-pair message code-inline
