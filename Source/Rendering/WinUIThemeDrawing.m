@@ -1200,9 +1200,15 @@ WinUIThemeDrawIndicatorLabel(NSButtonCell *cell,
 void
 WinUIThemeDrawChevron(NSPoint center, BOOL pointingUp, NSColor *color)
 {
+  WinUIThemeDrawChevronScaled(center, pointingUp, color, 1.0);
+}
+
+void
+WinUIThemeDrawChevronScaled(NSPoint center, BOOL pointingUp, NSColor *color, CGFloat factor)
+{
   NSBezierPath *path = [NSBezierPath bezierPath];
-  CGFloat width = 5.5;
-  CGFloat height = 3.0;
+  CGFloat width = 5.5 * factor;
+  CGFloat height = 3.0 * factor;
   /* Up and down as the user sees them: in a flipped view (buttons, pop-ups,
      text fields) up is towards smaller y, in an unflipped one (NSStepper)
      towards larger y. The stepper's chevrons used to point the wrong way. */
@@ -1221,7 +1227,7 @@ WinUIThemeDrawChevron(NSPoint center, BOOL pointingUp, NSColor *color)
       [path lineToPoint: NSMakePoint(center.x + (width / 2.0), center.y - (height / 2.0))];
     }
 
-  [path setLineWidth: 1.35];
+  [path setLineWidth: 1.35 * factor];
   [path setLineJoinStyle: NSRoundLineJoinStyle];
   [path setLineCapStyle: NSRoundLineCapStyle];
   [color set];
@@ -1666,15 +1672,19 @@ WinUIThemeComboBoxButtonWidth(NSRect cellFrame)
 }
 
 /* WinUI's ComboBox chevron: 12px wide, its right edge 14px from the
-   control's, in TextFillColorSecondary (#40). */
+   control's, in TextFillColorSecondary (#40). It grows with the text as
+   the menu's chevron does, 12pt for 14pt text (large-text audit #5,
+   #13737); its centre stays put, 20pt in. Pop-up buttons draw it too. */
 void
 WinUIThemeDrawComboBoxGlyph(WinUITheme *theme, NSRect frame, BOOL enabled)
 {
   NSColor *color = enabled
     ? WinUIThemeColorFromTheme(theme, @"secondaryLabelColor", [NSColor controlTextColor])
     : WinUIThemeColorFromTheme(theme, @"disabledControlTextColor", [NSColor disabledControlTextColor]);
+  CGFloat factor = MAX(12.0, round(12.0 * [[NSFont systemFontOfSize: 0.0] pointSize] / 14.0)) / 12.0;
 
-  WinUIThemeDrawChevron(NSMakePoint(NSMaxX(frame) - WinUIThemeComboBoxGlyphInset, NSMidY(frame)), NO, color);
+  WinUIThemeDrawChevronScaled(NSMakePoint(NSMaxX(frame) - WinUIThemeComboBoxGlyphInset, NSMidY(frame)), NO,
+                              color, factor);
 }
 
 NSRect

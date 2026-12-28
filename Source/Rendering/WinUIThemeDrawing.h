@@ -211,6 +211,8 @@ void WinUIThemeDrawIndicatorLabel(NSButtonCell *cell,
                                   BOOL enabled);
 
 void WinUIThemeDrawChevron(NSPoint center, BOOL pointingUp, NSColor *color);
+/* The same chevron, its size and stroke times `factor` (1 is 5.5x3pt). */
+void WinUIThemeDrawChevronScaled(NSPoint center, BOOL pointingUp, NSColor *color, CGFloat factor);
 /* TextOnAccentFillColorDisabled, on AccentFillColorDisabled. */
 NSColor *WinUIThemeDisabledOnAccentTextColor(WinUITheme *theme);
 /* TextControlPlaceholderForeground: TextFillColorSecondary, or GrayText
