@@ -30,6 +30,13 @@
   CGFloat density = scaleFactor > 0.0 ? scaleFactor : 1.0;
   /* Menu rows: WinUI's 32px at 100% text size, taller with larger text. */
   CGFloat scaledBase = [settings scaledTextSize: 13.0] * density;
+  /* Rows and tabs hold one line of the interface font (14pt at 100%, 27.5pt
+     at 225% text size): its line, about 1.33 times the size, plus 3pt above
+     and below. WinUI's 32px stays the floor, so up to 150% nothing moves
+     (19.5pt text, a 32pt row); at 200% a row is 40pt and at 225% 43pt,
+     where a fixed 32pt row cut the text off. */
+  CGFloat textRow = ceil([settings interfaceFontSize] * density * 1.33)
+    + ceil(6.0 * density);
 
   _menuBarHeight = MAX(32.0, ceil(scaledBase * 2.40));
   _menuItemHeight = MAX(32.0, ceil(scaledBase * 2.40));
@@ -37,12 +44,12 @@
   _scrollerWidth = MAX(14.0, ceil(14.0 * density));
   _buttonHorizontalPadding = MAX(14.0, ceil(13.0 * density));
   _buttonVerticalPadding = MAX(6.0, ceil(6.0 * density));
-  _minimumTabHeight = MAX(32.0, ceil(32.0 * density));
+  _minimumTabHeight = MAX(MAX(32.0, ceil(32.0 * density)), textRow);
   _maximumTabHeight = MAX(_minimumTabHeight + 6.0, ceil(40.0 * density));
   _controlHeight = MAX(32.0, ceil(34.0 * density));
   _textFieldHeight = _controlHeight;
   _popupControlHeight = _controlHeight;
-  _tableRowHeight = MAX(30.0, ceil(32.0 * density));
+  _tableRowHeight = MAX(MAX(30.0, ceil(32.0 * density)), textRow);
   _controlCornerRadius = MAX(4.0, ceil(4.0 * density));
   _windowCornerRadius = MAX(8.0, ceil(8.0 * density));
 

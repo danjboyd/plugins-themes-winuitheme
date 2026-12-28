@@ -354,8 +354,10 @@ WinUIThemeToolbarContentSize(NSToolbarItem *item)
 
   if (WinUIThemeToolbarTextItem(item))
     {
+      /* 32pt, or the label's line and 3pt above and below once large
+         text makes it taller (as the theme's table rows grow). */
       return NSMakeSize(label.width + 2.0 * WinUIThemeToolbarLabelPadding,
-                        WinUIThemeToolbarTextButtonHeight);
+                        MAX(WinUIThemeToolbarTextButtonHeight, ceil(label.height) + 6.0));
     }
   if (view != nil)
     {

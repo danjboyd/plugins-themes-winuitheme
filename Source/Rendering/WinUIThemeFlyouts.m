@@ -20,6 +20,7 @@
 
 #import "WinUIThemeDrawing.h"
 #import "../Native/WinUIThemeWindowIntegration.h"
+#import "../Settings/WinUIThemeMetrics.h"
 #import "../Settings/WinUIThemeSettings.h"
 
 #import <AppKit/AppKit.h>
@@ -119,7 +120,8 @@ WinUIThemeWindowIsComboList(NSWindow *window)
   scrollView = (NSScrollView *)[box contentView];
   table = [scrollView documentView];
   scale = MAX(1.0, [[theme settings] desktopScaleFactor]);
-  rowHeight = round(32.0 * scale);
+  /* The theme's row height, which grows with large text. */
+  rowHeight = MAX(round(32.0 * scale), [[theme metrics] tableRowHeight]);
   inset = round(4.0 * scale);
   rows = MAX(1, MIN([comboBoxCell numberOfItems], [comboBoxCell numberOfVisibleItems]));
 
