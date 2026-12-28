@@ -386,6 +386,45 @@ QuirkProbeRowCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
   return count;
 }
 
+/* The most common red+green+blue sum in `area` (pixels, top-left origin),
+   sampled on rows at a quarter, half and three quarters of its height: a
+   row's or control's fill, whatever text or glyphs sit on it and wherever
+   they fall, so it holds at any text size. -1 when nothing could be read. */
+static NSInteger
+QuirkProbeModalSum(NSBitmapImageRep *rep, NSRect area)
+{
+  static NSUInteger counts[766];
+  NSUInteger best = 0;
+  NSInteger bestSum = -1;
+  NSInteger x0 = MAX(0, (NSInteger)NSMinX(area));
+  NSInteger x1 = MIN([rep pixelsWide], (NSInteger)NSMaxX(area));
+  int band;
+
+  memset(counts, 0, sizeof(counts));
+  for (band = 1; band <= 3; band++)
+    {
+      NSInteger y = (NSInteger)(NSMinY(area) + NSHeight(area) * band / 4.0);
+      NSInteger x;
+
+      for (x = x0; x < x1; x++)
+        {
+          NSUInteger red, green, blue;
+
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue))
+            {
+              NSUInteger sum = red + green + blue;
+
+              if (++counts[sum] > best)
+                {
+                  best = counts[sum];
+                  bestSum = (NSInteger)sum;
+                }
+            }
+        }
+    }
+  return bestSum;
+}
+
 static NSInteger QuirkProbeSumAt(NSBitmapImageRep *rep, NSInteger x, NSInteger y);
 
 /* Of the pixel rows a line from `top` to `bottom` (device pixels, top-left
@@ -6662,12 +6701,15 @@ QuirkProbeTwelveHourClock(void)
           (unsigned long)(edgeRed + edgeGreen + edgeBlue), (unsigned long)QuirkProbeInkBackground,
           height / scale]];
       }
-    /* The month from 12pt in; "5" centred in its 80pt; "2026" in its,
-       with room to spare even in large text. */
+    /* The month from 12pt in; "5" centred in its 80pt; "2026" in its.
+       Each fits inside the area it's measured in (68 and 70pt) with 2pt
+       to spare on each side, whatever the text size: at 225% "2026" is
+       58pt wide, past the 56pt this once allowed, and still centred
+       (#789). Touching an edge of its area would mean clipping. */
     if (month.count > 0 && fabs(month.minX / scale - 12.0) <= 2.5
-        && dayInk.count > 0 && dayInk.width / scale <= 24.0
+        && dayInk.count > 0 && dayInk.width / scale <= 68.0 - 4.0
         && fabs((dayInk.minX + dayInk.width / 2.0) / scale - 176.0) <= 3.0
-        && year.count > 0 && year.width / scale <= 56.0
+        && year.count > 0 && year.width / scale <= 70.0 - 4.0
         && fabs((year.minX + year.width / 2.0) / scale - 256.0) <= 3.0)
       {
         [self pass: @"date-picker-no-offset" detail: [NSString stringWithFormat:
@@ -7098,13 +7140,22 @@ QuirkProbeBrowser(QuirkProbe *probe, NSView *content, NSRect frame, NSInteger le
       NSRect pixels = QuirkProbePixelRect(column, row, scale);
       QuirkProbeInk accent = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue, pixels);
       NSUInteger fill, card;
+      NSInteger modal;
 
-      QuirkProbePixel(rep, (NSInteger)(NSMinX(pixels) + 90 * scale), (NSInteger)NSMidY(pixels) - 6 * scale,
-                      &red, &green, &blue);
-      fill = red + green + blue;
-      QuirkProbePixel(rep, (NSInteger)(NSMinX(pixels) + 90 * scale), (NSInteger)NSMaxY(pixels) + 6 * scale,
-                      &red, &green, &blue);
-      card = red + green + blue;
+      /* The row's fill is its most common colour, not one fixed point:
+         at 225% text (27.5pt) the label reaches past 90pt and a fixed
+         sample read the text (#789). The card is read the same way in a
+         row-high band below the selected row. */
+      modal = QuirkProbeModalSum(rep, pixels);
+      fill = (modal >= 0) ? (NSUInteger)modal : 0;
+      modal = QuirkProbeModalSum(rep, NSOffsetRect(pixels, 0, NSHeight(pixels) * 2));
+      if (modal < 0)
+        {
+          QuirkProbePixel(rep, (NSInteger)(NSMinX(pixels) + 90 * scale), (NSInteger)NSMaxY(pixels) + 6 * scale,
+                          &red, &green, &blue);
+          modal = (NSInteger)(red + green + blue);
+        }
+      card = (NSUInteger)modal;
       if (accent.count > 0 && accent.width <= ceil(3.0 * scale) + 1
           && (accent.minX - NSMinX(pixels)) / scale <= 8.0
           && llabs((long long)fill - (long long)card) >= 3 && llabs((long long)fill - (long long)card) <= 60)
@@ -9195,22 +9246,41 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
     NSString *detail = nil;
 
     [self saveView: slider named: @"cell-size-slider"];
-    QuirkProbePixel(rep, 1, 1, &red, &green, &blue);
-    QuirkProbeInkBackground = red + green + blue;
-    /* The thumb's edge in light mode is a stroke only a few levels from
-       the window: anything off the background counts. */
-    for (y = 0; y < [rep pixelsHigh]; y++)
-      {
-        QuirkProbePixel(rep, x, y, &red, &green, &blue);
-        if (llabs((long long)(red + green + blue) - (long long)QuirkProbeInkBackground) > 12)
-          {
-            if (top < 0)
-              {
-                top = y;
-              }
-            bottom = y;
-          }
-      }
+    /* The background is the most common colour down the thumb's column,
+       not the corner pixel: in the 51pt frame of 225% text (#789) the
+       corner wasn't the column's background and every pixel counted as
+       thumb. The thumb is the one off-background run through the middle,
+       so a track or focus mark elsewhere doesn't stretch it. The thumb's
+       edge in light mode is a stroke only a few levels from the window:
+       anything off the background counts. */
+    {
+      static NSUInteger counts[766];
+      NSUInteger best = 0;
+      NSInteger middle = [rep pixelsHigh] / 2;
+
+      memset(counts, 0, sizeof(counts));
+      for (y = 0; y < [rep pixelsHigh]; y++)
+        {
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue) && ++counts[red + green + blue] > best)
+            {
+              best = counts[red + green + blue];
+              QuirkProbeInkBackground = red + green + blue;
+            }
+        }
+#define QP_OFF_BACKGROUND(yy) (QuirkProbePixel(rep, x, (yy), &red, &green, &blue) \
+          && llabs((long long)(red + green + blue) - (long long)QuirkProbeInkBackground) > 12)
+      /* From the middle outwards; a 2px gap of background (a thin
+         inner stroke) doesn't end the thumb. */
+      for (y = middle; y >= 0 && (QP_OFF_BACKGROUND(y) || (y >= 2 && QP_OFF_BACKGROUND(y - 2))); y--)
+        {
+          top = y;
+        }
+      for (y = middle; y < [rep pixelsHigh] && (QP_OFF_BACKGROUND(y) || QP_OFF_BACKGROUND(y + 2)); y++)
+        {
+          bottom = y;
+        }
+#undef QP_OFF_BACKGROUND
+    }
     detail = [NSString stringWithFormat: @"in %.0fpt: the thumb is %.0fpt tall (%.0fpt expected)",
                                          NSHeight([slider frame]),
                                          (top >= 0) ? (bottom - top + 1) / scale : 0.0, thumb];
@@ -10744,7 +10814,18 @@ QuirkProbeMenuRows(NSMenuView *view, NSBitmapImageRep *rep, NSInteger index,
           }
       }
 
-      /* The strongest ink of each: secondary text is fainter. */
+      /* The strongest ink of each: secondary text is fainter. Also, for
+         telling a probe's assumption from a theme bug at 225% (#789),
+         where the shortcut's strongest ink came out darker than the
+         title's: the darkest shortcut pixel's place and colour, and each
+         side's median ink (pixels more than 90 off the background). */
+      static NSUInteger titleHistogram[766], keyHistogram[766];
+      NSUInteger titleInkCount = 0, keyInkCount = 0;
+      NSInteger keyDarkX = -1, keyDarkY = -1;
+      NSUInteger keyDarkRed = 0, keyDarkGreen = 0, keyDarkBlue = 0;
+
+      memset(titleHistogram, 0, sizeof(titleHistogram));
+      memset(keyHistogram, 0, sizeof(keyHistogram));
       for (x = firstInk; x <= lastInk; x++)
         {
           for (y = top; y <= bottom; y++)
@@ -10757,13 +10838,53 @@ QuirkProbeMenuRows(NSMenuView *view, NSBitmapImageRep *rep, NSInteger index,
               if (x < titleEnd)
                 {
                   titleDarkest = (titleDarkest == 765) ? contrast : MAX(titleDarkest, contrast);
+                  if (contrast > 90)
+                    {
+                      titleHistogram[contrast]++;
+                      titleInkCount++;
+                    }
                 }
               else if (x >= keyStart)
                 {
+                  if (keyDarkest == 765 || contrast > keyDarkest)
+                    {
+                      keyDarkX = x;
+                      keyDarkY = y;
+                      keyDarkRed = red;
+                      keyDarkGreen = green;
+                      keyDarkBlue = blue;
+                    }
                   keyDarkest = (keyDarkest == 765) ? contrast : MAX(keyDarkest, contrast);
+                  if (contrast > 90)
+                    {
+                      keyHistogram[contrast]++;
+                      keyInkCount++;
+                    }
                 }
             }
         }
+      {
+        NSUInteger seen, index;
+
+        for (seen = 0, index = 0; index < 766 && titleInkCount > 0; index++)
+          {
+            seen += titleHistogram[index];
+            if (seen * 2 >= titleInkCount)
+              {
+                titleInkCount = index;
+                break;
+              }
+          }
+        for (seen = 0, index = 0; index < 766 && keyInkCount > 0; index++)
+          {
+            seen += keyHistogram[index];
+            if (seen * 2 >= keyInkCount)
+              {
+                keyInkCount = index;
+                break;
+              }
+          }
+      }
       if (highContrast)
         {
           [self skip: @"menu-shortcut-colour" detail: @"high contrast has one text colour"];
@@ -10777,8 +10898,13 @@ QuirkProbeMenuRows(NSMenuView *view, NSBitmapImageRep *rep, NSInteger index,
       else
         {
           [self fail: @"menu-shortcut-colour" detail: [NSString stringWithFormat:
-            @"the shortcut's contrast is %lu, the title's %lu (of 765): not secondary text",
-            (unsigned long)keyDarkest, (unsigned long)titleDarkest]];
+            @"the shortcut's contrast is %lu, the title's %lu (of 765): not secondary text; "
+            @"median ink %lu and %lu; darkest shortcut pixel %ld,%ld px is %lu,%lu,%lu, "
+            @"the shortcut from %ld px, the row %ld-%ld px",
+            (unsigned long)keyDarkest, (unsigned long)titleDarkest,
+            (unsigned long)keyInkCount, (unsigned long)titleInkCount,
+            (long)keyDarkX, (long)keyDarkY, (unsigned long)keyDarkRed, (unsigned long)keyDarkGreen,
+            (unsigned long)keyDarkBlue, (long)keyStart, (long)top, (long)bottom]];
         }
     }
   /* The view doesn't retain its menu: let both go together. */
