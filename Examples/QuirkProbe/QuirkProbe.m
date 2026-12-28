@@ -993,6 +993,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTypography;
 - (void) checkLargeTextRowHeights;
 - (void) checkLargeTextMenuCheck;
+- (void) checkLargeTextToolbarText;
 - (void) checkSlider;
 - (void) checkSliderTicks;
 - (void) checkSliderFirstPaint;
@@ -10153,6 +10154,55 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
     }
 }
 
+/* A label-only toolbar's buttons hold their label's line and 3pt above
+   and below, at least 32pt (large-text audit, 2026-12-28): they were 32pt
+   at any text size, and from about 195% the label was cut off. */
+- (void) checkLargeTextToolbarText
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(320, 480, 420, 160)
+                                     title: @"QuirkProbe Text Toolbar"];
+  NSToolbar *toolbar = [[NSToolbar alloc] initWithIdentifier: @"QuirkProbeLargeTextToolbar"];
+  NSView *toolbarView = nil;
+  NSView *button = nil;
+  NSDictionary *attributes = [NSDictionary dictionaryWithObject: [NSFont systemFontOfSize: 0]
+                                                         forKey: NSFontAttributeName];
+  CGFloat line = ceil([@"Image" sizeWithAttributes: attributes].height);
+  CGFloat expected = MAX(32.0, line + 6.0);
+  CGFloat height;
+  NSString *detail;
+
+  [toolbar setDelegate: self];
+  [toolbar setDisplayMode: NSToolbarDisplayModeLabelOnly];
+  [window setToolbar: toolbar];
+  RELEASE(toolbar);
+  [window orderFront: nil];
+  [window display];
+
+  toolbarView = QuirkProbeFindViewOfClass([[window contentView] superview],
+                                          NSClassFromString(@"GSToolbarView"));
+  button = (toolbarView != nil)
+    ? QuirkProbeFindViewOfClass(toolbarView, NSClassFromString(@"GSToolbarButton")) : nil;
+  if (button == nil)
+    {
+      [self skip: @"large-text-toolbar-text" detail: @"no GSToolbarButton in a label-only toolbar"];
+      [window orderOut: nil];
+      return;
+    }
+  [self saveView: toolbarView named: @"large-text-toolbar-text"];
+  height = NSHeight([button frame]);
+  detail = [NSString stringWithFormat: @"a label-only toolbar button is %.1fpt for a %.1fpt label line; "
+                     @"expected at least %.1f", height, line, expected];
+  if (height + 0.01 >= expected)
+    {
+      [self pass: @"large-text-toolbar-text" detail: detail];
+    }
+  else
+    {
+      [self fail: @"large-text-toolbar-text" detail: detail];
+    }
+  [window orderOut: nil];
+}
+
 /* A menu's check column holds WinUI's check glyph at the chevron's size,
    12pt for 14pt text and growing with it (21pt at 225%); libs-gui's
    NSMenuCheckmark bitmap kept it about 12pt beside 27.5pt text (#789).
@@ -14899,6 +14949,26 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
           first = QuirkProbePixelRect(table, [table rectOfRow: 0], scale);
           accent = QuirkProbeMeasureIn(rep, QuirkProbeIsAccentBlue,
                                        NSMakeRect(NSMinX(first), NSMinY(first), 16 * scale, NSHeight(first)));
+          /* Its rows hold a line of the interface font, as a table's do
+             (large-text audit, 2026-12-28): they were 32pt at any text
+             size, and from about 195% the values were cut off. */
+          {
+            NSFont *body = [NSFont systemFontOfSize: 0];
+            CGFloat expected = MAX(32.0, ceil([body pointSize] * 1.33) + 6.0);
+            CGFloat row = [table rowHeight];
+            NSString *rowDetail = [NSString stringWithFormat:
+              @"the combo list's row is %.1fpt for %.1fpt text; expected at least %.1f",
+              row, [body pointSize], expected];
+
+            if (row + 0.01 >= expected)
+              {
+                [self pass: @"large-text-combo-row" detail: rowDetail];
+              }
+            else
+              {
+                [self fail: @"large-text-combo-row" detail: rowDetail];
+              }
+          }
           if (accent.count > 0 && accent.width <= ceil(3.0 * scale) + 1)
             {
               [self pass: @"combo-list-selection-accent" detail: [NSString stringWithFormat:
@@ -20265,6 +20335,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTypography)];
   [self runCheck: @selector(checkLargeTextRowHeights)];
   [self runCheck: @selector(checkLargeTextMenuCheck)];
+  [self runCheck: @selector(checkLargeTextToolbarText)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
   [self runCheck: @selector(checkSliderFirstPaint)];
