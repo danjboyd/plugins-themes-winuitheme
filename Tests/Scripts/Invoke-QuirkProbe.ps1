@@ -52,6 +52,10 @@ $configurationArguments = @{
   "dark-150"      = @("--mode", "dark", "--scale", "1.5")
   # Windows' Text size at 150% (Accessibility).
   "large-text"    = @("--mode", "light", "-WinUIThemeTextScaleFactor", "150")
+  # The largest, 225% (large-text audit, 2026-12-28): rows, tabs and text
+  # toolbar buttons grow past 32pt. Not in the default list; run it with
+  # -Configuration large-text-225.
+  "large-text-225" = @("--mode", "light", "-WinUIThemeTextScaleFactor", "225")
   # Compact metrics (#31), as apps with a main nib or Gorm file get them.
   "compact"       = @("--mode", "light", "-WinUIThemeMetrics", "compact")
   # The gui drawing at 1.5, as on a 150% monitor with the DPI-aware carried

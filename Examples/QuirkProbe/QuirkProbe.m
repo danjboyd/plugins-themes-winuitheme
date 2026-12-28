@@ -991,6 +991,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkSizeToFit;
 - (void) checkTextSizeWidths;
 - (void) checkTypography;
+- (void) checkLargeTextRowHeights;
 - (void) checkSlider;
 - (void) checkSliderTicks;
 - (void) checkSliderFirstPaint;
@@ -10101,6 +10102,54 @@ QuirkProbeTitleInk(NSBitmapImageRep *rep, NSView *content, NSRect frame,
   area.origin.y += 3 * scale;
   area.size.height -= 6 * scale;
   return QuirkProbeMeasureIn(rep, QuirkProbeIsInk, area);
+}
+
+/* Rows and tabs hold a line of the interface font (large-text audit,
+   2026-12-28): a table's row and a tab strip are at least the font's line
+   (1.33 times its size) and 3pt above and below, and never under WinUI's
+   32pt. Before, both stayed 32pt, and from about 195% text size (24.5pt)
+   their text was cut off. Run it with -WinUIThemeTextScaleFactor 225
+   (large-text-225), where they must be 43pt. */
+- (void) checkLargeTextRowHeights
+{
+  NSFont *body = [NSFont systemFontOfSize: 0];
+  CGFloat line = ceil([body pointSize] * 1.33) + 6.0;
+  CGFloat expected = MAX(32.0, line);
+  NSTableView *table = nil;
+  CGFloat row, tab;
+  NSString *detail;
+
+  if (QuirkProbeCompactMetrics())
+    {
+      [self skip: @"large-text-table-row" detail: @"compact metrics keep GNUstep's sizes"];
+      [self skip: @"large-text-tab-height" detail: @"compact metrics keep GNUstep's sizes"];
+      return;
+    }
+
+  table = AUTORELEASE([[NSTableView alloc] initWithFrame: NSMakeRect(0, 0, 200, 100)]);
+  row = [table rowHeight];
+  detail = [NSString stringWithFormat: @"a table's row is %.1fpt for %.1fpt text; expected at least %.1f",
+                     row, [body pointSize], expected];
+  if (row + 0.01 >= expected)
+    {
+      [self pass: @"large-text-table-row" detail: detail];
+    }
+  else
+    {
+      [self fail: @"large-text-table-row" detail: detail];
+    }
+
+  tab = [[GSTheme theme] tabHeightForType: NSTopTabsBezelBorder];
+  detail = [NSString stringWithFormat: @"a tab strip is %.1fpt for %.1fpt text; expected at least %.1f",
+                     tab, [body pointSize], expected];
+  if (tab + 0.01 >= expected)
+    {
+      [self pass: @"large-text-tab-height" detail: detail];
+    }
+  else
+    {
+      [self fail: @"large-text-tab-height" detail: detail];
+    }
 }
 
 /* -sizeToFit and -cellSize measure with the theme's drawing geometry
@@ -20182,6 +20231,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkSizeToFit)];
   [self runCheck: @selector(checkTextSizeWidths)];
   [self runCheck: @selector(checkTypography)];
+  [self runCheck: @selector(checkLargeTextRowHeights)];
   [self runCheck: @selector(checkSlider)];
   [self runCheck: @selector(checkSliderTicks)];
   [self runCheck: @selector(checkSliderFirstPaint)];
