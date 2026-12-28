@@ -275,14 +275,6 @@ WinUIThemeDrawMenuChevronSized(NSRect rect,
   [path stroke];
 }
 
-static void
-WinUIThemeDrawMenuChevron(NSRect rect,
-                          WinUIThemeMenuChevronDirection direction,
-                          NSColor *color)
-{
-  WinUIThemeDrawMenuChevronSized(rect, direction, color, 7.0, 1.5);
-}
-
 /* A menu item's submenu chevron: 12pt for 14pt text, as MenuFlyoutItem's
    12px glyph, growing with the menu font as Windows' text size grows it
    (21pt at 225%). It stayed 12pt, a speck beside 27.5pt text. */
@@ -322,7 +314,10 @@ WinUIThemeCreateDisclosureImage(WinUITheme *theme,
                                 WinUIThemeMenuChevronDirection direction,
                                 BOOL emphasized)
 {
-  NSImage *image = [[[NSImage alloc] initWithSize: NSMakeSize(12.0, 12.0)] autorelease];
+  /* An NSBrowser branch chevron: 12pt for 14pt text, growing with the
+     text as the menu's does (large-text sweep, #13737). */
+  CGFloat glyph = WinUIThemeMenuGlyphSize([NSFont systemFontOfSize: 0.0]);
+  NSImage *image = [[[NSImage alloc] initWithSize: NSMakeSize(glyph, glyph)] autorelease];
   NSColor *baseColor = nil;
 
   if (image == nil)
@@ -336,8 +331,9 @@ WinUIThemeCreateDisclosureImage(WinUITheme *theme,
 
   [image lockFocus];
   [[NSColor clearColor] set];
-  NSRectFill(NSMakeRect(0.0, 0.0, 12.0, 12.0));
-  WinUIThemeDrawMenuChevron(NSMakeRect(1.0, 1.0, 10.0, 10.0), direction, baseColor);
+  NSRectFill(NSMakeRect(0.0, 0.0, glyph, glyph));
+  WinUIThemeDrawMenuChevronSized(NSMakeRect(glyph / 12.0, glyph / 12.0, glyph * 10.0 / 12.0, glyph * 10.0 / 12.0),
+                                 direction, baseColor, 7.0 * glyph / 12.0, 1.5 * glyph / 12.0);
   [image unlockFocus];
 
   return image;
@@ -1987,6 +1983,11 @@ WinUIThemeMenuItemFade(NSMenuItemCell *cell, NSView *controlView, BOOL highlight
   BOOL selected = [[outlineView selectedRowIndexes] containsIndex: rowIndex];
   NSRect glyphRect = NSZeroRect;
   NSColor *glyphColor = nil;
+  /* The chevron's slot: 12pt for 14pt text, growing with the text as the
+     menu's chevron does (large-text sweep, #13737). libs-gui's expand
+     click spans its own image's width plus 10pt, about 22pt, so at 225%
+     (21pt) the glyph's last 2pt or so fall outside it. */
+  CGFloat glyph = 12.0;
 
   if (tb != [outlineView outlineTableColumn])
     {
@@ -1998,9 +1999,10 @@ WinUIThemeMenuItemFade(NSMenuItemCell *cell, NSView *controlView, BOOL highlight
      from the row's indented edge: -frameOfOutlineCellAtRow: already
      includes the indentation, and adding it again put a nested row's
      chevron over its title. */
+  glyph = WinUIThemeMenuGlyphSize([NSFont systemFontOfSize: 0.0]);
   glyphRect = NSMakeRect(NSMinX(inputRect) + indentation + 3.0,
-                         floor(NSMidY(inputRect) - 6.0),
-                         12.0, 12.0);
+                         floor(NSMidY(inputRect) - glyph / 2.0),
+                         glyph, glyph);
 
   glyphColor = (selected && [[self settings] highContrastEnabled])
     ? WinUIThemeColorFromTheme(self,
@@ -2010,13 +2012,14 @@ WinUIThemeMenuItemFade(NSMenuItemCell *cell, NSView *controlView, BOOL highlight
 
   if (expandable)
     {
-      WinUIThemeDrawMenuChevron(glyphRect,
-                                expanded ? WinUIThemeMenuChevronDown : WinUIThemeMenuChevronRight,
-                                glyphColor);
+      WinUIThemeDrawMenuChevronSized(glyphRect,
+                                     expanded ? WinUIThemeMenuChevronDown : WinUIThemeMenuChevronRight,
+                                     glyphColor, 7.0 * glyph / 12.0, 1.5 * glyph / 12.0);
     }
 
-  drawingRect.origin.x += indentation + 18.0;
-  drawingRect.size.width = MAX(0.0, drawingRect.size.width - indentation - 18.0);
+  /* The title after the slot and 3pt either side: 18pt at 14pt text. */
+  drawingRect.origin.x += indentation + glyph + 6.0;
+  drawingRect.size.width = MAX(0.0, drawingRect.size.width - indentation - glyph - 6.0);
   return drawingRect;
 }
 

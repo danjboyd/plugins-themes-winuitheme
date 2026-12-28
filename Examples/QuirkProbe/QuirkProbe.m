@@ -7221,7 +7221,11 @@ QuirkProbeBrowser(QuirkProbe *probe, NSView *content, NSRect frame, NSInteger le
                                       NSMakeRect(NSMaxX(leaf) - 28 * scale, NSMinY(leaf) + 2 * scale,
                                                  20 * scale, NSHeight(leaf) - 4 * scale));
       }
-    if (chevron.count > 0 && chevron.width / scale <= 7.0 && chevron.height / scale <= 11.0
+    /* The chevron grows with the text as the theme's glyph does (12pt
+       for 14pt text; #13737), so its 7x11pt bound grows with it. */
+    CGFloat glyphScale = MAX(12.0, round(12.0 * [[NSFont systemFontOfSize: 0] pointSize] / 14.0)) / 12.0;
+
+    if (chevron.count > 0 && chevron.width / scale <= 7.0 * glyphScale && chevron.height / scale <= 11.0 * glyphScale
         && (highContrast || chevronContrast < titleContrast) && leaves != nil && leafInk.count == 0)
       {
         [self pass: @"browser-chevron" detail: [NSString stringWithFormat:
