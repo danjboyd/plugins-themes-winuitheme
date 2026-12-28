@@ -1,0 +1,49 @@
+# AIManager Next (Daniel's desktop app, GNUstep and Trellis), on Windows.
+# From aimanager-next-windows's scan of its .trellis files and Objective-C
+# markup strings (2026-12-28), built on Trellis 815aece5. Counts are places
+# in its source. Kinds chosen at runtime (tags, view-switcher, some buttons)
+# were read from code, so a rare one may be missing.
+# Required lines are what the pack styles today; "optional" lines are what
+# it doesn't yet, so they show Trellis's own look or the app's fallback.
+
+kind button flat          # 22
+kind button secondary     # 11
+kind button primary       # 8
+kind button pill          # 3
+kind button close         # 2
+kind button destructive   # 1
+kind label body-strong    # 16
+kind label title          # 5
+optional kind label dim             # 35: Trellis's own dim label
+optional kind label caption-heading # 5
+kind view-switcher scope
+optional kind view-switcher view
+kind field search         # 2
+
+component tag
+value tag kind neutral
+value tag kind accent
+value tag kind warning
+value tag kind success
+value tag kind error
+component banner
+value banner kind info    # 3
+value banner kind warning # 2
+component dialog          # 3
+component row-list        # 2
+component list-row        # 2
+component switch-row      # 1
+component toast           # 1
+component card            # 1
+optional class suggested  # Preferences' Restart button, class="suggested", no kind
+
+# -tr-system() keys it reads; missing ones show its own fallback colour.
+system controlBackgroundColor
+system windowBackgroundColor
+optional system cardShadeColor
+optional system dimTextColor
+optional system sidebarBackgroundColor
+optional system sidebarSelectedColor
+optional system systemRedColor
+
+# No assets: no fixed imageNamed:, and icon= close and grid are Trellis's.
