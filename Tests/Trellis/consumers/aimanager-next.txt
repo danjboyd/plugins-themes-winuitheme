@@ -83,3 +83,5 @@ resolves-bare var(--tr-muted)
 resolves-bare var(--tr-sidebar)
 resolves var(--tr-sidebar-selected)
 optional resolves-bare var(--tr-sidebar-selected)  # gap by design: shows why the fallback is needed
+# The person picture's initials (high contrast hid them, pack audit #13737).
+pair tr-person-fill tr-person-text
