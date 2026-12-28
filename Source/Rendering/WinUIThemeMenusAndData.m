@@ -294,6 +294,29 @@ WinUIThemeMenuGlyphSize(NSFont *font)
   return MAX(12.0, round(12.0 * size / 14.0));
 }
 
+/* Whether a menu item shows libs-gui's own image for its state (the
+   NSMenuCheckmark and NSMenuMixedState bitmaps, a fixed 12-odd points),
+   which this theme draws instead as WinUI's check glyph at the size of the
+   chevron, so it grows with the text. An app's own state images stay. */
+static BOOL
+WinUIThemeMenuItemUsesStockStateImage(NSMenuItem *item, NSInteger state)
+{
+  NSImage *image = nil;
+  NSString *expected = nil;
+
+  if (state == NSOnState)
+    {
+      image = [item onStateImage];
+      expected = @"NSMenuCheckmark";
+    }
+  else if (state == NSMixedState)
+    {
+      image = [item mixedStateImage];
+      expected = @"NSMenuMixedState";
+    }
+  return image != nil && [[image name] isEqualToString: expected];
+}
+
 static NSImage *
 WinUIThemeCreateDisclosureImage(WinUITheme *theme,
                                 WinUIThemeMenuChevronDirection direction,
@@ -2294,12 +2317,24 @@ WinUIThemeScreenUnderPointer(void)
   StateImageWidthIMP originalIMP = (StateImageWidthIMP)WinUIThemeOriginalMethod(_cmd, self, [NSMenuItemCell class]);
   NSMenuItemCell *cell = (NSMenuItemCell *)self;
 
+  CGFloat width = 0.0;
+
   if (WinUIThemeUsesPopupButtonCellLayout(cell))
     {
       return 0.0;
     }
 
-  return (originalIMP != NULL) ? originalIMP(self, _cmd) : 0.0;
+  width = (originalIMP != NULL) ? originalIMP(self, _cmd) : 0.0;
+  /* An item that shows a state: its column holds the check glyph at the
+     chevron's size, which grows with the text (#789). */
+  if (width > 0.0 && [[GSTheme theme] isKindOfClass: [WinUITheme class]]
+      && [[cell menuView] isHorizontal] == NO)
+    {
+      NSFont *font = [cell font] != nil ? [cell font] : [NSFont menuFontOfSize: 0.0];
+
+      width = MAX(width, WinUIThemeMenuGlyphSize(font));
+    }
+  return width;
 }
 
 - (CGFloat) _overrideNSMenuItemCellMethod_keyEquivalentWidth
@@ -2415,8 +2450,69 @@ WinUIThemeScreenUnderPointer(void)
   DrawStateImageIMP originalIMP = (DrawStateImageIMP)WinUIThemeOriginalMethod(_cmd, self, [NSMenuItemCell class]);
   NSMenuItemCell *cell = (NSMenuItemCell *)self;
 
+  GSTheme *current = [GSTheme theme];
+  NSMenuItem *item = [cell menuItem];
+  NSInteger state = [item state];
+
   if (WinUIThemeUsesPopupButtonCellLayout(cell))
     {
+      return;
+    }
+
+  /* ToggleMenuFlyoutItem's check: WinUI's check glyph (E73E) in the
+     text's colour, at the chevron's size for this font, 12pt for 14pt
+     text and 21pt at 225%; libs-gui's bitmap stayed 12pt (#789). The
+     mixed state is a centred dash of the same width. */
+  if ([current isKindOfClass: [WinUITheme class]] && [[cell menuView] isHorizontal] == NO
+      && WinUIThemeMenuItemUsesStockStateImage(item, state))
+    {
+      WinUITheme *theme = (WinUITheme *)current;
+      NSFont *font = [cell font] != nil ? [cell font] : [NSFont menuFontOfSize: 0.0];
+      CGFloat glyph = WinUIThemeMenuGlyphSize(font);
+      NSRect column = [cell stateImageRectForBounds: cellFrame];
+      NSColor *color = [cell isEnabled]
+        ? WinUIThemeColorFromTheme(theme, @"controlTextColor", [NSColor controlTextColor])
+        : WinUIThemeColorFromTheme(theme, @"disabledControlTextColor", [NSColor disabledControlTextColor]);
+
+      if ([cell isHighlighted] && [[theme settings] highContrastEnabled])
+        {
+          color = WinUIThemeColorFromTheme(theme, @"selectedMenuItemTextColor", [NSColor selectedMenuItemTextColor]);
+        }
+      if (state == NSOnState)
+        {
+          /* The tick fills about 47% of its box (WinUIThemeDrawCheckmark
+             is laid out for WinUI's 12px glyph in a 20px box), so the box
+             is 20/12 of the glyph. The tick is drawn for a flipped view,
+             as an NSButton is; NSMenuView isn't, so turn it over. */
+          CGFloat box = round(glyph * 20.0 / 12.0);
+          NSRect rect = NSMakeRect(round(NSMidX(column) - box / 2.0), round(NSMidY(column) - box / 2.0),
+                                   box, box);
+          NSAffineTransform *flip = nil;
+
+          if ([controlView isFlipped] == NO)
+            {
+              flip = [NSAffineTransform transform];
+              [flip translateXBy: 0.0 yBy: NSMinY(rect) + NSMaxY(rect)];
+              [flip scaleXBy: 1.0 yBy: -1.0];
+              [NSGraphicsContext saveGraphicsState];
+              [flip concat];
+            }
+          WinUIThemeDrawCheckmark(rect, color);
+          if (flip != nil)
+            {
+              [NSGraphicsContext restoreGraphicsState];
+            }
+        }
+      else
+        {
+          CGFloat thickness = MAX(1.5, round(1.5 * glyph / 12.0 * 2.0) / 2.0);
+          NSRect dash = NSMakeRect(round(NSMidX(column) - glyph * 4.0 / 12.0),
+                                   round(NSMidY(column) - thickness / 2.0),
+                                   round(glyph * 8.0 / 12.0), thickness);
+
+          [color set];
+          NSRectFill(dash);
+        }
       return;
     }
 
