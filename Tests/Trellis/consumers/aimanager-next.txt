@@ -72,3 +72,14 @@ kind-pair message me
 kind-pair message other
 kind-pair message code
 kind-pair message code-inline
+
+# Every var() in the pack's kinds is defined (pack tokens or Trellis's).
+kinds-resolve
+# What the app should write (#8656069): loads with this pack and with a
+# theme that doesn't set the new names. The bare form fails without the pack.
+resolves-bare var(--tr-sidebar-selected, var(--tr-highlight))
+resolves-bare var(--tr-sidebar-selected-text, var(--tr-highlight-text))
+resolves-bare var(--tr-muted)
+resolves-bare var(--tr-sidebar)
+resolves var(--tr-sidebar-selected)
+optional resolves-bare var(--tr-sidebar-selected)  # gap by design: shows why the fallback is needed
