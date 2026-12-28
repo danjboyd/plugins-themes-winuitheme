@@ -9598,7 +9598,11 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
   NSTableColumn *name = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"name"]);
   NSTableColumn *size = AUTORELEASE([[NSTableColumn alloc] initWithIdentifier: @"size"]);
   CGFloat desktop = QuirkProbeDesktopScale();
-  CGFloat expectedHeight = MAX(30.0, ceil(32.0 * desktop));
+  /* 32pt, or a line of the interface font and 3pt above and below once
+     large text makes it taller (43pt at 225%). */
+  CGFloat expectedHeight = MAX(MAX(30.0, ceil(32.0 * desktop)),
+                               ceil([[NSFont systemFontOfSize: 0] pointSize] * desktop * 1.33)
+                               + ceil(6.0 * desktop));
   NSBitmapImageRep *rep = nil;
   CGFloat scale;
   NSString *detail = nil;
