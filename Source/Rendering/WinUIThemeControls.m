@@ -3094,6 +3094,16 @@ static const CGFloat WinUIThemeSearchDeleteWidth = 28.0;
       return;
     }
 
+  /* The cell records its control as NSActionCell's -drawWithFrame:inView:
+     does, which this drawing replaces. Without it, -stringValue never asks
+     the control to take the field editor's text, so in
+     controlTextDidChange: it was a letter behind what was typed, and empty
+     with sendsWholeSearchString, as Trellis sets it: AIManager's Ctrl+K
+     list never narrowed (aimanager-next-windows, 2026-12-29). */
+  if ([cell controlView] != controlView)
+    {
+      [cell setControlView: controlView];
+    }
   if ([cell isBezeled] || [cell isBordered])
     {
       WinUIThemeDrawTextBoxChrome(theme, cellFrame, controlView, [cell isEnabled]);
