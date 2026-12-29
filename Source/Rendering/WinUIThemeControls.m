@@ -954,6 +954,22 @@ WinUIThemePopupDisplayString(NSPopUpButtonCell *cell)
       return @"";
     }
 
+  /* A pull-down shows its title item (item 0, which libs-gui keeps as the
+     cell's menu item) whatever was chosen from it, as libs-gui draws it.
+     The item last chosen was shown in its place, cut off under the
+     chevron: an icon-only "more" button read "Stop draw" after Draw
+     (aimanager-next-windows, 2026-12-29). */
+  if ([cell pullsDown])
+    {
+      item = [cell menuItem];
+      if (item == nil && [cell numberOfItems] > 0)
+        {
+          item = [cell itemAtIndex: 0];
+        }
+      title = [item title];
+      return (title != nil) ? title : @"";
+    }
+
   if ([cell respondsToSelector: @selector(selectedItem)])
     {
       item = [(id)cell selectedItem];
@@ -2916,6 +2932,12 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
       return;
     }
 
+  /* Image only, with an image to show (an icon menu button): no title, as
+     libs-gui's menu item cell draws none. */
+  if ([cell imagePosition] == NSImageOnly && [[cell menuItem] image] != nil)
+    {
+      return;
+    }
   title = WinUIThemePopupDisplayString(cell);
   if ([title length] == 0)
     {
