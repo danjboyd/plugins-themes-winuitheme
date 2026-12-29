@@ -4372,6 +4372,7 @@ static BOOL QuirkProbeContextItemChosen = NO;
    YES only. */
 - (void) checkContextMenuClick
 {
+#ifdef _WIN32
   NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
   NSWindow *window = nil;
   NSView *view = nil;
@@ -4439,6 +4440,9 @@ static BOOL QuirkProbeContextItemChosen = NO;
         [NSString stringWithFormat: @"0.6s after each of 5 real right-clicks: %@; %@",
                   [seen componentsJoinedByString: @", "], chosen ? @"an item was picked" : @"nothing picked"]];
     }
+#else
+  [self skip: @"context-menu-click-stays-open" detail: @"Windows only"];
+#endif
 }
 
 /* While checkContextMenuEndsOnClose's menu tracks: WM_CLOSE to the window
@@ -11040,6 +11044,7 @@ QuirkProbeTabKey(NSWindow *window, NSString *characters, NSUInteger modifiers)
    at the top of the client area, which Windows hit-tests from the regions
    the theme declares (dragging, Snap Layouts on the zoom button). A stock
    backend keeps Windows' caption, and the checks skip. */
+#ifdef _WIN32
 static LRESULT
 QuirkProbeHitTest(HWND hwnd, int x, int y)
 {
@@ -11141,6 +11146,7 @@ QuirkProbeCloseButtonInkCapture(HWND hwnd)
   ReleaseDC(NULL, screen);
   return ink;
 }
+#endif
 
 /* Timers while a window is moved or sized (danjboyd/libs-back#9, #10):
    Windows runs its own modal loop inside DefWindowProc for the whole drag,
@@ -11150,6 +11156,7 @@ QuirkProbeCloseButtonInkCapture(HWND hwnd)
    while GUI_INMOVESIZE is set. A Win32 thread timer, which Windows' loop
    dispatches itself, posts Escape after a second, so the loop ends on any
    backend. */
+#ifdef _WIN32
 static volatile LONG QuirkProbeMoveLoopTicks = 0;
 static HWND QuirkProbeMoveLoopWindow = NULL;
 static volatile LONG QuirkProbeMoveLoopEscaped = 0;
@@ -11179,17 +11186,22 @@ QuirkProbeMoveLoopEscape(HWND hwnd, UINT message, UINT_PTR timer, DWORD time)
   PostMessageW(QuirkProbeMoveLoopWindow, WM_KEYUP, VK_ESCAPE, 0);
   InterlockedExchange(&QuirkProbeMoveLoopEscaped, 1);
 }
+#endif
 
 - (void) moveLoopTick: (NSTimer *)timer
 {
+#ifdef _WIN32
   if (QuirkProbeInMoveSize())
     {
       InterlockedIncrement(&QuirkProbeMoveLoopTicks);
     }
+#else
+#endif
 }
 
 - (void) checkMoveLoopTimers
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   NSWindow *window;
   NSTimer *ticker;
@@ -11248,6 +11260,9 @@ QuirkProbeMoveLoopEscape(HWND hwnd, UINT message, UINT_PTR timer, DWORD time)
     {
       [self fail: @"move-loop-timers" detail: detail];
     }
+#else
+  [self skip: @"move-loop-timers" detail: @"Windows only"];
+#endif
 }
 
 /* A timer that opens a modal panel in the middle of a drag
@@ -11255,9 +11270,11 @@ QuirkProbeMoveLoopEscape(HWND hwnd, UINT message, UINT_PTR timer, DWORD time)
    before carry 0.32.0.6 the panel's event loop took the drag's input, so
    the drag could outlive the panel and lose its Escape. The backend now
    cancels the drag when the nested loop first asks for an event. */
+#ifdef _WIN32
 static volatile LONG QuirkProbeMoveLoopModalRuns = 0;
 static volatile LONG QuirkProbeMoveLoopModalReturned = 0;
 static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
+#endif
 
 - (void) moveLoopStopPanel: (NSTimer *)timer
 {
@@ -11277,6 +11294,7 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
 
 - (void) moveLoopModalTick: (NSTimer *)timer
 {
+#ifdef _WIN32
   NSPanel *panel;
   NSTimer *stop;
 
@@ -11300,10 +11318,13 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
   [panel orderOut: nil];
   RELEASE(panel);
   InterlockedIncrement(&QuirkProbeMoveLoopModalReturned);
+#else
+#endif
 }
 
 - (void) checkMoveLoopModal
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   NSWindow *window;
   NSTimer *ticker;
@@ -11372,6 +11393,9 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
     {
       [self fail: @"move-loop-modal" detail: detail];
     }
+#else
+  [self skip: @"move-loop-modal" detail: @"Windows only"];
+#endif
 }
 
 /* Mica (#47): a main window shows Windows' Mica backdrop (from 11 22H2)
@@ -11379,6 +11403,7 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
    transparent; its content stays opaque. Panels don't. */
 - (void) checkMica
 {
+#ifdef _WIN32
   typedef HRESULT (WINAPI *GetAttributeFunc)(HWND, DWORD, void *, DWORD);
   HMODULE dwm = LoadLibraryW(L"dwmapi.dll");
   GetAttributeFunc getAttribute = (dwm != NULL)
@@ -11534,6 +11559,9 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
     {
       [self fail: @"mica-chrome" detail: [problems componentsJoinedByString: @"; "]];
     }
+#else
+  [self skip: @"mica-chrome" detail: @"Windows only"];
+#endif
 }
 
 /* Per-monitor DPI (#105): with the carried libs-back the theme makes the
@@ -11543,6 +11571,7 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
    stock libs-back leaves the process DPI-unaware. */
 - (void) checkDPIAwareness
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   HMODULE user32 = GetModuleHandleW(L"user32.dll");
   HMODULE shcore = LoadLibraryW(L"shcore.dll");
@@ -11606,6 +11635,9 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
     {
       [self fail: @"dpi-per-monitor-aware" detail: [problems componentsJoinedByString: @"; "]];
     }
+#else
+  [self skip: @"dpi-per-monitor-aware" detail: @"Windows only"];
+#endif
 }
 
 /* What the server answers while checking font hinting under a system
@@ -11769,6 +11801,7 @@ QuirkProbeFontAdvancesWhole(NSFont *font)
 
 /* The user's "Choose your app mode" (HKCU AppsUseLightTheme): read, and
    written only by checkLiveAppearanceSwitch on a CI runner. */
+#ifdef _WIN32
 static const wchar_t *QuirkProbePersonalizeKey =
   L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize";
 
@@ -11816,6 +11849,7 @@ QuirkProbeSignalImmersiveColorSet(HWND listener)
   SendMessageW(listener, WM_SETTINGCHANGE, 0, (LPARAM)L"ImmersiveColorSet");
   [[NSRunLoop currentRunLoop] runUntilDate: [NSDate dateWithTimeIntervalSinceNow: 0.6]];
 }
+#endif
 
 static CGFloat
 QuirkProbeWindowBrightness(void)
@@ -11849,6 +11883,7 @@ QuirkProbeViewPixelBrightness(NSView *view)
    "system" configuration. */
 - (void) checkLiveAppearanceSwitch
 {
+#ifdef _WIN32
   const char *ci = getenv("GITHUB_ACTIONS");
   HWND listener;
   DWORD original = 1;
@@ -11917,10 +11952,14 @@ QuirkProbeViewPixelBrightness(NSView *view)
     {
       [self fail: @"live-appearance-switch" detail: detail];
     }
+#else
+  [self skip: @"live-appearance-switch" detail: @"Windows only"];
+#endif
 }
 
 /* Turns Windows' contrast theme on or off, as Settings does, and has
    Windows tell every window (SPIF_SENDCHANGE). */
+#ifdef _WIN32
 static BOOL
 QuirkProbeSetHighContrast(HIGHCONTRASTW *settings, BOOL on)
 {
@@ -11952,6 +11991,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
   QuirkProbeDispatchEvents(1.0);
   return reached;
 }
+#endif
 
 /* The theme follows a contrast theme switched on and off in Windows
    itself (#184): no message is sent by hand, so this also proves that
@@ -11960,6 +12000,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
    in the "system" configuration, and puts the runner's setting back. */
 - (void) checkLiveContrastSwitch
 {
+#ifdef _WIN32
   const char *ci = getenv("GITHUB_ACTIONS");
   wchar_t scheme[] = L"High Contrast Black";
   HIGHCONTRASTW original;
@@ -12034,6 +12075,9 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     {
       [self fail: @"live-contrast-switch" detail: detail];
     }
+#else
+  [self skip: @"live-contrast-switch" detail: @"Windows only"];
+#endif
 }
 
 /* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
@@ -12198,6 +12242,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
    toolbar. */
 - (void) checkTitleBarHeader
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   NSWindow *window;
   NSSearchField *search;
@@ -12315,10 +12360,17 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     [window setGSThemeSubtitle: nil];
   }
   [window orderOut: nil];
+#else
+  [self skip: @"titlebar-header-hooks" detail: @"Windows only"];
+  [self skip: @"titlebar-header-stock-refuses" detail: @"Windows only"];
+  [self skip: @"titlebar-header-search" detail: @"Windows only"];
+  [self skip: @"titlebar-header-subtitle" detail: @"Windows only"];
+#endif
 }
 
 - (void) checkClientCaption
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   NSWindow *window;
   NSWindow *plain;
@@ -12460,6 +12512,12 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     }
   [plain orderOut: nil];
   [window orderOut: nil];
+#else
+  [self skip: @"client-caption-row" detail: @"Windows only"];
+  [self skip: @"client-caption-hit-test" detail: @"Windows only"];
+  [self skip: @"client-caption-edges" detail: @"Windows only"];
+  [self skip: @"client-caption-no-system-menu" detail: @"Windows only"];
+#endif
 }
 
 /* One tab (#133): a window on its own shows its tab bar, with its tab
@@ -12843,11 +12901,13 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     {
       NSView *row = [bar superview];
       NSRect rowFrame = [row frame];
+#ifdef _WIN32
       HWND hwnd = (HWND)[second windowHandle];
       POINT origin = {0, 0};
       CGFloat rowTop = NSHeight([decoration bounds]) - NSMaxY(rowFrame);
       LRESULT onTab, beside;
       NSRect firstTab = [decoration convertRect: [bar rectForTabAtIndex: 0] fromView: bar];
+#endif
 
       if (fabs(NSHeight(barFrame) - round(40.0 * desktop)) < 0.5
           && fabs(NSMaxY(barFrame) - NSMaxY(rowFrame)) < 0.5
@@ -12865,6 +12925,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
                       NSStringFromRect(barFrame), NSStringFromRect(rowFrame),
                       NSStringFromRect([content frame]), round(40.0 * desktop)]];
         }
+#ifdef _WIN32
       /* Windows: a tab is the gui's, the row beside the tabs drags. The
          probes are points times the window's own scale, in device pixels
          (a real 125% or 150% sets it through per-monitor DPI); `desktop`
@@ -12887,6 +12948,9 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
             [NSString stringWithFormat: @"a tab %ld, beside the tabs %ld (expected %d, %d)",
                       (long)onTab, (long)beside, HTCLIENT, HTCAPTION]];
         }
+#else
+      [self skip: @"window-tab-title-bar-hit-test" detail: @"Windows only"];
+#endif
     }
   else
     {
@@ -16063,6 +16127,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
    libs-back has no shadows for borderless windows. */
 - (void) checkPopupShadow: (NSWindow *)menuWindow
 {
+#ifdef _WIN32
   GSDisplayServer *server = GSCurrentServer();
   HWND handle = (HWND)[menuWindow windowHandle];
   LONG_PTR style = GetWindowLongPtrW(handle, GWL_STYLE);
@@ -16103,6 +16168,9 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
     {
       [self fail: @"menu-popup-shadow" detail: [problems componentsJoinedByString: @"; "]];
     }
+#else
+  [self skip: @"menu-popup-shadow" detail: @"Windows only"];
+#endif
 }
 
 /* Menus, alerts and dialogs as Windows has its own (#30, #67): a menu is
@@ -16112,6 +16180,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
    libs-back's setmaxsize undid for a fixed-size dialog. */
 - (void) checkPopupWindows
 {
+#ifdef _WIN32
   NSWindow *main = [self windowWithFrame: NSMakeRect(200, 260, 320, 160)
                                    title: @"QuirkProbe Popups"];
   NSMenu *parent = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Popup Parent"]);
@@ -16251,6 +16320,11 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
       [self fail: @"dialog-caption-boxes" detail: [problems componentsJoinedByString: @"; "]];
     }
   [main orderOut: nil];
+#else
+  [self skip: @"menu-popup-owned" detail: @"Windows only"];
+  [self skip: @"alert-owned" detail: @"Windows only"];
+  [self skip: @"dialog-caption-boxes" detail: @"Windows only"];
+#endif
 }
 
 /* Popover panels as WinUI flyouts (ScreenshotTool #67): a panel whose
@@ -19730,6 +19804,7 @@ QuirkProbeSelectableText(NSView *view)
 
 - (void) sendProbeAlertKey: (NSTimer *)timer
 {
+#ifdef _WIN32
   UINT key = (UINT)[[timer userInfo] unsignedIntValue];
   HWND focus = GetFocus();
   HWND front = GetForegroundWindow();
@@ -19758,6 +19833,8 @@ QuirkProbeSelectableText(NSView *view)
       PostMessageW(focus, WM_KEYDOWN, key, down);
       PostMessageW(focus, WM_KEYUP, key, down | ((LPARAM)3 << 30));
     }
+#else
+#endif
 }
 
 - (void) endProbeAlert: (NSTimer *)timer
@@ -19840,6 +19917,7 @@ QuirkProbeSelectableText(NSView *view)
 }
 
 /* The text Windows shows in a window's caption, the taskbar and Alt+Tab. */
+#ifdef _WIN32
 static NSString *
 QuirkProbeCaptionText(NSWindow *window)
 {
@@ -19849,6 +19927,7 @@ QuirkProbeCaptionText(NSWindow *window)
 
   return [NSString stringWithCharacters: (const unichar *)buffer length: MAX(length, 0)];
 }
+#endif
 
 /* Captions as Windows apps have them: a document window is "name - App"
    with "*" while edited (#33), where GNUstep sends "name  --  ~/folder"; a
@@ -19857,6 +19936,7 @@ QuirkProbeCaptionText(NSWindow *window)
    set it. */
 - (void) checkWindowsTitles
 {
+#ifdef _WIN32
   NSWindow *window = [self windowWithFrame: NSMakeRect(660, 300, 320, 160)
                                      title: @"QuirkProbe Titles"];
   NSDictionary *info = [[NSBundle mainBundle] infoDictionary];
@@ -19933,6 +20013,11 @@ QuirkProbeCaptionText(NSWindow *window)
     }
   [alert orderOut: nil];
   NSReleaseAlertPanel(alert);
+#else
+  [self skip: @"window-title-document" detail: @"Windows only"];
+  [self skip: @"window-title-app-set" detail: @"Windows only"];
+  [self skip: @"alert-caption-app-name" detail: @"Windows only"];
+#endif
 }
 
 /* Whether any item in `menu` or its submenus has `action`, or a submenu
@@ -20250,6 +20335,7 @@ QuirkProbeLastItemOfMenu(NSString *title)
 static NSString *
 QuirkProbeRegisteredTypeName(NSString *extension)
 {
+#ifdef _WIN32
   typedef HRESULT (WINAPI *AssocQueryStringWFunc)(DWORD, int, LPCWSTR, LPCWSTR, LPWSTR, DWORD *);
   HMODULE module = LoadLibraryW(L"shlwapi.dll");
   AssocQueryStringWFunc function = (module != NULL)
@@ -20275,6 +20361,9 @@ QuirkProbeRegisteredTypeName(NSString *extension)
   buffer[259] = 0;
   return [[NSString stringWithCharacters: (const unichar *)buffer length: wcslen(buffer)]
            stringByTrimmingCharactersInSet: [NSCharacterSet whitespaceAndNewlineCharacterSet]];
+#else
+  return nil;
+#endif
 }
 
 static NSString *
