@@ -1,40 +1,34 @@
 name: linux-parity
 
-# Draws QuirkProbe's pictures on Linux and scores them against the Windows
-# pictures from a quirkprobe-matrix run of the same commit, which are the
-# answer key (Daniel #13958, ask #14463).
+# Draws QuirkProbe's pictures on Linux and scores them against Windows'
+# pictures of the same looks, drawn in the same run at the same commit: the
+# Windows ones are the answer key (Daniel #13958, asks #14463/#14477).
 #
-# Run by hand only (workflow_dispatch): it never starts on a push. A push
-# still starts build.yml (always) and trellis-pack.yml (only when it touches
-# Resources/Trellis or Tests/Trellis); nothing here can change that.
+# Runs on a push to the linux-parity branch only. (A workflow can't be run by
+# hand until its file is on the default branch; workflow_dispatch is here for
+# when it is.) Each such push also starts build.yml (2 Windows jobs), as every
+# push does; trellis-pack.yml only when Trellis files change.
 #
-# GNUstep is built from source at the versions the Windows runs use from
-# MSYS2 (make 2.9.3, libobjc2 2.2.1, base 1.31.1, gui 0.32.0, back 0.32.0
-# with cairo), into $HOME/gnustep, and cached by those versions. The theme
-# installs in the user domain. The probe runs under Xvfb at 96 dpi, as on
-# the Windows runners. The job reports; it doesn't fail on a low match.
+# Jobs: windows (one per look, MSYS2's stock GNUstep, as quirkprobe-matrix),
+# linux (GNUstep from source at the versions MSYS2 ships, under Xvfb at 96
+# dpi), compare (scores, report in the run summary). It reports; a low match
+# doesn't fail it.
 
 on:
+  push:
+    branches:
+      - linux-parity
   workflow_dispatch:
-    inputs:
-      windows_run:
-        description: "quirkprobe-matrix run id of the same commit (empty: draw only, no scores)"
-        required: false
-        default: ""
-      configurations:
-        description: "Space-separated configurations"
-        required: false
-        default: "light dark high-contrast high-contrast-dark large-text compact dusk desert"
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 env:
+  LOOKS: "light dark high-contrast high-contrast-dark large-text compact dusk desert"
   MAKE_TAG: make-2_9_3
   OBJC_TAG: v2.2.1
   BASE_TAG: base-1_31_1
@@ -43,8 +37,65 @@ env:
   PREFIX: /home/runner/gnustep
 
 jobs:
+  windows:
+    name: Windows ${{ matrix.look }}
+    runs-on: windows-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        look: [light, dark, high-contrast, high-contrast-dark, large-text, compact, dusk, desert]
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: CLANG64
+          release: false
+          update: true
+          install: >-
+            make
+            mingw-w64-clang-x86_64-clang
+            mingw-w64-clang-x86_64-gnustep-make
+            mingw-w64-clang-x86_64-gnustep-base
+            mingw-w64-clang-x86_64-gnustep-gui
+            mingw-w64-clang-x86_64-gnustep-back
+            mingw-w64-clang-x86_64-lldb
+
+      # See build.yml: gnustep-base 1.31.1-10's header needs libs-base#809.
+      - name: Patch gnustep-base header
+        run: |
+          sed -i 's/BLOCK_SCOPE GSScheduledBlock _block;/GSScheduledBlock _block;/' \
+            /clang64/include/Foundation/NSBackgroundActivityScheduler.h
+
+      - name: Build the theme and QuirkProbe
+        run: |
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          make -j4 messages=yes
+          make -C Examples/QuirkProbe -j4
+
+      - name: QuirkProbe (${{ matrix.look }})
+        shell: pwsh
+        run: |
+          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration ${{ matrix.look }} -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
+          # The Windows build owns pass/fail; here only the pictures matter.
+          exit 0
+
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-${{ matrix.look }}
+          path: |
+            ${{ runner.temp }}/quirkprobe.txt
+            ${{ runner.temp }}/quirkprobe
+          if-no-files-found: ignore
+
   linux:
-    name: Linux parity
+    name: Linux
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
@@ -54,7 +105,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang lld cmake make pkg-config xvfb xauth python3-pil \
+            clang lld cmake make pkg-config xvfb xauth \
             libcairo2-dev libxft-dev libfontconfig-dev libfreetype-dev libxt-dev \
             libxmu-dev libxrandr-dev libjpeg-dev libpng-dev libtiff-dev \
             libgnutls28-dev libxml2-dev libffi-dev libicu-dev fonts-dejavu-core
@@ -98,51 +149,53 @@ jobs:
           make -C Examples/QuirkProbe -j"$(nproc)"
 
       - name: QuirkProbe under Xvfb
-        env:
-          CONFIGURATIONS: ${{ github.event.inputs.configurations }}
         run: |
           . "$PREFIX/share/GNUstep/Makefiles/GNUstep.sh"
           export LD_LIBRARY_PATH="$PREFIX/lib"
           # shellcheck disable=SC2086
-          sh Tests/Scripts/linux-quirkprobe.sh "$RUNNER_TEMP/linux" $CONFIGURATIONS \
+          sh Tests/Scripts/linux-quirkprobe.sh "$RUNNER_TEMP/linux" $LOOKS \
             | tee "$RUNNER_TEMP/linux.txt"
 
-      - name: Windows pictures (the answer key)
-        if: github.event.inputs.windows_run != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RUN: ${{ github.event.inputs.windows_run }}
-        run: |
-          set -eu
-          # The key must be of this commit, or the scores compare different code.
-          head=$(gh run view "$RUN" -R "$GITHUB_REPOSITORY" --json headSha,workflowName \
-                   -q '.workflowName + " " + .headSha')
-          echo "Windows run $RUN: $head; this run: $GITHUB_SHA"
-          case "$head" in
-            "quirkprobe-matrix $GITHUB_SHA") ;;
-            *) echo "::error::run $RUN is not a quirkprobe-matrix run of $GITHUB_SHA"; exit 1 ;;
-          esac
-          gh run download "$RUN" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/artifacts" -p 'quirkprobe-*-stock'
-          mkdir -p "$RUNNER_TEMP/windows"
-          for dir in "$RUNNER_TEMP"/artifacts/quirkprobe-*-stock/quirkprobe/*/; do
-            cp -r "$dir" "$RUNNER_TEMP/windows/"
-          done
-          ls "$RUNNER_TEMP/windows"
+      - name: Upload
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: |
+            ${{ runner.temp }}/linux.txt
+            ${{ runner.temp }}/linux
+          if-no-files-found: ignore
+
+  compare:
+    name: Scores
+    needs: [windows, linux]
+    if: always() && needs.linux.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pictures of this run
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/artifacts
 
       - name: Scores
-        if: github.event.inputs.windows_run != ''
         run: |
+          set -eu
+          sudo apt-get install -y --no-install-recommends python3-pil
+          mkdir -p "$RUNNER_TEMP/windows"
+          for dir in "$RUNNER_TEMP"/artifacts/windows-*/quirkprobe/*/; do
+            [ -d "$dir" ] && cp -r "$dir" "$RUNNER_TEMP/windows/"
+          done
           python3 -I -B Tests/Scripts/parity_compare.py \
-            "$RUNNER_TEMP/windows" "$RUNNER_TEMP/linux" "$RUNNER_TEMP/report"
+            "$RUNNER_TEMP/windows" "$RUNNER_TEMP/artifacts/linux/linux" "$RUNNER_TEMP/report"
           cat "$RUNNER_TEMP/report/report.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: linux-parity
-          path: |
-            ${{ runner.temp }}/linux.txt
-            ${{ runner.temp }}/linux
-            ${{ runner.temp }}/report
+          name: linux-parity-report
+          path: ${{ runner.temp }}/report
           if-no-files-found: ignore
