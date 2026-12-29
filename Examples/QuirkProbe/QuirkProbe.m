@@ -1095,6 +1095,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkSearchField;
 - (void) checkSearchFieldValueWhileTyping;
 - (void) checkPullDownFace;
+- (void) checkPullDownMenuMarksNothing;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15715,6 +15716,156 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
     }
 }
 
+/* The open menu of a pull-down, drawn during its menu tracking with
+   nothing under the pointer, and the rows of its chosen item (2) and of
+   another (3); then a click away from it ends the tracking. */
+static NSBitmapImageRep *QuirkProbePullDownMenuRep = nil;
+static NSRect QuirkProbePullDownChosenRow;
+static NSRect QuirkProbePullDownOtherRow;
+static CGFloat QuirkProbePullDownScale = 1.0;
+
+- (void) renderOpenPullDownMenu: (NSTimer *)timer
+{
+  NSPopUpButton *popUp = [timer userInfo];
+  NSWindow *window = [popUp window];
+  NSMenuView *menuView = (NSMenuView *)[[popUp menu] menuRepresentation];
+  NSPoint away = NSMakePoint(NSWidth([window frame]) - 20, 20);
+  NSEvent *down = [NSEvent mouseEventWithType: NSLeftMouseDown location: away modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                  eventNumber: 0 clickCount: 1 pressure: 1];
+  NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: away modifierFlags: 0
+                                  timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                eventNumber: 0 clickCount: 1 pressure: 0];
+
+  if ([[menuView window] isVisible])
+    {
+      CGFloat scale;
+
+      [menuView setHighlightedItemIndex: -1];
+      [menuView display];
+      ASSIGN(QuirkProbePullDownMenuRep, QuirkProbeRender(menuView));
+      scale = QuirkProbeScale(QuirkProbePullDownMenuRep, menuView);
+      QuirkProbePullDownScale = scale;
+      QuirkProbePullDownChosenRow = QuirkProbePixelRect(menuView, [menuView rectOfItemAtIndex: 2], scale);
+      QuirkProbePullDownOtherRow = QuirkProbePixelRect(menuView, [menuView rectOfItemAtIndex: 3], scale);
+      [self saveView: menuView named: @"pulldown-menu-after-choice"];
+    }
+  [NSApp postEvent: down atStart: NO];
+  [NSApp postEvent: up atStart: NO];
+}
+
+/* How many pixels differ (by more than 24 in the sum of the channels)
+   between `width` px strips at the same offset `dx` in two rows. */
+static NSUInteger
+QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSInteger dx, NSInteger width)
+{
+  NSUInteger differing = 0;
+  NSInteger height = (NSInteger)MIN(NSHeight(a), NSHeight(b));
+  NSInteger x, y;
+
+  for (y = 0; y < height; y++)
+    {
+      for (x = dx; x < dx + width; x++)
+        {
+          NSUInteger r1, g1, b1, r2, g2, b2;
+          NSInteger sum;
+
+          if (QuirkProbePixel(rep, (NSInteger)NSMinX(a) + x, (NSInteger)NSMinY(a) + y, &r1, &g1, &b1) == NO
+              || QuirkProbePixel(rep, (NSInteger)NSMinX(b) + x, (NSInteger)NSMinY(b) + y, &r2, &g2, &b2) == NO)
+            {
+              continue;
+            }
+          sum = labs((long)r1 - (long)r2) + labs((long)g1 - (long)g2) + labs((long)b1 - (long)b2);
+          if (sum > 24)
+            {
+              differing++;
+            }
+        }
+    }
+  return differing;
+}
+
+/* A pull-down's menu marks no item, as WinUI's DropDownButton flyout
+   doesn't: it's a list of commands, not a choice. The item last chosen
+   from it (libs-gui counts it as selected) was drawn with the ComboBox's
+   selected fill and leading accent pill. Its row's leading and trailing
+   ends, where no title is drawn, must look like another item's. The menu
+   is opened by a click and closed by one, as in contrast-popup-selection. */
+- (void) checkPullDownMenuMarksNothing
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 300, 200) title: @"QuirkProbe Pull-down Menu"];
+  NSPopUpButton *popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 140, 200, 32) pullsDown: YES]);
+  NSRect frame;
+  NSPoint point;
+  NSEvent *down = nil;
+  NSEvent *up = nil;
+  NSTimer *timer = nil;
+  NSInteger strip, width;
+  NSUInteger leading, trailing;
+
+  [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"Actions", @"First", @"Second", @"Third", nil]];
+  [popUp selectItemAtIndex: 2];
+  [[popUp cell] synchronizeTitleAndSelectedItem];
+  [[window contentView] addSubview: popUp];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+
+  frame = [popUp convertRect: [popUp bounds] toView: nil];
+  point = NSMakePoint(NSMidX(frame), NSMidY(frame));
+  down = [NSEvent mouseEventWithType: NSLeftMouseDown location: point modifierFlags: 0
+                           timestamp: 0 windowNumber: [window windowNumber] context: nil
+                         eventNumber: 0 clickCount: 1 pressure: 1];
+  up = [NSEvent mouseEventWithType: NSLeftMouseUp location: point modifierFlags: 0
+                         timestamp: 0 windowNumber: [window windowNumber] context: nil
+                       eventNumber: 0 clickCount: 1 pressure: 0];
+  timer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(renderOpenPullDownMenu:)
+                                userInfo: popUp repeats: NO];
+  DESTROY(QuirkProbePullDownMenuRep);
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
+  [NSApp postEvent: up atStart: NO];
+  [popUp mouseDown: down];
+  [timer invalidate];
+  if ([[[[popUp menu] menuRepresentation] window] isVisible])
+    {
+      [[popUp cell] dismissPopUp];
+    }
+  QuirkProbeDispatchEvents(0.1);
+  [window orderOut: nil];
+
+  if (QuirkProbePullDownMenuRep == nil)
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: @"the menu didn't open on a click"];
+      return;
+    }
+  if (NSWidth(QuirkProbePullDownChosenRow) < 40 || NSHeight(QuirkProbePullDownChosenRow) < 8
+      || NSWidth(QuirkProbePullDownOtherRow) != NSWidth(QuirkProbePullDownChosenRow))
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"unexpected rows: chosen %@, other %@", NSStringFromRect(QuirkProbePullDownChosenRow),
+        NSStringFromRect(QuirkProbePullDownOtherRow)]];
+      return;
+    }
+  /* 10pt at each end: the pill's 3pt and the fill around it, clear of the
+     titles ("Second", "Third"). */
+  strip = MAX((NSInteger)ceil(10.0 * QuirkProbePullDownScale), 10);
+  width = (NSInteger)NSWidth(QuirkProbePullDownChosenRow);
+  leading = QuirkProbeRowStripDifference(QuirkProbePullDownMenuRep, QuirkProbePullDownChosenRow,
+                                         QuirkProbePullDownOtherRow, 0, strip);
+  trailing = QuirkProbeRowStripDifference(QuirkProbePullDownMenuRep, QuirkProbePullDownChosenRow,
+                                          QuirkProbePullDownOtherRow, width - strip, strip);
+  if (leading <= 4 && trailing <= 4)
+    {
+      [self pass: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"chosen row's ends match another's (%lu, %lu px differ)", (unsigned long)leading, (unsigned long)trailing]];
+    }
+  else
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"the item chosen last is marked in the open menu: %lu px differ at its leading end, %lu at its trailing end",
+        (unsigned long)leading, (unsigned long)trailing]];
+    }
+}
+
 /* WinUI's AutoSuggestBox (issue #9): an empty search field shows only
    the magnifier, at its trailing edge, nothing before its text; with
    text, the delete cross shows just before the magnifier. */
@@ -20887,6 +21038,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkSearchField)];
   [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
   [self runCheck: @selector(checkPullDownFace)];
+  [self runCheck: @selector(checkPullDownMenuMarksNothing)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
