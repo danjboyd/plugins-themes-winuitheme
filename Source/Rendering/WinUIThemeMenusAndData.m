@@ -572,6 +572,19 @@ WinUIThemePopupButtonDisplayString(NSMenuItemCell *cell)
       return @"";
     }
 
+  /* A pull-down shows its title item whatever was chosen from it, as in
+     WinUIThemePopupDisplayString (WinUIThemeControls.m). */
+  if ([cell respondsToSelector: @selector(pullsDown)] && [(id)cell pullsDown])
+    {
+      item = [cell menuItem];
+      if (item == nil && [(id)cell numberOfItems] > 0)
+        {
+          item = [(id)cell itemAtIndex: 0];
+        }
+      title = [item title];
+      return (title != nil) ? title : @"";
+    }
+
   if ([cell respondsToSelector: @selector(selectedItem)])
     {
       item = [(id)cell selectedItem];
@@ -1122,6 +1135,14 @@ WinUIThemePopupMenuItemIsSelected(NSMenuItemCell *cell, NSView *controlView)
       return NO;
     }
   owner = WinUIThemePopupOwningCellForMenuView((NSMenuView *)controlView);
+  /* A pull-down's menu is a command menu, as WinUI's DropDownButton's
+     flyout is: it marks no item. The item last chosen from it (libs-gui
+     still counts it as selected) was drawn with the ComboBox's selected
+     fill and accent pill, as though it were a setting. */
+  if ([owner respondsToSelector: @selector(pullsDown)] && [owner pullsDown])
+    {
+      return NO;
+    }
   index = WinUIThemePopupMenuItemIndex(cell, controlView);
   return index >= 0 && [owner respondsToSelector: @selector(indexOfSelectedItem)]
     && [owner indexOfSelectedItem] == index;
