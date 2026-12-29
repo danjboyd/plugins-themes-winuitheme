@@ -339,6 +339,41 @@ WinUIThemeKeyShowsFocus(NSEvent *event)
   WinUIThemeEndDrawingInView((NSView *)self);
 }
 
+/* Trellis (cf36d7c3 and later) asks before drawing its own ring, a 2px
+   accent ring just inside the control's edge, over the theme's own: two
+   rings on every button, Trellis's lost on an accent fill (aimanager-
+   next-windows #8665093). YES means Trellis draws none. It's YES only
+   where the theme's ring really is drawn: an enabled control that isn't
+   a text input, whose -drawRect: is still NSControl's or NSSwitch's (the
+   theme's overrides). A control drawing itself without super (NSMatrix,
+   NSColorWell, an app's own), Trellis's tables and its focusable rows get
+   NO and keep Trellis's ring. The theme's ring shows after a key press
+   only, as WinUI's does; Trellis's showed after a click too. Older
+   Trellis never asks. */
+- (BOOL) drawTrellisFocusRingForView: (NSView *)target
+                             inFrame: (NSRect)frame
+                                view: (NSView *)ringView
+{
+  SEL drawRect = @selector(drawRect:);
+  IMP own = NULL;
+  Class switchClass = Nil;
+
+  (void)frame;
+  (void)ringView;
+  if (target == nil || WinUIThemeViewDrawsFocusRing(target) == NO)
+    {
+      return NO;
+    }
+  own = [target methodForSelector: drawRect];
+  if (own == [NSControl instanceMethodForSelector: drawRect])
+    {
+      return YES;
+    }
+  switchClass = NSClassFromString(@"NSSwitch");
+  return (switchClass != Nil && [target isKindOfClass: switchClass]
+          && own == [switchClass instanceMethodForSelector: drawRect]);
+}
+
 - (void) _overrideNSSwitchMethod_drawRect: (NSRect)rect
 {
   typedef void (*DrawRectIMP)(id, SEL, NSRect);
