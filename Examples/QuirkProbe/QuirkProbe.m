@@ -9250,10 +9250,13 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
     NSString *detail = nil;
 
     [self saveView: slider named: @"cell-size-slider"];
-    /* The background is the most common colour down the thumb's column,
-       not the corner pixel: in the 51pt frame of 225% text (#789) the
-       corner wasn't the column's background and every pixel counted as
-       thumb. The thumb is the one off-background run through the middle,
+    /* The background is the most common colour along the frame's top
+       and bottom rows, across its whole width: not the corner pixel (in
+       the 51pt frame of 225% text, #789, the corner wasn't the background
+       and every pixel counted as thumb), and not the thumb's own column
+       (in a 27-32pt frame the 20pt thumb fills most of it, so its fill
+       won and the thumb measured 0-10pt, run 52450031357). A thumb that
+       reaches an edge is clipped and still fails. The thumb is the one off-background run through the middle,
        so a track or focus mark elsewhere doesn't stretch it. The thumb's
        edge in light mode is a stroke only a few levels from the window:
        anything off the background counts. */
@@ -9263,9 +9266,12 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
       NSInteger middle = [rep pixelsHigh] / 2;
 
       memset(counts, 0, sizeof(counts));
-      for (y = 0; y < [rep pixelsHigh]; y++)
+      for (y = 0; y < [rep pixelsWide] * 2; y++)
         {
-          if (QuirkProbePixel(rep, x, y, &red, &green, &blue) && ++counts[red + green + blue] > best)
+          NSInteger column = y % [rep pixelsWide];
+          NSInteger row = (y < [rep pixelsWide]) ? 0 : [rep pixelsHigh] - 1;
+
+          if (QuirkProbePixel(rep, column, row, &red, &green, &blue) && ++counts[red + green + blue] > best)
             {
               best = counts[red + green + blue];
               QuirkProbeInkBackground = red + green + blue;
