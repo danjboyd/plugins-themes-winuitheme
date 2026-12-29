@@ -9250,51 +9250,58 @@ QuirkProbeWashOver(CGFloat surface, CGFloat alpha, BOOL toWhite)
     NSString *detail = nil;
 
     [self saveView: slider named: @"cell-size-slider"];
-    /* The background is the most common colour along the frame's top
-       and bottom rows, across its whole width: not the corner pixel (in
-       the 51pt frame of 225% text, #789, the corner wasn't the background
-       and every pixel counted as thumb), and not the thumb's own column
-       (in a 27-32pt frame the 20pt thumb fills most of it, so its fill
-       won and the thumb measured 0-10pt, run 52450031357). A thumb that
-       reaches an edge is clipped and still fails. The thumb is the one off-background run through the middle,
-       so a track or focus mark elsewhere doesn't stretch it. The thumb's
-       edge in light mode is a stroke only a few levels from the window:
-       anything off the background counts. */
+    /* The background is the most common colour in rows 1-3 and the last
+       2-4, across the frame's whole width. Not its outermost rows: in the
+       51pt frame of 225% text a neighbour's border line ran along them, it
+       won, and every pixel counted as thumb (run 52569933844); nor the
+       corner pixel (#789), nor the thumb's own column (run 52450031357).
+       The thumb is everything off the background in the middle column,
+       first to last, leaving out those outermost rows: in dusk, desert
+       and high contrast it is a ring whose fill is the window's colour,
+       so a 4px band of background lies between its stroke and its dot,
+       and the dot alone measured 10pt (run 52569933844). A thumb that
+       reaches row 1 or the last but one is clipped and still fails. The
+       thumb's edge in light mode is a stroke only a few levels from the
+       window: anything off the background counts. */
     {
       static NSUInteger counts[766];
       NSUInteger best = 0;
-      NSInteger middle = [rep pixelsHigh] / 2;
+      NSInteger high = [rep pixelsHigh];
+      NSInteger sampleRows[6];
+      NSInteger r, column;
 
+      sampleRows[0] = 1; sampleRows[1] = 2; sampleRows[2] = 3;
+      sampleRows[3] = high - 4; sampleRows[4] = high - 3; sampleRows[5] = high - 2;
       memset(counts, 0, sizeof(counts));
-      for (y = 0; y < [rep pixelsWide] * 2; y++)
+      for (r = 0; r < 6; r++)
         {
-          NSInteger column = y % [rep pixelsWide];
-          NSInteger row = (y < [rep pixelsWide]) ? 0 : [rep pixelsHigh] - 1;
-
-          if (QuirkProbePixel(rep, column, row, &red, &green, &blue) && ++counts[red + green + blue] > best)
+          for (column = 0; column < [rep pixelsWide]; column++)
             {
-              best = counts[red + green + blue];
-              QuirkProbeInkBackground = red + green + blue;
+              if (QuirkProbePixel(rep, column, sampleRows[r], &red, &green, &blue)
+                  && ++counts[red + green + blue] > best)
+                {
+                  best = counts[red + green + blue];
+                  QuirkProbeInkBackground = red + green + blue;
+                }
             }
         }
-#define QP_OFF_BACKGROUND(yy) (QuirkProbePixel(rep, x, (yy), &red, &green, &blue) \
-          && llabs((long long)(red + green + blue) - (long long)QuirkProbeInkBackground) > 12)
-      /* From the middle outwards; a 2px gap of background (a thin
-         inner stroke) doesn't end the thumb. */
-      for (y = middle; y >= 0 && (QP_OFF_BACKGROUND(y) || (y >= 2 && QP_OFF_BACKGROUND(y - 2))); y--)
+      for (y = 1; y < high - 1; y++)
         {
-          top = y;
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue)
+              && llabs((long long)(red + green + blue) - (long long)QuirkProbeInkBackground) > 12)
+            {
+              if (top < 0)
+                {
+                  top = y;
+                }
+              bottom = y;
+            }
         }
-      for (y = middle; y < [rep pixelsHigh] && (QP_OFF_BACKGROUND(y) || QP_OFF_BACKGROUND(y + 2)); y++)
-        {
-          bottom = y;
-        }
-#undef QP_OFF_BACKGROUND
     }
     detail = [NSString stringWithFormat: @"in %.0fpt: the thumb is %.0fpt tall (%.0fpt expected)",
                                          NSHeight([slider frame]),
                                          (top >= 0) ? (bottom - top + 1) / scale : 0.0, thumb];
-    if (top > 0 && bottom < [rep pixelsHigh] - 1 && (bottom - top + 1) >= (thumb - 1.5) * scale)
+    if (top > 1 && bottom < [rep pixelsHigh] - 2 && (bottom - top + 1) >= (thumb - 1.5) * scale)
       {
         [self pass: @"cell-size-slider-unclipped" detail: detail];
       }
