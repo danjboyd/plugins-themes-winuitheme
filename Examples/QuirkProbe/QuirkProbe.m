@@ -10699,6 +10699,26 @@ QuirkProbeMenuRows(NSMenuView *view, NSBitmapImageRep *rep, NSInteger index,
   [view setMenu: menu];
   [view sizeToFit];
   [view setFrameOrigin: NSMakePoint(20, 20)];
+  /* The window holds the whole flyout: at 225% text it is 356px wide, and
+     the 360pt window cut its last 16px off at x=20 (run 52450031357), so
+     the shortcut checks measured the hole and the clipped "Ctrl+F". */
+  {
+    NSSize content = [[window contentView] frame].size;
+
+    [window setContentSize: NSMakeSize(MAX(content.width, NSMaxX([view frame]) + 20.0),
+                                       MAX(content.height, NSMaxY([view frame]) + 20.0))];
+    /* And stays on the screen, which doesn't paint past its edge. */
+    {
+      NSRect frame = [window frame];
+      NSRect visible = [[window screen] visibleFrame];
+
+      if (NSIsEmptyRect(visible) == NO && NSMaxX(frame) > NSMaxX(visible))
+        {
+          [window setFrameOrigin: NSMakePoint(MAX(NSMinX(visible), NSMaxX(visible) - NSWidth(frame)),
+                                              NSMinY(frame))];
+        }
+    }
+  }
   [[window contentView] addSubview: view];
   [window orderFront: nil];
   [view setHighlightedItemIndex: 2];
