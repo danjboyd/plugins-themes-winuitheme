@@ -2242,7 +2242,9 @@ WinUIThemeScreenUnderPointer(void)
 
   if (WinUIThemeUsesPopupButtonCellLayout((NSMenuItemCell *)self))
     {
-      return NSNoImage;
+      /* An icon menu button says so: Trellis sizes it by this. */
+      return ([self isKindOfClass: [NSPopUpButtonCell class]]
+              && WinUIThemeIsIconMenuButton((NSPopUpButtonCell *)self)) ? NSImageOnly : NSNoImage;
     }
 
   return (originalIMP != NULL) ? originalIMP(self, _cmd) : NSNoImage;

@@ -193,6 +193,7 @@ void WinUIThemeApplyButtonTitleAttributes(WinUITheme *theme,
                                           NSColor *textColor,
                                           BOOL emphasized);
 void WinUIThemeRemoveDefaultButtonGlyph(NSButtonCell *cell);
+BOOL WinUIThemeIsIconMenuButton(NSPopUpButtonCell *cell);
 NSSize WinUIThemeButtonTitleSize(WinUITheme *theme, NSButtonCell *cell);
 /* `font`, or smaller when Windows' text size is why `label` in it doesn't
    fit `room` (#230). */
