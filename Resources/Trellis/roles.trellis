@@ -52,7 +52,8 @@
   --tr-message-me: -tr-system(highlightedTableRowBackgroundColor, #e8f2ff);
   --tr-message-me-text: -tr-system(highlightedTableRowTextColor, #161616);
   --tr-person-fill: -tr-system(controlColor, #f3f3f3);
-  --tr-person-text: -tr-system(buttonTextColor, #1a1a1a)</theme-tokens>
+  --tr-person-text: -tr-system(buttonTextColor, #1a1a1a);
+  --tr-link: -tr-system(linkColor, #005fb8)</theme-tokens>
 <!-- The content beside a NavigationView pane: Windows 11 puts it on a
      lighter layer (LayerFillColorDefault) with an 8 px top-start corner
      and a hairline stroke, the pane on the window's backdrop. Trellis
