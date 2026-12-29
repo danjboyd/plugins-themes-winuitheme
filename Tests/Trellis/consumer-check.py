@@ -75,6 +75,7 @@ SYSTEM_PAIRS = {
     "labelColor": "surfaceColor",
     "secondaryLabelColor": "surfaceColor",
     "layerBackgroundColor": "secondaryLabelColor",
+    "surfaceColor": "labelColor",
 }
 
 

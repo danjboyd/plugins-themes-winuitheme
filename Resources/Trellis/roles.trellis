@@ -48,14 +48,16 @@
      are libadwaita's hues, which stayed in high contrast. These are
      WinUI's: InfoBadge and InfoBar's fills (SystemFillColor* and their
      backgrounds), the surface on a solid fill. Attention is InfoBadge's
-     Attention, the accent, as info is; draft is the secondary text. The
+     Attention, the accent; info is quieter, as InfoBadge's Informational
+     is neutral (its grey darkened to the secondary text for 4.5:1) and
+     InfoBar's is a card with the text; draft is the secondary text. The
      tints are opaque. In high contrast every solid is WindowText (or
      Highlight) with Window (or HighlightText) on it, and every tint is
      Window with WindowText. accent is left to Trellis: AccentColor. */
   --tr-state-neutral: -tr-system(labelColor, #161616); --tr-state-neutral-text: -tr-system(surfaceColor, #fbfbfb);
   --tr-state-neutral-tint: -tr-system(controlColor, #f3f3f3); --tr-state-neutral-tint-text: -tr-system(buttonTextColor, #161616);
-  --tr-state-info: -tr-system(accentColor, #005fb8); --tr-state-info-text: -tr-system(accentTextColor, #ffffff);
-  --tr-state-info-tint: -tr-system(highlightedTableRowBackgroundColor, #e8f2ff); --tr-state-info-tint-text: -tr-system(highlightedTableRowTextColor, #161616);
+  --tr-state-info: -tr-system(secondaryLabelColor, #545454); --tr-state-info-text: -tr-system(surfaceColor, #fbfbfb);
+  --tr-state-info-tint: -tr-system(surfaceColor, #fbfbfb); --tr-state-info-tint-text: -tr-system(labelColor, #161616);
   --tr-state-success: -tr-system(successColor, #0f7b0f); --tr-state-success-text: -tr-system(surfaceColor, #fbfbfb);
   --tr-state-success-tint: -tr-system(successBackgroundColor, #dff6dd); --tr-state-success-tint-text: -tr-system(successTextColor, #0f7b0f);
   --tr-state-warning: -tr-system(cautionColor, #9d5d00); --tr-state-warning-text: -tr-system(surfaceColor, #fbfbfb);
