@@ -15636,6 +15636,28 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
         }
       [window makeFirstResponder: window];
       [search setDelegate: nil];
+/* Pixels of `rep` that are clearly red, as a probe's red icon is drawn. */
+static NSUInteger
+QuirkProbeRedPixels(NSBitmapImageRep *rep)
+{
+  NSUInteger count = 0;
+  NSInteger x, y;
+
+  for (y = 0; y < [rep pixelsHigh]; y++)
+    {
+      for (x = 0; x < [rep pixelsWide]; x++)
+        {
+          NSUInteger red, green, blue;
+
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue) && red > 180 && green < 90 && blue < 90)
+            {
+              count++;
+            }
+        }
+    }
+  return count;
+}
+
 /* A pull-down looks the same after an item is chosen from it: its face is
    its title item, as libs-gui draws it, not the item last chosen. Both a
    titled pull-down and an icon-only one (Trellis's <button kind="menu"
@@ -15664,8 +15686,9 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
         {
           NSImage *icon = AUTORELEASE([[NSImage alloc] initWithSize: NSMakeSize(16, 16)]);
 
+          /* Red, to be told from every look's background and ink. */
           [icon lockFocus];
-          [[NSColor blackColor] set];
+          [[NSColor colorWithCalibratedRed: 1.0 green: 0.0 blue: 0.0 alpha: 1.0] set];
           NSRectFill(NSMakeRect(1, 7, 3, 3));
           NSRectFill(NSMakeRect(6, 7, 3, 3));
           NSRectFill(NSMakeRect(11, 7, 3, 3));
@@ -15692,6 +15715,30 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
 
       differing = QuirkProbeDifferingPixels(before, after);
       [notes addObject: [NSString stringWithFormat: @"%@ %lu px changed", name, (unsigned long)differing]];
+      /* The icon shows, before and after: the face was blank, as the
+         theme left every pop-up's image out (aimanager-next-windows,
+         2026-12-29), and blank before and after compared equal. The
+         button is the icon in ButtonPadding, not a title's width. */
+      if (iconOnly)
+        {
+          NSUInteger redBefore = QuirkProbeRedPixels(before);
+          NSUInteger redAfter = QuirkProbeRedPixels(after);
+          CGFloat width = [[button cell] cellSize].width;
+
+          [notes addObject: [NSString stringWithFormat: @"icon %lu/%lu red px, %.0fpt wide",
+            (unsigned long)redBefore, (unsigned long)redAfter, width]];
+          if (redBefore < 12 || redAfter < 12)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"the icon-only pull-down's icon didn't show (%lu red px before a choice, %lu after)",
+                (unsigned long)redBefore, (unsigned long)redAfter]];
+            }
+          if (fabs(width - 38.0) > 0.5)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"the icon-only pull-down is %.0fpt wide, not a 16pt icon in 11pt padding (38pt)", width]];
+            }
+        }
       if (differing > 4)
         {
           [problems addObject: [NSString stringWithFormat:

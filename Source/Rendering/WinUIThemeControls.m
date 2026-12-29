@@ -2788,6 +2788,17 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
                                enabled, nil);
 }
 
+/* An icon menu button: a pull-down with no arrow whose title item is an
+   image and no text (Trellis's kind="menu" with only an icon). The theme
+   lays out every other pop-up as a title and a chevron, with -imagePosition
+   answering NSNoImage for its cell, so this doesn't ask it. */
+BOOL
+WinUIThemeIsIconMenuButton(NSPopUpButtonCell *cell)
+{
+  return [cell pullsDown] && [cell arrowPosition] == NSPopUpNoArrow
+    && [[cell menuItem] image] != nil && [[[cell menuItem] title] length] == 0;
+}
+
 - (void) _overrideNSPopUpButtonCellMethod_drawInteriorWithFrame: (NSRect)cellFrame
                                                          inView: (NSView *)controlView
 {
@@ -2810,6 +2821,22 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
         {
           originalIMP(self, _cmd, cellFrame, controlView);
         }
+      return;
+    }
+
+  if (WinUIThemeIsIconMenuButton(cell))
+    {
+      NSImage *icon = [[cell menuItem] image];
+      NSSize size = [icon size];
+
+      [icon drawInRect: NSMakeRect(floor(NSMidX(cellFrame) - size.width / 2.0),
+                                   floor(NSMidY(cellFrame) - size.height / 2.0),
+                                   size.width, size.height)
+              fromRect: NSZeroRect
+             operation: NSCompositeSourceOver
+              fraction: [cell isEnabled] ? 1.0 : 0.36 /* TextFillColorDisabled's alpha */
+        respectFlipped: YES
+                 hints: nil];
       return;
     }
 
@@ -3005,6 +3032,14 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
   if (theme == nil)
     {
       return size;
+    }
+  /* The icon in WinUI's ButtonPadding (11,5,11,6), not room for the
+     longest item and a chevron. */
+  if (WinUIThemeIsIconMenuButton(cell))
+    {
+      NSSize icon = [[[cell menuItem] image] size];
+
+      return NSMakeSize(icon.width + 22.0, MAX(size.height, icon.height + 11.0));
     }
 
   attributes = WinUIThemeMutableTypingAttributes(cell);
