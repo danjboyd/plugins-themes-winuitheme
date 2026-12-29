@@ -108,7 +108,7 @@ jobs:
             clang lld cmake make pkg-config xvfb xauth \
             libcairo2-dev libxft-dev libfontconfig-dev libfreetype-dev libxt-dev \
             libxmu-dev libxrandr-dev libjpeg-dev libpng-dev libtiff-dev \
-            libgnutls28-dev libxml2-dev libffi-dev libicu-dev fonts-dejavu-core
+            libgnutls28-dev libcurl4-gnutls-dev libxml2-dev libffi-dev libicu-dev fonts-dejavu-core
 
       - name: Cache GNUstep
         id: cache
