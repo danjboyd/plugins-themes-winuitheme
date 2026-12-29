@@ -15468,6 +15468,10 @@ QuirkProbeRedPixels(NSBitmapImageRep *rep)
       [[window contentView] addSubview: button];
       [window makeKeyAndOrderFront: nil];
       [window display];
+      /* At a fractional GSScaleFactor a new window's first picture has
+         heavier soft edges than every later one, choice or no choice. */
+      QuirkProbeDispatchEvents(0.05);
+      [window display];
       QuirkProbeDispatchEvents(0.05);
       before = QuirkProbeRender(button);
       [self saveView: button named: [NSString stringWithFormat: @"pulldown-%@-before", name]];
