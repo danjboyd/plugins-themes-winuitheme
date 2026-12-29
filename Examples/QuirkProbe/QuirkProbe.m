@@ -1045,6 +1045,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkToolTip;
 - (void) checkInspectorIndicators;
 - (void) checkSearchField;
+- (void) checkPullDownFace;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15401,6 +15402,80 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
   [window orderOut: nil];
 }
 
+/* A pull-down looks the same after an item is chosen from it: its face is
+   its title item, as libs-gui draws it, not the item last chosen. Both a
+   titled pull-down and an icon-only one (Trellis's <button kind="menu"
+   icon="more">: image only, no arrow, borderless), where the chosen
+   item's title showed cut off under the chevron (aimanager-next-windows,
+   2026-12-29). */
+- (void) checkPullDownFace
+{
+  NSMutableArray *problems = [NSMutableArray array];
+  NSMutableArray *notes = [NSMutableArray array];
+  int iconOnly;
+
+  for (iconOnly = 0; iconOnly < 2; iconOnly++)
+    {
+      NSWindow *window = [self windowWithFrame: NSMakeRect(420, 680, 300, 80)
+                                         title: @"QuirkProbe Pull-down"];
+      NSRect frame = iconOnly ? NSMakeRect(20, 24, 40, 32) : NSMakeRect(20, 24, 200, 32);
+      NSPopUpButton *button = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: frame pullsDown: YES]);
+      NSString *name = iconOnly ? @"icon-only" : @"titled";
+      NSBitmapImageRep *before, *after;
+      NSUInteger differing;
+
+      [button addItemsWithTitles: [NSArray arrayWithObjects:
+        iconOnly ? @"" : @"Actions", @"Stop draw", @"Hide the panel", nil]];
+      if (iconOnly)
+        {
+          NSImage *icon = AUTORELEASE([[NSImage alloc] initWithSize: NSMakeSize(16, 16)]);
+
+          [icon lockFocus];
+          [[NSColor blackColor] set];
+          NSRectFill(NSMakeRect(1, 7, 3, 3));
+          NSRectFill(NSMakeRect(6, 7, 3, 3));
+          NSRectFill(NSMakeRect(11, 7, 3, 3));
+          [icon unlockFocus];
+          [[button itemAtIndex: 0] setImage: icon];
+          [[button cell] setImagePosition: NSImageOnly];
+          [[button cell] setArrowPosition: NSPopUpNoArrow];
+          [button setBordered: NO];
+        }
+      [[window contentView] addSubview: button];
+      [window makeKeyAndOrderFront: nil];
+      [window display];
+      QuirkProbeDispatchEvents(0.05);
+      before = QuirkProbeRender(button);
+      [self saveView: button named: [NSString stringWithFormat: @"pulldown-%@-before", name]];
+
+      /* As choosing "Stop draw" leaves it. */
+      [button selectItemAtIndex: 1];
+      [[button cell] synchronizeTitleAndSelectedItem];
+      [window display];
+      QuirkProbeDispatchEvents(0.05);
+      after = QuirkProbeRender(button);
+      [self saveView: button named: [NSString stringWithFormat: @"pulldown-%@-chosen", name]];
+
+      differing = QuirkProbeDifferingPixels(before, after);
+      [notes addObject: [NSString stringWithFormat: @"%@ %lu px changed", name, (unsigned long)differing]];
+      if (differing > 4)
+        {
+          [problems addObject: [NSString stringWithFormat:
+            @"the %@ pull-down changed in %lu px after an item was chosen", name, (unsigned long)differing]];
+        }
+      [window orderOut: nil];
+    }
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"pulldown-face-after-choice" detail: [notes componentsJoinedByString: @", "]];
+    }
+  else
+    {
+      [self fail: @"pulldown-face-after-choice" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
 /* WinUI's AutoSuggestBox (issue #9): an empty search field shows only
    the magnifier, at its trailing edge, nothing before its text; with
    text, the delete cross shows just before the magnifier. */
@@ -20237,6 +20312,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkToolTipScaled)];
   [self runCheck: @selector(checkInspectorIndicators)];
   [self runCheck: @selector(checkSearchField)];
+  [self runCheck: @selector(checkPullDownFace)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
