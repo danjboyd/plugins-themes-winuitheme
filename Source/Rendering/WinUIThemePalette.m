@@ -276,6 +276,12 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
                        : (highContrast ? textColor : [settings accentShade: dark ? 3 : -2])
               forKey: @"linkColor"];
   }
+  /* The keyboard focus ring for anyone who draws their own
+     (keyboardFocusIndicatorColor: Trellis's rows and tables, split views):
+     FocusStrokeColorOuter, the primary text colour, as the theme's own
+     ring uses. libs-gui's default is black, which vanished on dark and
+     dark high-contrast backgrounds. */
+  [colors setColor: textColor forKey: @"keyboardFocusIndicatorColor"];
   [colors setColor: accent forKey: @"highlightColor"];
   [colors setColor: accent forKey: @"selectedControlColor"];
   /* Text on the accent (TextOnAccentFillColorPrimary), for the theme's
