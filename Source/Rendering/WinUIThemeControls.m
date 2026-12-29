@@ -1337,6 +1337,11 @@ static char WinUIThemeSegmentedStyleKey;
    with the accent, at 90% under the pointer and 80% pressed. Fluent's
    colours are white or black at an opacity over the layer; these blend
    them over the window background. */
+/* Whether the pop-up libs-gui is drawing had an arrow before the
+   interior override turned it off (only ever touched on the main
+   thread, while one pop-up draws). */
+static BOOL WinUIThemePopUpDrawsChevron = YES;
+
 - (void) drawButton: (NSRect)frame
                  in: (NSCell *)cell
                view: (NSView *)view
@@ -1375,6 +1380,37 @@ static char WinUIThemeSegmentedStyleKey;
     {
       WinUIThemeTrackHover(view);
       hover = WinUIThemeHoverAmount(view, enabled && WinUIThemeViewIsHovered(view));
+    }
+
+  /* A borderless pop-up is an icon menu button (Trellis's kind="menu"
+     with an icon), WinUI's subtle AppBarButton: no border or fill at
+     rest, SubtleFillColorSecondary under the pointer and Tertiary while
+     pressed or open. libs-gui's NSPopUpButtonCell asks for the button
+     whether or not it's bordered, so it was drawn as an empty drop-down. */
+  if (popupButton && [cell isBordered] == NO)
+    {
+      BOOL dark = [[self settings] prefersDarkAppearance];
+      CGFloat alpha = 0.0;
+
+      if (enabled && pressed)
+        {
+          alpha = dark ? 0.0419 : 0.0241;
+        }
+      else if (enabled && hover > 0.0)
+        {
+          alpha = (dark ? 0.0605 : 0.0373) * hover;
+        }
+      if (alpha > 0.0 && [[self settings] highContrastEnabled] == NO)
+        {
+          [WinUIThemeColorWithAlpha(dark ? [NSColor whiteColor] : [NSColor blackColor], alpha) set];
+          [WinUIThemeRoundedPath(NSInsetRect(frame, 1.0, 1.0), WinUIThemeControlCornerRadius(self)) fill];
+        }
+      else if ([[self settings] highContrastEnabled] && enabled && (pressed || hover > 0.0))
+        {
+          [WinUIThemeColorFromTheme(self, @"selectedMenuItemColor", [NSColor selectedMenuItemColor]) set];
+          NSFrameRectWithWidth(NSInsetRect(frame, 1.0, 1.0), 1.0);
+        }
+      return;
     }
 
   titleColor = WinUIThemeDrawButtonChrome(self, frame, view, enabled, defaultButton, pressed, hover);
@@ -1484,6 +1520,13 @@ static char WinUIThemeSegmentedStyleKey;
                                        inView: (NSView *)controlView
 {
   (void)controlView;
+  /* No chevron when the app asked for no arrow (an icon menu button):
+     the interior override turns the cell's arrow off while libs-gui
+     draws, so it notes what the app had set. */
+  if (WinUIThemePopUpDrawsChevron == NO)
+    {
+      return;
+    }
   WinUIThemeDrawComboBoxGlyph(self, cellFrame, WinUIThemeControlEnabled(cell));
 }
 
@@ -2777,7 +2820,12 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
       restoreArrowPosition = YES;
       [cell setArrowPosition: NSPopUpNoArrow];
     }
-  if ([cell respondsToSelector: @selector(setImagePosition:)])
+  WinUIThemePopUpDrawsChevron = (restoreArrowPosition == NO || originalArrowPosition != NSPopUpNoArrow);
+  /* libs-gui's arrow is drawn as the item's image; the theme draws its
+     own chevron. An item with an image of its own (an icon menu button's
+     "more") keeps it. It used to be hidden, leaving the button empty. */
+  if ([cell respondsToSelector: @selector(setImagePosition:)]
+      && (menuItem == nil || [menuItem image] == nil || [menuItem image] == arrowImage))
     {
       [(id)cell setImagePosition: NSNoImage];
     }
@@ -2810,6 +2858,7 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
     {
       [cell setArrowPosition: originalArrowPosition];
     }
+  WinUIThemePopUpDrawsChevron = YES;
   if (popupFont != nil)
     {
       [cell setFont: originalFont];

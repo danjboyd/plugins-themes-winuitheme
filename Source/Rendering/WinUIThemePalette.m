@@ -138,7 +138,7 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
      and text; Hilight and HilightText for selection, the accent and
      hovered menu items; GrayText for disabled text; ButtonFace and
      ButtonText for buttons. Borders and separators are the text colour.
-     (GNUstep has no link colour for HotTrackingColor.) */
+     HotTrackingColor is the link colour (linkColor, below). */
   if (highContrast)
     {
       NSColor *window = [settings contrastColor: @"Window"];
@@ -265,6 +265,17 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
   [colors setColor: highContrast ? selectedTextColor : accent
              forKey: @"navigationSelectionMarkColor"];
   [colors setColor: accent forKey: @"accentColor"];
+  /* A hyperlink: AccentTextFillColorPrimary (the accent's Dark2 in light,
+     Light3 in dark); high contrast's HotTrackingColor, its hyperlink
+     colour. The pack's --tr-link reads it; Trellis's LinkText default
+     stayed the ordinary blue in high contrast. */
+  {
+    NSColor *hotTracking = highContrast ? [settings contrastColor: @"HotTrackingColor"] : nil;
+
+    [colors setColor: (hotTracking != nil) ? hotTracking
+                       : (highContrast ? textColor : [settings accentShade: dark ? 3 : -2])
+              forKey: @"linkColor"];
+  }
   [colors setColor: accent forKey: @"highlightColor"];
   [colors setColor: accent forKey: @"selectedControlColor"];
   /* Text on the accent (TextOnAccentFillColorPrimary), for the theme's
