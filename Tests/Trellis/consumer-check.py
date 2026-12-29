@@ -66,6 +66,7 @@ SYSTEM_PAIRS = {
     "selectedMenuItemColor": "selectedMenuItemTextColor",
     "accentColor": "accentTextColor",
     "controlColor": "buttonTextColor",
+    "criticalColor": "surfaceColor",
 }
 
 

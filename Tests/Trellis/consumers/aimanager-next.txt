@@ -85,3 +85,7 @@ resolves var(--tr-sidebar-selected)
 optional resolves-bare var(--tr-sidebar-selected)  # gap by design: shows why the fallback is needed
 # The person picture's initials (high contrast hid them, pack audit #13737).
 pair tr-person-fill tr-person-text
+# The "needs you" count: Trellis's error state pair (aimanager-next-windows #8701665).
+token tr-state-error
+token tr-state-error-text
+pair tr-state-error tr-state-error-text

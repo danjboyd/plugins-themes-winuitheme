@@ -42,6 +42,11 @@
   --tr-nav-selected-mark: -tr-system(navigationSelectionMarkColor, #005fb8);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
   --tr-danger-background: -tr-system(criticalBackgroundColor, #fde7e9);
+  /* Trellis's error state (a "needs you" count): the danger fill with the
+     surface on it, the pair the error banner's mark uses: 5.4:1 light,
+     7.1:1 dark; WindowText with Window in high contrast. */
+  --tr-state-error: -tr-system(criticalColor, #c42b1c);
+  --tr-state-error-text: -tr-system(surfaceColor, #fbfbfb);
   --tr-success-background: -tr-system(successBackgroundColor, #dff6dd);
   --tr-warning: -tr-system(cautionBackgroundColor, #fff4ce);
   --tr-warning-text: -tr-system(cautionColor, #9d5d00);
