@@ -85,7 +85,47 @@ resolves var(--tr-sidebar-selected)
 optional resolves-bare var(--tr-sidebar-selected)  # gap by design: shows why the fallback is needed
 # The person picture's initials (high contrast hid them, pack audit #13737).
 pair tr-person-fill tr-person-text
-# The "needs you" count: Trellis's error state pair (aimanager-next-windows #8701665).
+# Trellis's 32 state colours, each pair checked (gnustep-cssbox #8701913).
+# The "needs you" count reads error (aimanager-next-windows #8701665).
+token tr-state-neutral
+token tr-state-neutral-text
+token tr-state-neutral-tint
+token tr-state-neutral-tint-text
+pair tr-state-neutral tr-state-neutral-text
+pair tr-state-neutral-tint tr-state-neutral-tint-text
+token tr-state-info
+token tr-state-info-text
+token tr-state-info-tint
+token tr-state-info-tint-text
+pair tr-state-info tr-state-info-text
+pair tr-state-info-tint tr-state-info-tint-text
+token tr-state-success
+token tr-state-success-text
+token tr-state-success-tint
+token tr-state-success-tint-text
+pair tr-state-success tr-state-success-text
+pair tr-state-success-tint tr-state-success-tint-text
+token tr-state-warning
+token tr-state-warning-text
+token tr-state-warning-tint
+token tr-state-warning-tint-text
+pair tr-state-warning tr-state-warning-text
+pair tr-state-warning-tint tr-state-warning-tint-text
 token tr-state-error
 token tr-state-error-text
+token tr-state-error-tint
+token tr-state-error-tint-text
 pair tr-state-error tr-state-error-text
+pair tr-state-error-tint tr-state-error-tint-text
+token tr-state-draft
+token tr-state-draft-text
+token tr-state-draft-tint
+token tr-state-draft-tint-text
+pair tr-state-draft tr-state-draft-text
+pair tr-state-draft-tint tr-state-draft-tint-text
+token tr-state-attention
+token tr-state-attention-text
+token tr-state-attention-tint
+token tr-state-attention-tint-text
+pair tr-state-attention tr-state-attention-text
+pair tr-state-attention-tint tr-state-attention-tint-text

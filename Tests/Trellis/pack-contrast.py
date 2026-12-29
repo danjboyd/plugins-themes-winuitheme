@@ -44,7 +44,8 @@ LIGHT = dict(text=rgb(22, 22, 22), secondaryLabelColor=rgb(84, 84, 84), windowBa
              criticalBackgroundColor=rgb(253, 231, 233), successColor=rgb(15, 123, 15),
              successBackgroundColor=rgb(223, 246, 221), cautionColor=rgb(157, 93, 0),
              cautionBackgroundColor=rgb(255, 244, 206), separatorColor=rgb(226, 226, 226),
-             controlColor=rgb(243, 243, 243), buttonTextColor=rgb(22, 22, 22))
+             controlColor=rgb(243, 243, 243), buttonTextColor=rgb(22, 22, 22),
+             labelColor=rgb(22, 22, 22), successTextColor=rgb(15, 123, 15))
 DARK = dict(text=rgb(245, 245, 245), secondaryLabelColor=rgb(198, 198, 198), windowBackgroundColor=rgb(32, 32, 32),
             surfaceColor=rgb(42, 42, 42), layerBackgroundColor=rgb(40, 40, 40),
             textBoxBackgroundColor=rgb(45, 45, 45), navigationSelectionColor=rgb(45, 45, 45),
@@ -54,7 +55,8 @@ DARK = dict(text=rgb(245, 245, 245), secondaryLabelColor=rgb(198, 198, 198), win
             criticalBackgroundColor=rgb(68, 39, 38), successColor=rgb(108, 203, 95),
             successBackgroundColor=rgb(57, 61, 27), cautionColor=rgb(252, 225, 0),
             cautionBackgroundColor=rgb(67, 53, 25), separatorColor=rgb(66, 66, 66),
-            controlColor=rgb(45, 45, 45), buttonTextColor=rgb(245, 245, 245))
+            controlColor=rgb(45, 45, 45), buttonTextColor=rgb(245, 245, 245),
+            labelColor=rgb(245, 245, 245), successTextColor=rgb(108, 203, 95))
 
 
 def hc(window, ink, highlight, highlight_text):
@@ -63,7 +65,8 @@ def hc(window, ink, highlight, highlight_text):
              navigationSelectionTextColor=highlight_text, navigationSelectionMarkColor=highlight_text,
              highlightedTableRowBackgroundColor=highlight, highlightedTableRowTextColor=highlight_text,
              accentColor=highlight, accentTextColor=highlight_text, criticalColor=ink, successColor=ink,
-             cautionColor=ink, separatorColor=ink, buttonTextColor=ink)
+             cautionColor=ink, separatorColor=ink, buttonTextColor=ink,
+             labelColor=ink, successTextColor=ink)
     return d
 
 
@@ -143,6 +146,23 @@ def main(path):
             if r < 4.5:
                 worst.append((round(r, 2), name, sel, ikey, fkey))
         print(f"{sel[:58]:58} {how[:28]:28} " + " ".join(cells))
+    # Token pairs the pack sets for Trellis to use (its state colours):
+    # each fill token against the text token that goes on it.
+    for fill_token in sorted(t for t in tokens if t.startswith("tr-state-") and not t.endswith("-text")):
+        text_token = fill_token + "-text"
+        fkey, ikey = key_of(fill_token), key_of(text_token)
+        label = f"--{fill_token}"
+        if text_token not in tokens or fkey is None or ikey is None:
+            print(f"{label[:58]:58} (no -text pair, or not a system colour)")
+            worst.append((0.0, "-", label, ikey, fkey))
+            continue
+        cells = []
+        for name, s in SCHEMES.items():
+            r = ratio(s[ikey], s[fkey])
+            cells.append(f"{r:8.2f}{'!' if r < 4.5 else ' '}")
+            if r < 4.5:
+                worst.append((round(r, 2), name, label, ikey, fkey))
+        print(f"{label[:58]:58} {('--' + text_token)[:28]:28} " + " ".join(cells))
     print(f"\nbelow 4.5:1: {len(worst)}")
     for w in sorted(worst):
         print("  ", w)

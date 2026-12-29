@@ -67,6 +67,14 @@ SYSTEM_PAIRS = {
     "accentColor": "accentTextColor",
     "controlColor": "buttonTextColor",
     "criticalColor": "surfaceColor",
+    "criticalBackgroundColor": "criticalColor",
+    "successColor": "surfaceColor",
+    "successBackgroundColor": "successTextColor",
+    "cautionColor": "surfaceColor",
+    "cautionBackgroundColor": "cautionColor",
+    "labelColor": "surfaceColor",
+    "secondaryLabelColor": "surfaceColor",
+    "layerBackgroundColor": "secondaryLabelColor",
 }
 
 
