@@ -881,6 +881,23 @@ QuirkProbeReturnsPriority(NSString *name)
 }
 @end
 
+/* Notes a field's -stringValue each time its delegate hears it change. */
+@interface QuirkProbeTypingWatcher : NSObject
+{
+@public
+  NSMutableArray *_seen;
+}
+@end
+
+@implementation QuirkProbeTypingWatcher
+- (void) controlTextDidChange: (NSNotification *)notification
+{
+  NSString *value = [[notification object] stringValue];
+
+  [_seen addObject: value != nil ? value : @"(nil)"];
+}
+@end
+
 /* Notes whether a window was on screen when another one began to close. */
 @interface QuirkProbeCloseWatcher : NSObject
 {
@@ -1076,6 +1093,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkToolTip;
 - (void) checkInspectorIndicators;
 - (void) checkSearchField;
+- (void) checkSearchFieldValueWhileTyping;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15433,6 +15451,77 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
   [window orderOut: nil];
 }
 
+/* A search field's -stringValue in controlTextDidChange: is what has been
+   typed, letter by letter, as an app filtering as you type reads it: with
+   sendsWholeSearchString NO (the default) and YES (as Trellis sets it).
+   The theme's drawing left the cell without its control, so the value was
+   a letter behind, or empty with YES (aimanager-next-windows, AIManager's
+   Ctrl+K bar, 2026-12-29). */
+- (void) checkSearchFieldValueWhileTyping
+{
+  NSMutableArray *problems = [NSMutableArray array];
+  int whole;
+
+  for (whole = 0; whole < 2; whole++)
+    {
+      NSWindow *window = [self windowWithFrame: NSMakeRect(420, 680, 300, 80)
+                                         title: @"QuirkProbe Search typing"];
+      NSSearchField *search = AUTORELEASE([[NSSearchField alloc] initWithFrame: NSMakeRect(20, 24, 240, 32)]);
+      QuirkProbeTypingWatcher *watcher = AUTORELEASE([QuirkProbeTypingWatcher new]);
+      NSMutableArray *seen = [NSMutableArray array];
+      NSArray *letters = [NSArray arrayWithObjects: @"l", @"a", @"n", @"d", nil];
+      NSString *expected = @"";
+      NSUInteger i;
+
+      watcher->_seen = seen;
+      [[search cell] setSendsWholeSearchString: (whole == 1)];
+      [search setDelegate: (id)watcher];
+      [[window contentView] addSubview: search];
+      [window makeKeyAndOrderFront: nil];
+      [window display];
+      [window makeFirstResponder: search];
+      QuirkProbeDispatchEvents(0.1);
+      if ([search currentEditor] == nil)
+        {
+          [search setDelegate: nil];
+          [window orderOut: nil];
+          [self skip: @"search-value-while-typing" detail: @"the search field didn't take the focus"];
+          return;
+        }
+      for (i = 0; i < [letters count]; i++)
+        {
+          [[search currentEditor] insertText: [letters objectAtIndex: i]];
+          [window display];
+          QuirkProbeDispatchEvents(0.05);
+        }
+      for (i = 0; i < [letters count]; i++)
+        {
+          expected = [expected stringByAppendingString: [letters objectAtIndex: i]];
+          if (i >= [watcher->_seen count]
+              || [[watcher->_seen objectAtIndex: i] isEqualToString: expected] == NO)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"sendsWholeSearchString %@: the delegate saw (%@) for l, la, lan, land",
+                whole ? @"YES" : @"NO", [watcher->_seen componentsJoinedByString: @", "]]];
+              break;
+            }
+        }
+      [window makeFirstResponder: window];
+      [search setDelegate: nil];
+      [window orderOut: nil];
+    }
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"search-value-while-typing" detail:
+        @"controlTextDidChange: saw l, la, lan, land, with sendsWholeSearchString NO and YES"];
+    }
+  else
+    {
+      [self fail: @"search-value-while-typing" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
 /* WinUI's AutoSuggestBox (issue #9): an empty search field shows only
    the magnifier, at its trailing edge, nothing before its text; with
    text, the delete cross shows just before the magnifier. */
@@ -20603,6 +20692,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkToolTipScaled)];
   [self runCheck: @selector(checkInspectorIndicators)];
   [self runCheck: @selector(checkSearchField)];
+  [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
