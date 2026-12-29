@@ -3402,6 +3402,14 @@ static const CGFloat WinUIThemeSearchDeleteWidth = 28.0;
   if (WinUIThemeActiveTheme() != nil
       && (WinUIThemeButtonCellIsCheckbox(cell) || WinUIThemeButtonCellIsRadio(cell)))
     {
+      /* The cell records its control as NSActionCell's drawing, skipped
+         here, does: its setters (enabled, image, font, value) redraw the
+         control only once it has one, and -performClick: on the cell
+         does nothing without one. */
+      if ([cell controlView] != controlView)
+        {
+          [cell setControlView: controlView];
+        }
       [cell drawInteriorWithFrame: cellFrame inView: controlView];
       return;
     }

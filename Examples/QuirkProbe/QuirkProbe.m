@@ -1063,6 +1063,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkInspectorIndicators;
 - (void) checkSearchField;
 - (void) checkSearchFieldValueWhileTyping;
+- (void) checkCellsKnowTheirControl;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15419,6 +15420,69 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
   [window orderOut: nil];
 }
 
+/* Cells the theme draws itself, in place of NSActionCell's
+   -drawWithFrame:inView: (which records the cell's control), know their
+   control once drawn, as with any other theme; and a date the app sets
+   on a drawn date picker marks it for display. Without the control a
+   search field's value lagged the typing, and a date set by the app
+   wasn't shown (2026-12-29). */
+- (void) checkCellsKnowTheirControl
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 580, 360, 180)
+                                     title: @"QuirkProbe Cell controls"];
+  NSButton *check = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(20, 140, 200, 24)]);
+  NSButton *radio = AUTORELEASE([[NSButton alloc] initWithFrame: NSMakeRect(20, 110, 200, 24)]);
+  NSSearchField *search = AUTORELEASE([[NSSearchField alloc] initWithFrame: NSMakeRect(20, 70, 240, 32)]);
+  NSDatePicker *picker = AUTORELEASE([[NSDatePicker alloc] initWithFrame: NSMakeRect(20, 20, 296, 32)]);
+  NSArray *controls = nil;
+  NSMutableArray *missing = [NSMutableArray array];
+  NSUInteger i;
+  BOOL marked = NO;
+
+  [check setButtonType: NSSwitchButton];
+  [check setTitle: @"Check box"];
+  [radio setButtonType: NSRadioButton];
+  [radio setTitle: @"Radio"];
+  [picker setDatePickerElements: NSYearMonthDayDatePickerElementFlag];
+  [picker setDateValue: [NSDate dateWithTimeIntervalSinceReferenceDate: 0]];
+  controls = [NSArray arrayWithObjects: check, radio, search, picker, nil];
+  for (i = 0; i < [controls count]; i++)
+    {
+      [[window contentView] addSubview: [controls objectAtIndex: i]];
+    }
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.05);
+
+  for (i = 0; i < [controls count]; i++)
+    {
+      NSControl *control = [controls objectAtIndex: i];
+
+      if ([[control cell] controlView] != control)
+        {
+          [missing addObject: NSStringFromClass([[control cell] class])];
+        }
+    }
+
+  [window display];
+  [picker setDateValue: [NSDate dateWithTimeIntervalSinceReferenceDate: 86400.0 * 400]];
+  marked = [picker needsDisplay];
+  [window orderOut: nil];
+
+  if ([missing count] == 0 && marked)
+    {
+      [self pass: @"cells-know-their-control" detail:
+        @"check box, radio, search field and date picker cells know their control once drawn; a date set on the picker marks it for display"];
+    }
+  else
+    {
+      [self fail: @"cells-know-their-control" detail: [NSString stringWithFormat:
+        @"drawn without their control: %@; a date set on the picker %@",
+        [missing count] ? [missing componentsJoinedByString: @", "] : @"none",
+        marked ? @"marks it for display" : @"doesn't mark it for display"]];
+    }
+}
+
 /* A search field's -stringValue in controlTextDidChange: is what has been
    typed, letter by letter, as an app filtering as you type reads it: with
    sendsWholeSearchString NO (the default) and YES (as Trellis sets it).
@@ -20327,6 +20391,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkInspectorIndicators)];
   [self runCheck: @selector(checkSearchField)];
   [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
+  [self runCheck: @selector(checkCellsKnowTheirControl)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];

@@ -1880,6 +1880,14 @@ WinUIThemeDatePickerFieldAt(NSDatePickerCell *cell, NSView *view, NSRect frame, 
         }
       return;
     }
+  /* The cell records its control as NSActionCell's drawing, replaced
+     here, does: -[NSDatePicker setDateValue:] only sets the cell's value,
+     which redraws the picker only once the cell has its control, so a
+     date the app set stayed unseen until something else redrew it. */
+  if ([cell controlView] != controlView)
+    {
+      [cell setControlView: controlView];
+    }
   WinUIThemeDatePickerFields(cell, cellFrame, [controlView isFlipped], &dateField, &timeField, &calendarRect);
   if (WinUIThemeDatePickerShowsCalendar(cell))
     {
