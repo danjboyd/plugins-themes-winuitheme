@@ -30,6 +30,14 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
+#else
+/* Off Windows (linux-parity): milliseconds, for the timings that use
+   GetTickCount64. */
+static unsigned long long
+GetTickCount64(void)
+{
+  return (unsigned long long)([NSDate timeIntervalSinceReferenceDate] * 1000.0);
+}
 #endif
 
 static NSString *QuirkProbeImageItem = @"ImageItem";
@@ -19845,6 +19853,7 @@ QuirkProbeSelectableText(NSView *view)
 
 - (void) checkAlertKeys
 {
+#ifdef _WIN32
   NSArray *one = [NSArray arrayWithObject: @"OK"];
   NSArray *three = [NSArray arrayWithObjects: @"Install Update", @"Later", @"Skip This Version", nil];
   NSWindow *window = [self windowWithFrame: NSMakeRect(300, 300, 360, 200) title: @"QuirkProbe Alert Keys"];
@@ -19914,6 +19923,15 @@ QuirkProbeSelectableText(NSView *view)
         }
     }
   [window orderOut: nil];
+#else
+  /* The keys are real Windows key presses (sendProbeAlertKey:). */
+  [self skip: @"alert-escape-ok" detail: @"Windows only"];
+  [self skip: @"alert-enter-ok" detail: @"Windows only"];
+  [self skip: @"alert-escape-ok-text" detail: @"Windows only"];
+  [self skip: @"alert-enter-ok-text" detail: @"Windows only"];
+  [self skip: @"alert-escape-install" detail: @"Windows only"];
+  [self skip: @"alert-escape-install-text" detail: @"Windows only"];
+#endif
 }
 
 /* The text Windows shows in a window's caption, the taskbar and Alt+Tab. */

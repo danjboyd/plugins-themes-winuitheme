@@ -135,7 +135,9 @@ jobs:
           export LDFLAGS="-L$PREFIX/lib -Wl,-rpath,$PREFIX/lib" CPPFLAGS="-I$PREFIX/include"
           (cd tools-make && ./configure --prefix="$PREFIX" --with-layout=fhs \
              --with-library-combo=ng-gnu-gnu --with-runtime-abi=gnustep-2.2 && make install)
+          set +u  # GNUstep.sh reads unset variables (ZSH_VERSION)
           . "$PREFIX/share/GNUstep/Makefiles/GNUstep.sh"
+          set -u
           (cd libs-base && ./configure --disable-importing-config-file && make -j"$(nproc)" && make install)
           (cd libs-gui && ./configure && make -j"$(nproc)" && make install)
           (cd libs-back && ./configure --enable-graphics=cairo && make -j"$(nproc)" && make install)
@@ -143,14 +145,18 @@ jobs:
       - name: Build the theme and QuirkProbe
         run: |
           set -eu
+          set +u  # GNUstep.sh reads unset variables (ZSH_VERSION)
           . "$PREFIX/share/GNUstep/Makefiles/GNUstep.sh"
+          set -u
           gnustep-config --variable=GNUSTEP_TARGET_OS
           make -j"$(nproc)" && make install GNUSTEP_INSTALLATION_DOMAIN=USER
           make -C Examples/QuirkProbe -j"$(nproc)"
 
       - name: QuirkProbe under Xvfb
         run: |
+          set +u  # GNUstep.sh reads unset variables (ZSH_VERSION)
           . "$PREFIX/share/GNUstep/Makefiles/GNUstep.sh"
+          set -u
           export LD_LIBRARY_PATH="$PREFIX/lib"
           # shellcheck disable=SC2086
           sh Tests/Scripts/linux-quirkprobe.sh "$RUNNER_TEMP/linux" $LOOKS \

@@ -12,9 +12,9 @@
 # Windows' own settings or its back end. Needs GNUstep.sh sourced, the
 # theme installed in the user domain and QuirkProbe built.
 #
-# Exits 0 when every configuration ran, whatever its checks said: this job
-# reports parity, and the Windows build owns pass/fail. A probe that
-# crashes or hangs exits non-zero.
+# Exits 0 when every configuration finished, whatever its checks said: this
+# job reports parity, and the Windows build owns pass/fail. A probe that
+# crashes or hangs (no SUMMARY line) makes it exit non-zero.
 
 set -u
 
@@ -61,8 +61,11 @@ for config in "$@"; do
       > "$out/$config.out" 2> "$out/$config.err"
   code=$?
   grep -E '^(PASS|FAIL|SKIP|KNOWN|SUMMARY)' "$out/$config.out" | tail -n 1
-  if [ "$code" -ne 0 ]; then
-    echo "FAIL  probe: $config exited $code (124 is the timeout)"
+  # The probe exits with its number of failed checks, so the exit code
+  # alone can't tell a finished run from a crash: a finished run ends with
+  # its SUMMARY line.
+  if ! grep -q '^SUMMARY' "$out/$config.out"; then
+    echo "FAIL  probe: $config didn't finish (exit $code; 124 is the timeout)"
     tail -n 20 "$out/$config.err" | sed 's/^/  err: /'
     status=1
   fi
