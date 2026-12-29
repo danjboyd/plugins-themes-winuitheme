@@ -15850,7 +15850,7 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
   NSInteger strip, width;
   NSUInteger leading, trailing;
 
-  [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"Actions", @"First", @"Second", @"Third", nil]];
+  [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"Actions", @"First", @"Second", @"Third", @"Fourth", nil]];
   [popUp selectItemAtIndex: 2];
   [[popUp cell] synchronizeTitleAndSelectedItem];
   [[window contentView] addSubview: popUp];

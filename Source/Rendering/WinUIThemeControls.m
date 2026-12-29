@@ -2828,10 +2828,19 @@ WinUIThemeIsIconMenuButton(NSPopUpButtonCell *cell)
     {
       NSImage *icon = [[cell menuItem] image];
       NSSize size = [icon size];
-
-      [icon drawInRect: NSMakeRect(floor(NSMidX(cellFrame) - size.width / 2.0),
+      NSRect iconRect = NSMakeRect(floor(NSMidX(cellFrame) - size.width / 2.0),
                                    floor(NSMidY(cellFrame) - size.height / 2.0),
-                                   size.width, size.height)
+                                   size.width, size.height);
+
+      /* On whole device pixels: at 125% a point origin falls between
+         pixels, and the icon came out blurred, and differently from one
+         draw to the next (QuirkProbe pulldown-face-after-choice, CI run
+         52575333532). */
+      if (controlView != nil)
+        {
+          iconRect = [controlView centerScanRect: iconRect];
+        }
+      [icon drawInRect: iconRect
               fromRect: NSZeroRect
              operation: NSCompositeSourceOver
               fraction: [cell isEnabled] ? 1.0 : 0.36 /* TextFillColorDisabled's alpha */
