@@ -16008,6 +16008,10 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
             {
               [seen addObject: [NSString stringWithFormat: @"\"%@\" %ld px", title, (long)plain]];
             }
+          if (first >= 0)
+            {
+              widest = MAX(widest, (last - first + 1) / scale);
+            }
         }
       [[popUp cell] dismissPopUp];
       [popUp removeFromSuperview];
@@ -16021,10 +16025,12 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
         {
           [self skip: ident detail: @"no title rows to measure"];
         }
-      /* The control: the theme's 28pt of insets and NSMenuView's border,
-         and no more than a few points beside. */
+      /* The control: the titles' ink as drawn (the theme's font, which a
+         larger text size makes bigger than the probe's), the theme's 28pt
+         of insets, NSMenuView's 3pt border, and no more than a few points
+         beside. */
       else if ([kind isEqualToString: @"short"]
-               && NSWidth([menuView frame]) > ceil(widest) + 28.0 + 8.0
+               && NSWidth([menuView frame]) > ceil(widest) + 28.0 + 3.0 + 8.0
                && NSWidth([menuView frame]) > NSWidth([popUp frame]) + 1.0)
         {
           [self fail: ident detail: [NSString stringWithFormat:

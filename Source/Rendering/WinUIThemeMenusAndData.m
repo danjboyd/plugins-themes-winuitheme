@@ -2279,7 +2279,12 @@ WinUIThemeScreenUnderPointer(void)
 
   menuView = [cell menuView];
   title = [[cell menuItem] title];
-  font = WinUIThemePopupMenuTextFont((WinUITheme *)[GSTheme theme], menuView);
+  /* The font the title is drawn in: -drawTitleForMenuItemCell: resolves
+     the pop-up's font to the menu's minimum size, which at a larger
+     Windows text size is the bigger one. */
+  font = WinUIThemeResolvedMenuTextFont((WinUITheme *)[GSTheme theme],
+                                        WinUIThemePopupMenuTextFont((WinUITheme *)[GSTheme theme], menuView),
+                                        NO, YES);
   if (font != nil && [title length] > 0)
     {
       drawn = MAX(width, ceil([title sizeWithAttributes:
@@ -2289,9 +2294,15 @@ WinUIThemeScreenUnderPointer(void)
     {
       insets += 12.0;
     }
-  allowance = 4.0 * [menuView horizontalEdgePadding] + 3.0;
+  /* Of NSMenuView's 19pt, only the edge pads fall inside the row the
+     theme draws in; its 3pt border is outside it, so it isn't part of
+     the theme's insets. Counting it left the row 3pt short and the
+     title cut (popup-menu-title-room, runs 52863242569, 52863248777).
+     One more point keeps a title whose width rounds up from being
+     shortened. */
+  allowance = 4.0 * [menuView horizontalEdgePadding];
 
-  return drawn + MAX(0.0, insets - allowance);
+  return drawn + MAX(0.0, insets - allowance) + 1.0;
 }
 
 - (CGFloat) _overrideNSMenuItemCellMethod_imageWidth
