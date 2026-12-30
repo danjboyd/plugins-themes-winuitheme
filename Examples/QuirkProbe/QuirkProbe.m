@@ -26,10 +26,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <objc/runtime.h>
+#include <fcntl.h>
+#include <sys/stat.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN 1
 #include <windows.h>
+#include <io.h>
+#else
+#include <unistd.h>
 #endif
 
 static NSString *QuirkProbeImageItem = @"ImageItem";
@@ -677,6 +682,32 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* The theme's count of the overflow copies it keeps (WinUIThemeMenuBarKeyboard.m). */
+@interface NSView (QuirkProbeOverflowRetired)
+- (NSUInteger) winUIThemeRetiredOverflowCount;
+@end
+
+/* menu-bar-overflow-picks's first responder: counts the picks that reach
+   it. It keeps no sender, which may be a copy the theme lets go. */
+@interface QuirkProbePickTarget : NSView
+{
+@public
+  NSUInteger picks;
+}
+@end
+
+@implementation QuirkProbePickTarget
+- (BOOL) acceptsFirstResponder
+{
+  return YES;
+}
+
+- (void) quirkProbeOverflowPick: (id)sender
+{
+  picks++;
+}
+@end
+
 /* The same counts for a plain push button (button-draw-no-redisplay). */
 @interface QuirkProbeCountingButton : NSButton
 {
@@ -847,6 +878,23 @@ QuirkProbeReturnsPriority(NSString *name)
       partnerVisibleAtOrderOut = [partner isVisible] ? 1 : 0;
     }
   [super orderWindow: place relativeTo: otherWin];
+}
+@end
+
+/* Notes a field's -stringValue each time its delegate hears it change. */
+@interface QuirkProbeTypingWatcher : NSObject
+{
+@public
+  NSMutableArray *_seen;
+}
+@end
+
+@implementation QuirkProbeTypingWatcher
+- (void) controlTextDidChange: (NSNotification *)notification
+{
+  NSString *value = [[notification object] stringValue];
+
+  [_seen addObject: value != nil ? value : @"(nil)"];
 }
 @end
 
@@ -1045,6 +1093,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkToolTip;
 - (void) checkInspectorIndicators;
 - (void) checkSearchField;
+- (void) checkSearchFieldValueWhileTyping;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -1056,6 +1105,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTextFieldInvalid;
 - (void) checkLiveAppearanceSwitch;
 - (void) checkLiveContrastSwitch;
+- (void) checkThemeReactivate;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -1082,6 +1132,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkMenuBarKeyboard: (NSWindow *)window;
 - (void) checkMenuBarForeground: (NSWindow *)window;
 - (void) checkMenuBarOverflow: (NSWindow *)window;
+- (void) checkMenuBarOverflowPicks: (NSWindow *)window;
 - (void) checkMenuStyleMore: (NSWindow *)window;
 - (void) checkFlyoutSubmenus: (NSArray *)menus window: (NSWindow *)window bar: (NSMenuView *)bar
                       target: (NSInteger)target;
@@ -11666,6 +11717,62 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     }
 }
 
+/* The active theme activated again, as libs-back's win32 backend does on
+   every WM_THEMECHANGED (Windows sends one when its contrast theme is
+   switched): no exception, the theme's defaults domain still searched
+   once, and its values the same. WinUITheme raised "the volatile domain
+   WinUIThemeRuntimeDomain already exists", which ends the app when it
+   happens inside the window procedure. */
+- (void) checkThemeReactivate
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSString *domain = @"WinUIThemeRuntimeDomain";
+  GSTheme *theme = [GSTheme theme];
+  id before = nil;
+  id after = nil;
+  NSString *raised = nil;
+  NSEnumerator *e = nil;
+  NSString *name = nil;
+  NSUInteger searched = 0;
+  NSString *detail = nil;
+
+  if ([[defaults volatileDomainNames] containsObject: domain] == NO)
+    {
+      [self skip: @"theme-reactivate" detail: @"the active theme has no WinUIThemeRuntimeDomain"];
+      return;
+    }
+  before = [defaults objectForKey: @"GSControlHeight"];
+  NS_DURING
+    {
+      [theme activate];
+    }
+  NS_HANDLER
+    {
+      raised = [NSString stringWithFormat: @"%@: %@", [localException name], [localException reason]];
+    }
+  NS_ENDHANDLER
+  after = [defaults objectForKey: @"GSControlHeight"];
+  e = [[defaults searchList] objectEnumerator];
+  while ((name = [e nextObject]) != nil)
+    {
+      if ([name isEqual: domain])
+        {
+          searched++;
+        }
+    }
+
+  detail = [NSString stringWithFormat: @"raised %@; domain in the search list %lu time(s); GSControlHeight %@ before, %@ after",
+    (raised != nil) ? raised : @"nothing", (unsigned long)searched, before, after];
+  if (raised == nil && searched == 1 && before != nil && [after isEqual: before])
+    {
+      [self pass: @"theme-reactivate" detail: detail];
+    }
+  else
+    {
+      [self fail: @"theme-reactivate" detail: detail];
+    }
+}
+
 /* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
    invalid=) draws its bottom edge in SystemFillColorCritical: the same
    field, plain and invalid, differs only along its foot; and any other
@@ -11825,7 +11932,14 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
    around it drags the window, gone again on nil; the subtitle drawn after
    the title. With Windows drawing the caption (a stock libs-back) the
    theme must refuse the search box, so the header keeps it in its
-   toolbar. */
+   toolbar.
+   In the 640pt window the box is centred only while that leaves the
+   theme's margin, round(8 x density), before the caption buttons; past
+   that it sits that margin left of them (at 150% the buttons are 3 x 69pt:
+   x 181, not 200, run 50498317536). titlebar-header-search-clear checks
+   that position against the buttons' own frames; titlebar-header-search
+   then checks true centring in a 900pt window, wide enough at any
+   density. */
 - (void) checkTitleBarHeader
 {
   GSDisplayServer *server = GSCurrentServer();
@@ -11870,6 +11984,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
           [self fail: @"titlebar-header-stock-refuses" detail: detail];
         }
       [self skip: @"titlebar-header-search" detail: @"the backend draws the caption (stock libs-back)"];
+      [self skip: @"titlebar-header-search-clear" detail: @"the backend draws the caption (stock libs-back)"];
       [self skip: @"titlebar-header-subtitle" detail: @"the backend draws the caption (stock libs-back)"];
       [window setGSThemeTitlebarAccessoryView: nil];
       [window orderOut: nil];
@@ -11880,6 +11995,67 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
   [window display];
   row = QuirkProbeFindViewOfClass([[window contentView] superview],
                                   NSClassFromString(@"WinUIThemeCaptionView"));
+
+  /* 640pt: the box against the caption buttons' own frames. */
+  {
+    HWND hwnd = (HWND)[window windowHandle];
+    CGFloat scale = [window userSpaceScaleFactor];
+    Class buttonClass = NSClassFromString(@"WinUIThemeCaptionButton");
+    NSRect frame = [search frame];
+    CGFloat buttonsLeft = CGFLOAT_MAX, buttonWidth = 0.0;
+    CGFloat density, margin, centred, expected, gap;
+    NSInteger buttons = 0;
+    LRESULT inSearch = 0;
+    NSEnumerator *e = [[row subviews] objectEnumerator];
+    NSView *view;
+
+    while ((view = [e nextObject]) != nil)
+      {
+        if (buttonClass != Nil && [view isKindOfClass: buttonClass] && [view isHidden] == NO)
+          {
+            buttonsLeft = MIN(buttonsLeft, NSMinX([view frame]));
+            buttonWidth = NSWidth([view frame]);
+            buttons++;
+          }
+      }
+    /* WinUI's caption button is 46 epx: its width gives the density. */
+    density = (buttonWidth > 0.0) ? buttonWidth / 46.0 : 1.0;
+    margin = round(8.0 * density);
+    centred = floor((NSWidth([row bounds]) - 240.0) / 2.0);
+    expected = MIN(centred, buttonsLeft - margin - 240.0);
+    gap = buttonsLeft - NSMaxX(frame);
+    if ([search isHidden] == NO && [search superview] == row)
+      {
+        NSRect inWindow = [search convertRect: [search bounds] toView: nil];
+        CGFloat contentHeight = NSHeight([[[window contentView] superview] bounds]);
+        POINT o = {0, 0};
+
+        ClientToScreen(hwnd, &o);
+        inSearch = QuirkProbeHitTest(hwnd, o.x + (int)(NSMidX(inWindow) * scale),
+                                     o.y + (int)((contentHeight - NSMidY(inWindow)) * scale));
+      }
+    detail = [NSString stringWithFormat:
+      @"640pt window: %ld caption buttons from x %.1f (%.0fpt each, density %.2f), "
+      @"frame %@, hidden %d, expected x %.1f (centred %.1f), gap %.1fpt (margin %.0f), "
+      @"hit test in it %ld (expected %d)",
+      (long)buttons, (buttons > 0) ? buttonsLeft : -1.0, buttonWidth, density,
+      NSStringFromRect(frame), [search isHidden], expected, centred, gap, margin,
+      (long)inSearch, HTCLIENT];
+    if (row != nil && [search superview] == row && buttons == 3 && [search isHidden] == NO
+        && NSWidth(frame) == 240.0 && fabs(NSMinX(frame) - expected) <= 1.0
+        && gap >= margin - 1.0 && inSearch == HTCLIENT)
+      {
+        [self pass: @"titlebar-header-search-clear" detail: detail];
+      }
+    else
+      {
+        [self fail: @"titlebar-header-search-clear" detail: detail];
+      }
+  }
+
+  /* 900pt: centred at any density. */
+  [window setContentSize: NSMakeSize(900, 200)];
+  [window display];
   {
     HWND hwnd = (HWND)[window windowHandle];
     POINT origin = {0, 0};
@@ -15401,6 +15577,77 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
   [window orderOut: nil];
 }
 
+/* A search field's -stringValue in controlTextDidChange: is what has been
+   typed, letter by letter, as an app filtering as you type reads it: with
+   sendsWholeSearchString NO (the default) and YES (as Trellis sets it).
+   The theme's drawing left the cell without its control, so the value was
+   a letter behind, or empty with YES (aimanager-next-windows, AIManager's
+   Ctrl+K bar, 2026-12-29). */
+- (void) checkSearchFieldValueWhileTyping
+{
+  NSMutableArray *problems = [NSMutableArray array];
+  int whole;
+
+  for (whole = 0; whole < 2; whole++)
+    {
+      NSWindow *window = [self windowWithFrame: NSMakeRect(420, 680, 300, 80)
+                                         title: @"QuirkProbe Search typing"];
+      NSSearchField *search = AUTORELEASE([[NSSearchField alloc] initWithFrame: NSMakeRect(20, 24, 240, 32)]);
+      QuirkProbeTypingWatcher *watcher = AUTORELEASE([QuirkProbeTypingWatcher new]);
+      NSMutableArray *seen = [NSMutableArray array];
+      NSArray *letters = [NSArray arrayWithObjects: @"l", @"a", @"n", @"d", nil];
+      NSString *expected = @"";
+      NSUInteger i;
+
+      watcher->_seen = seen;
+      [[search cell] setSendsWholeSearchString: (whole == 1)];
+      [search setDelegate: (id)watcher];
+      [[window contentView] addSubview: search];
+      [window makeKeyAndOrderFront: nil];
+      [window display];
+      [window makeFirstResponder: search];
+      QuirkProbeDispatchEvents(0.1);
+      if ([search currentEditor] == nil)
+        {
+          [search setDelegate: nil];
+          [window orderOut: nil];
+          [self skip: @"search-value-while-typing" detail: @"the search field didn't take the focus"];
+          return;
+        }
+      for (i = 0; i < [letters count]; i++)
+        {
+          [[search currentEditor] insertText: [letters objectAtIndex: i]];
+          [window display];
+          QuirkProbeDispatchEvents(0.05);
+        }
+      for (i = 0; i < [letters count]; i++)
+        {
+          expected = [expected stringByAppendingString: [letters objectAtIndex: i]];
+          if (i >= [watcher->_seen count]
+              || [[watcher->_seen objectAtIndex: i] isEqualToString: expected] == NO)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"sendsWholeSearchString %@: the delegate saw (%@) for l, la, lan, land",
+                whole ? @"YES" : @"NO", [watcher->_seen componentsJoinedByString: @", "]]];
+              break;
+            }
+        }
+      [window makeFirstResponder: window];
+      [search setDelegate: nil];
+      [window orderOut: nil];
+    }
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"search-value-while-typing" detail:
+        @"controlTextDidChange: saw l, la, lan, land, with sendsWholeSearchString NO and YES"];
+    }
+  else
+    {
+      [self fail: @"search-value-while-typing" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
 /* WinUI's AutoSuggestBox (issue #9): an empty search field shows only
    the magnifier, at its trailing edge, nothing before its text; with
    text, the delete cross shows just before the magnifier. */
@@ -15522,6 +15769,7 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
       [self checkMenuBarKeyboard: _lateWindow];
       [self checkMenuBarForeground: _lateWindow];
       [self checkMenuBarOverflow: _lateWindow];
+      [self checkMenuBarOverflowPicks: _lateWindow];
       [self checkMenuStyleMore: _lateWindow];
       [self checkWindowsMenuConventions];
       [self checkThemeSwitchRestoresMethods];
@@ -16676,6 +16924,339 @@ static BOOL QuirkProbeMenuItemPicked = NO;
       || NSWidth([bar rectOfItemAtIndex: count - 1]) == 0.0)
     {
       [self fail: @"menu-bar-overflow" detail: @"widened again, the bar still folds"];
+    }
+}
+
+/* A press and release at the middle of `rect` in `view`, as libs-back
+   delivers them to the view's window. */
+static void
+QuirkProbeClickIn(NSView *view, NSRect rect)
+{
+  NSWindow *window = [view window];
+  NSPoint point = [view convertPoint: NSMakePoint(NSMidX(rect), NSMidY(rect)) toView: nil];
+  NSEventType types[2] = { NSLeftMouseDown, NSLeftMouseUp };
+  NSUInteger step;
+
+  for (step = 0; step < 2; step++)
+    {
+      [NSApp sendEvent: [NSEvent mouseEventWithType: types[step]
+                                           location: point
+                                      modifierFlags: 0
+                                          timestamp: 0
+                                       windowNumber: [window windowNumber]
+                                            context: nil
+                                        eventNumber: 0
+                                         clickCount: 1
+                                           pressure: 1.0]];
+    }
+}
+
+/* An item picked from a folded title's menu, through the "..." button,
+   twice, in a second window, from the keyboard and with the pointer:
+   each pick reaches the key window's first responder, and nothing the
+   menu is made of is messaged once freed. In Invito Agent Workforce, in
+   a popped-out terminal window, "..." > Edit > Copy left the clipboard
+   as it was, and after the second the app crashed; with NSZombieEnabled
+   a freed NSMenu got -isTornOff and a freed NSMenuView 152 messages
+   (retain, isHidden, hitTest:) (workforce-winqa, build 18, 2026-12-22).
+   Zombies are on for this check only, and what libs-base says of them on
+   stderr is read back. */
+- (void) checkMenuBarOverflowPicks: (NSWindow *)window
+{
+  NSString *name = @"menu-bar-overflow-picks";
+  NSMenuView *bar = (NSMenuView *)QuirkProbeFindViewOfClass([[window contentView] superview],
+                                                            [NSMenuView class]);
+  NSMenu *mainMenu = [NSApp mainMenu];
+  NSRect saved = [window frame];
+  NSRect narrow = saved;
+  NSMenu *probeMenu = nil;
+  NSMenuItem *probeTitle = nil;
+  QuirkProbePickTarget *target = nil;
+  NSResponder *savedResponder = [window firstResponder];
+  NSMutableArray *problems = [NSMutableArray array];
+  NSString *escape = QuirkProbeKeyString(0x1b);
+  NSString *unique = [[NSProcessInfo processInfo] globallyUniqueString];
+  NSString *logPath = [NSTemporaryDirectory() stringByAppendingPathComponent:
+                         [NSString stringWithFormat: @"quirkprobe-zombies-%@.txt", unique]];
+  NSString *marker = [NSString stringWithFormat: @"quirkprobe-stderr-marker-%@", unique];
+  NSString *log = nil;
+  NSMutableArray *zombies = [NSMutableArray array];
+  BOOL wasZombies = NSZombieEnabled;
+  BOOL wasDeallocating = NSDeallocateZombies;
+  BOOL captured = NO;
+  BOOL restored = YES;
+  volatile NSUInteger expected = 0;
+  volatile NSUInteger round;
+  int savedStderr = -1;
+  int logFile = -1;
+
+  if (bar == nil || [bar isHorizontal] == NO || [mainMenu numberOfItems] < 2)
+    {
+      [self skip: name detail: @"the window has no menu bar"];
+      return;
+    }
+  if ([bar respondsToSelector: @selector(winUIThemeOverflowRect)] == NO
+      || [bar respondsToSelector: @selector(winUIThemeSessionMenus)] == NO)
+    {
+      [self skip: name detail: @"the theme has no menu bar overflow"];
+      return;
+    }
+  if ([window isKeyWindow] == NO)
+    {
+      [self skip: name detail: @"the window isn't key"];
+      return;
+    }
+
+  /* A title of the probe's own at the bar's end, folded: one item, sent
+     up the responder chain (no target), as Edit > Copy is. */
+  probeMenu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Zprobe"]);
+  [probeMenu addItemWithTitle: @"Pick" action: @selector(quirkProbeOverflowPick:) keyEquivalent: @""];
+  probeTitle = AUTORELEASE([[NSMenuItem alloc] initWithTitle: @"Zprobe" action: NULL keyEquivalent: @""]);
+  [probeTitle setSubmenu: probeMenu];
+  [mainMenu addItem: probeTitle];
+  target = AUTORELEASE([[QuirkProbePickTarget alloc] initWithFrame: NSMakeRect(0, 0, 10, 10)]);
+  [[window contentView] addSubview: target];
+  [window makeFirstResponder: target];
+  {
+    NSRect first = [bar rectOfItemAtIndex: 0];
+    CGFloat factor = [window userSpaceScaleFactor];
+
+    narrow.size.width = (NSMaxX(first) + 2.0 * NSMinX(first) + 40.0 + 4.0) * factor
+      + (NSWidth(saved) - NSWidth([bar frame]) * factor);
+  }
+  [window setFrame: narrow display: YES];
+  QuirkProbeDispatchEvents(0.3);
+  [window display];
+
+  if (NSIsEmptyRect([(id)bar winUIThemeOverflowRect])
+      || NSWidth([bar rectOfItemAtIndex: [mainMenu indexOfItem: probeTitle]]) > 0.0)
+    {
+      [problems addObject: @"the probe's title didn't fold"];
+    }
+  else
+    {
+      /* stderr into a new file of its own (O_EXCL: never an old one), and
+         a marker through it that must come back: without it, an empty log
+         would read as no freed object messaged. */
+      fflush(stderr);
+      savedStderr = dup(fileno(stderr));
+#ifdef _WIN32
+      /* GNUstep's fileSystemRepresentation is UTF-16 on Windows. */
+      logFile = _wopen((const wchar_t *)[logPath fileSystemRepresentation],
+                       _O_CREAT | _O_EXCL | _O_WRONLY | _O_BINARY, _S_IREAD | _S_IWRITE);
+#else
+      logFile = open([logPath fileSystemRepresentation], O_CREAT | O_EXCL | O_WRONLY, 0600);
+#endif
+      if (savedStderr >= 0 && logFile >= 0 && dup2(logFile, fileno(stderr)) >= 0)
+        {
+          captured = YES;
+          fprintf(stderr, "%s\n", [marker UTF8String]);
+          fflush(stderr);
+        }
+      else
+        {
+          [problems addObject: [NSString stringWithFormat:
+            @"stderr couldn't be captured (dup %d, open %d): freed objects can't be looked for",
+            savedStderr, logFile]];
+        }
+      if ([window firstResponder] != target)
+        {
+          [problems addObject: [NSString stringWithFormat: @"the probe's view isn't the first responder (%@ is)",
+                                         [window firstResponder]]];
+        }
+      if (captured && [window firstResponder] == target)
+        {
+          NSZombieEnabled = YES;
+          NSDeallocateZombies = NO;
+
+          NS_DURING
+          for (round = 0; round < 4; round++)
+            {
+              NSAutoreleasePool *pool = [NSAutoreleasePool new];
+              NSUInteger before = target->picks;
+              NSArray *menus = nil;
+
+              expected++;
+              if (round % 2 == 0)
+                {
+                  /* F10, Left to the button, Up opens its menu on its last
+                     item (the probe's title), Right opens that, Enter picks. */
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSF10FunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSLeftArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSUpArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeSendKey(window, QuirkProbeKeyString(NSRightArrowFunctionKey), NSFunctionKeyMask);
+                  QuirkProbeDispatchEvents(0.05);
+                  menus = QuirkProbeSessionMenus(bar);
+                  if ([menus count] != 2)
+                    {
+                      [problems addObject: [NSString stringWithFormat:
+                        @"round %lu (keys): %lu menus open, not 2", (unsigned long)round + 1,
+                        (unsigned long)[menus count]]];
+                    }
+                  QuirkProbeSendKey(window, QuirkProbeKeyString('\r'), 0);
+                }
+              else
+                {
+                  /* A click on the button, on the probe's title in its menu,
+                     then on the item. */
+                  NSMenu *overflow = nil;
+                  NSMenuView *overflowView = nil;
+
+                  QuirkProbeClickIn(bar, [(id)bar winUIThemeOverflowRect]);
+                  QuirkProbeDispatchEvents(0.05);
+                  menus = QuirkProbeSessionMenus(bar);
+                  overflow = [menus count] >= 1 ? [menus objectAtIndex: 0] : nil;
+                  overflowView = (NSMenuView *)[overflow menuRepresentation];
+                  if (overflow == nil || [overflow numberOfItems] == 0)
+                    {
+                      [problems addObject: [NSString stringWithFormat:
+                        @"round %lu (pointer): a click on the button opened no menu", (unsigned long)round + 1]];
+                    }
+                  else
+                    {
+                      QuirkProbeClickIn(overflowView,
+                                        [overflowView rectOfItemAtIndex: [overflow numberOfItems] - 1]);
+                      QuirkProbeDispatchEvents(0.05);
+                      menus = QuirkProbeSessionMenus(bar);
+                      if ([menus count] != 2)
+                        {
+                          [problems addObject: [NSString stringWithFormat:
+                            @"round %lu (pointer): %lu menus open after a click on the probe's title, not 2",
+                            (unsigned long)round + 1, (unsigned long)[menus count]]];
+                        }
+                      else
+                        {
+                          NSMenuView *submenuView = (NSMenuView *)[[menus objectAtIndex: 1] menuRepresentation];
+
+                          QuirkProbeClickIn(submenuView, [submenuView rectOfItemAtIndex: 0]);
+                        }
+                    }
+                }
+              /* Past the theme's linger for closed menus (0.15s), with the
+                 pointer over the window, as the crashes came on the next
+                 mouse input. */
+              QuirkProbeDispatchEvents(0.4);
+              [NSApp sendEvent: [NSEvent mouseEventWithType: NSMouseMoved
+                                                   location: NSMakePoint(20, 20)
+                                              modifierFlags: 0
+                                                  timestamp: 0
+                                               windowNumber: [window windowNumber]
+                                                    context: nil
+                                                eventNumber: 0
+                                                 clickCount: 0
+                                                   pressure: 0.0]];
+              [window display];
+              QuirkProbeDispatchEvents(0.2);
+              if (target->picks != before + 1)
+                {
+                  [problems addObject: [NSString stringWithFormat:
+                    @"round %lu (%@): %lu picks reached the first responder, not 1",
+                    (unsigned long)round + 1, round % 2 == 0 ? @"keys" : @"pointer",
+                    (unsigned long)(target->picks - before)]];
+                }
+              if (QuirkProbeSessionMenus(bar) != nil)
+                {
+                  QuirkProbeSendKey(window, escape, 0);
+                  QuirkProbeSendKey(window, escape, 0);
+                  QuirkProbeSendKey(window, escape, 0);
+                }
+              RELEASE(pool);
+            }
+          /* After the last pick, with nothing opening again: the copies
+             the theme kept go by themselves within a few seconds, still
+             under zombies, so a freed one messaged then is seen too. */
+          QuirkProbeDispatchEvents(3.0);
+          [window display];
+          QuirkProbeDispatchEvents(0.2);
+          if ([bar respondsToSelector: @selector(winUIThemeRetiredOverflowCount)] == NO)
+            {
+              [problems addObject: @"the theme doesn't report the overflow copies it keeps"];
+            }
+          else if ([(id)bar winUIThemeRetiredOverflowCount] != 0)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"3s after the last pick the theme still keeps %lu overflow copies",
+                (unsigned long)[(id)bar winUIThemeRetiredOverflowCount]]];
+            }
+          NS_HANDLER
+            {
+              [problems addObject: [NSString stringWithFormat: @"an exception in round %lu: %@: %@",
+                                             (unsigned long)expected, [localException name],
+                                             [localException reason]]];
+            }
+          NS_ENDHANDLER
+          NSZombieEnabled = wasZombies;
+          NSDeallocateZombies = wasDeallocating;
+        }
+
+      /* stderr back, checked, whatever happened above. */
+      fflush(stderr);
+      if (captured && dup2(savedStderr, fileno(stderr)) < 0)
+        {
+          restored = NO;
+        }
+      if (savedStderr >= 0)
+        {
+          close(savedStderr);
+        }
+      if (logFile >= 0)
+        {
+          close(logFile);
+        }
+      if (restored == NO)
+        {
+          [problems addObject: @"stderr couldn't be restored"];
+        }
+      log = captured ? [NSString stringWithContentsOfFile: logPath] : nil;
+      if (captured && (log == nil || [log rangeOfString: marker].location == NSNotFound))
+        {
+          [problems addObject: @"stderr's capture didn't hold its marker: freed objects weren't looked for"];
+        }
+      if (log != nil)
+        {
+          NSEnumerator *lines = [[log componentsSeparatedByString: @"***"] objectEnumerator];
+          NSString *line = nil;
+
+          /* What else went to stderr meanwhile goes on to it. */
+          fprintf(stderr, "%s", [log UTF8String]);
+          while ((line = [lines nextObject]) != nil)
+            {
+              if ([line rangeOfString: @"message sent to deallocated instance"].location != NSNotFound)
+                {
+                  [zombies addObject: [line stringByTrimmingCharactersInSet:
+                                              [NSCharacterSet whitespaceAndNewlineCharacterSet]]];
+                }
+            }
+        }
+      if (logFile >= 0)
+        {
+          [[NSFileManager defaultManager] removeFileAtPath: logPath handler: nil];
+        }
+      if ([zombies count] > 0)
+        {
+          NSArray *first = [zombies subarrayWithRange: NSMakeRange(0, MIN((NSUInteger)4, [zombies count]))];
+
+          [problems addObject: [NSString stringWithFormat: @"%lu messages to freed objects, first: %@",
+                                         (unsigned long)[zombies count],
+                                         [first componentsJoinedByString: @" | "]]];
+        }
+    }
+
+  [mainMenu removeItem: probeTitle];
+  [window makeFirstResponder: savedResponder];
+  [target removeFromSuperview];
+  [window setFrame: saved display: YES];
+  QuirkProbeDispatchEvents(0.2);
+
+  if ([problems count] == 0)
+    {
+      [self pass: name detail: [NSString stringWithFormat:
+        @"%lu picks through the \"...\" button (keys and pointer, alternately) reached the first responder; no freed object was messaged",
+        (unsigned long)expected]];
+    }
+  else
+    {
+      [self fail: name detail: [problems componentsJoinedByString: @"; "]];
     }
 }
 
@@ -20237,6 +20818,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkToolTipScaled)];
   [self runCheck: @selector(checkInspectorIndicators)];
   [self runCheck: @selector(checkSearchField)];
+  [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
@@ -20256,6 +20838,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTextFieldInvalid)];
   [self runCheck: @selector(checkLiveAppearanceSwitch)];
   [self runCheck: @selector(checkLiveContrastSwitch)];
+  [self runCheck: @selector(checkThemeReactivate)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];
