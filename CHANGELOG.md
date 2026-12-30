@@ -105,6 +105,11 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
 - An indeterminate bar in a square frame is drawn as a ProgressRing.
 
 **Apps and settings**
+- A search field gives its text as it's typed. It was a letter behind in
+  `controlTextDidChange:`, and empty when it sends the whole search
+  string, so a list filtered as you type, as in AIManager's Ctrl+K, never
+  narrowed and Return opened the old text. QuirkProbe
+  `search-value-while-typing`.
 - A window loaded from a nib in an app built in code gets compact metrics,
   so its labels and buttons fit (#182, #204).
 - `Resources/ThemeSettings.plist` describes the theme's settings for the
