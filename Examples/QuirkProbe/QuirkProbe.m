@@ -1096,6 +1096,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkSearchFieldValueWhileTyping;
 - (void) checkPullDownFace;
 - (void) checkPullDownMenuMarksNothing;
+- (void) checkPopUpMenuTitleRoom;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15636,6 +15637,20 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
         }
       [window makeFirstResponder: window];
       [search setDelegate: nil];
+      [window orderOut: nil];
+    }
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"search-value-while-typing" detail:
+        @"controlTextDidChange: saw l, la, lan, land, with sendsWholeSearchString NO and YES"];
+    }
+  else
+    {
+      [self fail: @"search-value-while-typing" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
 /* Pixels of `rep` that are clearly red, as a probe's red icon is drawn. */
 static NSUInteger
 QuirkProbeRedPixels(NSBitmapImageRep *rep)
@@ -15753,12 +15768,6 @@ QuirkProbeRedPixels(NSBitmapImageRep *rep)
 
   if ([problems count] == 0)
     {
-      [self pass: @"search-value-while-typing" detail:
-        @"controlTextDidChange: saw l, la, lan, land, with sendsWholeSearchString NO and YES"];
-    }
-  else
-    {
-      [self fail: @"search-value-while-typing" detail: [problems componentsJoinedByString: @"; "]];
       [self pass: @"pulldown-face-after-choice" detail: [notes componentsJoinedByString: @", "]];
     }
   else
@@ -15834,6 +15843,200 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
         }
     }
   return differing;
+}
+
+/* The ink of `title` drawn plainly in `font` at the probe's scale, in
+   device pixels from its first faintly inked column to its last: what a
+   menu row must show of it (popup-menu-title-room). */
+- (NSInteger) plainInkWidthOfTitle: (NSString *)title font: (NSFont *)font
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(60, 60, 420, 40)
+                                     title: @"QuirkProbe Plain Title"];
+  NSTextField *label = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 8, 380, 24)]);
+  NSBitmapImageRep *rep = nil;
+  NSUInteger red, green, blue;
+  NSInteger first = -1, last = -1;
+  NSInteger x, y;
+
+  [label setStringValue: title];
+  [label setFont: font];
+  [label setBezeled: NO];
+  [label setBordered: NO];
+  [label setDrawsBackground: YES];
+  [label setBackgroundColor: [NSColor whiteColor]];
+  [label setTextColor: [NSColor blackColor]];
+  [label setEditable: NO];
+  [label setSelectable: NO];
+  [[window contentView] addSubview: label];
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(label);
+  [window orderOut: nil];
+  if (QuirkProbePixel(rep, 0, 0, &red, &green, &blue) == NO)
+    {
+      return -1;
+    }
+  QuirkProbeInkBackground = red + green + blue;
+  for (x = 0; x < [rep pixelsWide]; x++)
+    {
+      for (y = 0; y < [rep pixelsHigh]; y++)
+        {
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue)
+              && QuirkProbeIsFaintInk(red, green, blue))
+            {
+              if (first < 0)
+                {
+                  first = x;
+                }
+              last = x;
+              break;
+            }
+        }
+    }
+  return (first < 0) ? -1 : last - first + 1;
+}
+
+/* A pop-up's menu is wide enough for its titles (aimanager-next-windows
+   on 6cd3029: an icon-only pull-down showed "Open its ch"). NSMenuView
+   sizes a vertical menu for its widest title plus 19pt of pads; the theme
+   draws the titles 14pt in from each side. An icon-only pull-down, whose
+   narrow button doesn't widen its menu, and a short-titled one as the
+   control: each row must show as much ink as its title drawn plainly in
+   the same font, and the short menu mustn't grow past its titles' room. */
+- (void) checkPopUpMenuTitleRoom
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 300, 120)
+                                     title: @"QuirkProbe Pull-down Width"];
+  NSFont *font = [NSFont systemFontOfSize: 14.0];
+  NSArray *menus = [NSArray arrayWithObjects:
+    [NSArray arrayWithObjects: @"long", @"Open its chat", @"How far its cards are", nil],
+    [NSArray arrayWithObjects: @"short", @"Copy", @"Cut", nil], nil];
+  NSUInteger which;
+
+  if ([[GSTheme theme] isKindOfClass: NSClassFromString(@"WinUITheme")] == NO)
+    {
+      [self skip: @"popup-menu-title-room" detail: @"the theme isn't WinUITheme"];
+      return;
+    }
+  [window orderFront: nil];
+
+  for (which = 0; which < [menus count]; which++)
+    {
+      NSArray *spec = [menus objectAtIndex: which];
+      NSString *kind = [spec objectAtIndex: 0];
+      NSString *ident = [@"popup-menu-title-room-" stringByAppendingString: kind];
+      NSPopUpButton *popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 60, 28, 28)
+                                                                    pullsDown: YES]);
+      NSMenuView *menuView = nil;
+      NSBitmapImageRep *rep = nil;
+      NSMutableArray *cut = [NSMutableArray array];
+      NSMutableArray *seen = [NSMutableArray array];
+      CGFloat scale, widest = 0.0;
+      NSUInteger index;
+
+      /* A pull-down's first item is its button's title, not in the menu. */
+      [popUp addItemWithTitle: @""];
+      for (index = 1; index < [spec count]; index++)
+        {
+          [popUp addItemWithTitle: [spec objectAtIndex: index]];
+        }
+      [popUp setFont: font];
+      [[window contentView] addSubview: popUp];
+      [window display];
+      [[popUp cell] attachPopUpWithFrame: [popUp bounds] inView: popUp];
+      QuirkProbeDispatchEvents(0.3);
+      menuView = (NSMenuView *)[[popUp menu] menuRepresentation];
+      if ([[menuView window] isVisible] == NO)
+        {
+          [self fail: ident detail: @"the pull-down's menu didn't open"];
+          [[popUp cell] dismissPopUp];
+          [popUp removeFromSuperview];
+          continue;
+        }
+      [menuView setHighlightedItemIndex: -1];
+      [menuView display];
+      rep = QuirkProbeRender(menuView);
+      scale = QuirkProbeScale(rep, menuView);
+      [self saveView: menuView named: ident];
+
+      for (index = 1; index < [spec count]; index++)
+        {
+          NSString *title = [spec objectAtIndex: index];
+          NSInteger item = [popUp indexOfItemWithTitle: title];
+          NSRect row = (item < 0) ? NSZeroRect : [menuView rectOfItemAtIndex: item];
+          NSRect pixels;
+          NSUInteger red, green, blue;
+          NSInteger plain, first = -1, last = -1, x, y;
+
+          if (NSIsEmptyRect(row))
+            {
+              continue;
+            }
+          widest = MAX(widest, [title sizeWithAttributes:
+            [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
+          pixels = NSInsetRect(QuirkProbePixelRect(menuView, row, scale), 2.0, 1.0);
+          if (QuirkProbePixel(rep, (NSInteger)NSMinX(pixels), (NSInteger)NSMidY(pixels),
+                              &red, &green, &blue) == NO)
+            {
+              continue;
+            }
+          QuirkProbeInkBackground = red + green + blue;
+          for (x = (NSInteger)NSMinX(pixels); x < (NSInteger)NSMaxX(pixels); x++)
+            {
+              for (y = (NSInteger)NSMinY(pixels); y < (NSInteger)NSMaxY(pixels); y++)
+                {
+                  if (QuirkProbePixel(rep, x, y, &red, &green, &blue)
+                      && QuirkProbeIsFaintInk(red, green, blue))
+                    {
+                      if (first < 0)
+                        {
+                          first = x;
+                        }
+                      last = x;
+                      break;
+                    }
+                }
+            }
+          plain = [self plainInkWidthOfTitle: title font: font];
+          if (plain > 0 && (first < 0 || last - first + 1 < plain - 1))
+            {
+              [cut addObject: [NSString stringWithFormat: @"\"%@\" %ld of %ld px",
+                                                          title, (long)(first < 0 ? 0 : last - first + 1),
+                                                          (long)plain]];
+            }
+          else
+            {
+              [seen addObject: [NSString stringWithFormat: @"\"%@\" %ld px", title, (long)plain]];
+            }
+        }
+      [[popUp cell] dismissPopUp];
+      [popUp removeFromSuperview];
+
+      if ([cut count] > 0)
+        {
+          [self fail: ident detail: [NSString stringWithFormat: @"cut in a %.0fpt menu: %@",
+                                     NSWidth([menuView frame]), [cut componentsJoinedByString: @", "]]];
+        }
+      else if ([seen count] == 0)
+        {
+          [self skip: ident detail: @"no title rows to measure"];
+        }
+      /* The control: the theme's 28pt of insets and NSMenuView's border,
+         and no more than a few points beside. */
+      else if ([kind isEqualToString: @"short"]
+               && NSWidth([menuView frame]) > ceil(widest) + 28.0 + 8.0
+               && NSWidth([menuView frame]) > NSWidth([popUp frame]) + 1.0)
+        {
+          [self fail: ident detail: [NSString stringWithFormat:
+            @"a %.0fpt menu for %.0fpt titles: wider than their room", NSWidth([menuView frame]), widest]];
+        }
+      else
+        {
+          [self pass: ident detail: [NSString stringWithFormat: @"whole in a %.0fpt menu: %@",
+                                     NSWidth([menuView frame]), [seen componentsJoinedByString: @", "]]];
+        }
+    }
+  [window orderOut: nil];
 }
 
 /* A pull-down's menu marks no item, as WinUI's DropDownButton flyout
@@ -21090,6 +21293,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
   [self runCheck: @selector(checkPullDownFace)];
   [self runCheck: @selector(checkPullDownMenuMarksNothing)];
+  [self runCheck: @selector(checkPopUpMenuTitleRoom)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
