@@ -2250,6 +2250,50 @@ WinUIThemeScreenUnderPointer(void)
   return (originalIMP != NULL) ? originalIMP(self, _cmd) : NSNoImage;
 }
 
+/* An item of a pop-up's menu. NSMenuView makes a vertical menu as wide as
+   its widest title, measured in the cell's font, plus its own pads: four
+   edge pads and a 3pt border, 19pt; it asks -proposedTitleWidth: only for
+   a horizontal one. The theme draws the title in the pop-up's font, 14pt
+   in from each side (6 for the item, 8 for the title; 12 more before a
+   submenu's chevron), so the widest item of a narrow pull-down lost its
+   end ("Open its ch"). Answer the drawn width plus that difference. A
+   menu its button already makes wider draws as before. */
+- (CGFloat) _overrideNSMenuItemCellMethod_titleWidth
+{
+  typedef CGFloat (*TitleWidthIMP)(id, SEL);
+  TitleWidthIMP originalIMP = (TitleWidthIMP)WinUIThemeOriginalMethod(_cmd, self, [NSMenuItemCell class]);
+  NSMenuItemCell *cell = (NSMenuItemCell *)self;
+  CGFloat width = (originalIMP != NULL) ? originalIMP(self, _cmd) : 0.0;
+  NSMenuView *menuView = nil;
+  NSString *title = nil;
+  NSFont *font = nil;
+  CGFloat drawn = width;
+  CGFloat insets = 2.0 * (6.0 + 8.0);
+  CGFloat allowance = 0.0;
+
+  if (WinUIThemeUsesPopupButtonCellLayout(cell) == NO
+      || [[GSTheme theme] isKindOfClass: [WinUITheme class]] == NO)
+    {
+      return width;
+    }
+
+  menuView = [cell menuView];
+  title = [[cell menuItem] title];
+  font = WinUIThemePopupMenuTextFont((WinUITheme *)[GSTheme theme], menuView);
+  if (font != nil && [title length] > 0)
+    {
+      drawn = MAX(width, ceil([title sizeWithAttributes:
+        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width));
+    }
+  if ([[cell menuItem] hasSubmenu])
+    {
+      insets += 12.0;
+    }
+  allowance = 4.0 * [menuView horizontalEdgePadding] + 3.0;
+
+  return drawn + MAX(0.0, insets - allowance);
+}
+
 - (CGFloat) _overrideNSMenuItemCellMethod_imageWidth
 {
   typedef CGFloat (*ImageWidthIMP)(id, SEL);
