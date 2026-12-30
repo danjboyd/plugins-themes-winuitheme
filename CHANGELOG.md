@@ -5,7 +5,7 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
-## 0.1.0-alpha14 (unreleased)
+## 0.1.0-alpha14 (2026-12-30)
 
 Menus no longer flash, stay open or leave anything behind, and the largest
 memory leak in apps that draw check boxes is gone. Controls look, move and
@@ -25,6 +25,13 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   `menu-bar-overflow-frees-menus`.
 
 **Menus**
+- Picking from the "..." menu no longer crashes the app on a later click:
+  the menu's copies now stay until none of their windows is on the screen
+  and the picked action has run. Seen in Invito Agent Workforce build 18.
+  QuirkProbe `menu-bar-overflow-picks`.
+- A pick from the "..." menu in a second window now runs. Closing the menus
+  could make another window key before the menu session ended, and the
+  pick was lost. Seen in Invito Agent Workforce build 19.
 - No flash before the "..." menu, and no blank frame as a menu opens or
   one submenu replaces another, with animations on or off (#236, #240,
   #242).
