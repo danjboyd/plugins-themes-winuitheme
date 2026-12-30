@@ -21,7 +21,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: f1a438a43a52a62b2fc9b7f557148ca2df9c275e
+        default: 90972530595a85b589b6bc4d091384a5f89a3cd2
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || 'f1a438a43a52a62b2fc9b7f557148ca2df9c275e' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || '90972530595a85b589b6bc4d091384a5f89a3cd2' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -64,6 +64,16 @@ jobs:
             mingw-w64-clang-x86_64-gnustep-back
             mingw-w64-clang-x86_64-libdispatch
             mingw-w64-clang-x86_64-python
+
+      # Every role the pack draws has all the props and slots Trellis's own
+      # packs give it, so a page that uses one loads (alpha14's list-row
+      # had no slot="detail", and AIManager's Needs you didn't open).
+      - name: Role interface against Trellis's packs
+        run: |
+          refs=""
+          for p in trellis/Resources/Packs/*/roles.trellis; do [ -e "$p" ] && refs="$refs $p"; done
+          [ -n "$refs" ] || { echo "::error::Trellis $TRELLIS_REF has no Resources/Packs/*/roles.trellis"; exit 1; }
+          python Tests/Trellis/role-interface-check.py Resources/Trellis/roles.trellis $refs
 
       # As build.yml: libs-base's fix for clang 23 (gnustep/libs-base#809).
       - name: Patch gnustep-base header

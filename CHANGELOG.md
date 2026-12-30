@@ -5,6 +5,23 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## Unreleased
+
+**Trellis**
+- The role pack takes every prop and slot Trellis 0.14's own packs give
+  its roles. A page that used one didn't load under alpha14: a list-row
+  with `slot="detail"` kept AIManager's Needs you from opening. New:
+  list-row `detail`, `tone`, `emphasis`, `pattern` and `action`; row-list
+  `heading-end`, folding, `action` and `autosave`; card `title`, `status`,
+  `title-end`, `footer`, `size`, `surface` and its states; `tone`,
+  `emphasis`, `pattern` and `surface` on tags, badges and banners;
+  entry-row `layout`; nav-item `badge-kind`. With the defaults, pages look
+  as before.
+- CI checks the pack against Trellis's own packs, so a missing prop or
+  slot fails the build, and renders a page that uses the new parts
+  (`Tests/Trellis/trellis-014-parts.trellis`). The Trellis test now runs
+  on Trellis 0.14.0.
+
 ## 0.1.0-alpha14 (2026-12-30)
 
 Menus no longer flash, stay open or leave anything behind, and the largest
