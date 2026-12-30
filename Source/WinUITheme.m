@@ -235,6 +235,12 @@ WinUIThemeRightTextAlignment(void)
   _runtimeDefaultsApplied = YES;
   [super activate];
   WinUIThemeFluentIconsActivate([self bundle]);
+  /* Activated again while active (libs-back on WM_THEMECHANGED): one of
+     each observer, not two. */
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidBecomeKeyNotification object: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSWindowDidBecomeMainNotification object: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSApplicationDidFinishLaunchingNotification object: nil];
+  [[NSNotificationCenter defaultCenter] removeObserver: self name: NSUserDefaultsDidChangeNotification object: nil];
   [[NSNotificationCenter defaultCenter] addObserver: self
                                            selector: @selector(windowNeedsMainMenu:)
                                                name: NSWindowDidBecomeKeyNotification
@@ -596,6 +602,14 @@ static BOOL WinUIThemeObservingLiveSettings = NO;
   NSMutableArray *searchList = [[defaults searchList] mutableCopy];
   NSUInteger index = NSNotFound;
 
+  /* Setting a volatile domain that's already there raises. It is there
+     when the active theme is activated again: libs-back's win32 backend
+     does that on every WM_THEMECHANGED, as Windows sends when its contrast
+     theme is switched. */
+  if ([defaults volatileDomainForName: WinUIThemeRuntimeDefaultsDomain] != nil)
+    {
+      [defaults removeVolatileDomainForName: WinUIThemeRuntimeDefaultsDomain];
+    }
   [defaults setVolatileDomain: [self runtimeDefaultsDictionary]
                       forName: WinUIThemeRuntimeDefaultsDomain];
 

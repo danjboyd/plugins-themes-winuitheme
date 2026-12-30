@@ -1105,6 +1105,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTextFieldInvalid;
 - (void) checkLiveAppearanceSwitch;
 - (void) checkLiveContrastSwitch;
+- (void) checkThemeReactivate;
 - (void) checkClientCaptionScaled;
 - (void) checkMoveLoopTimers;
 - (void) checkMoveLoopModal;
@@ -11716,6 +11717,62 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     }
 }
 
+/* The active theme activated again, as libs-back's win32 backend does on
+   every WM_THEMECHANGED (Windows sends one when its contrast theme is
+   switched): no exception, the theme's defaults domain still searched
+   once, and its values the same. WinUITheme raised "the volatile domain
+   WinUIThemeRuntimeDomain already exists", which ends the app when it
+   happens inside the window procedure. */
+- (void) checkThemeReactivate
+{
+  NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
+  NSString *domain = @"WinUIThemeRuntimeDomain";
+  GSTheme *theme = [GSTheme theme];
+  id before = nil;
+  id after = nil;
+  NSString *raised = nil;
+  NSEnumerator *e = nil;
+  NSString *name = nil;
+  NSUInteger searched = 0;
+  NSString *detail = nil;
+
+  if ([[defaults volatileDomainNames] containsObject: domain] == NO)
+    {
+      [self skip: @"theme-reactivate" detail: @"the active theme has no WinUIThemeRuntimeDomain"];
+      return;
+    }
+  before = [defaults objectForKey: @"GSControlHeight"];
+  NS_DURING
+    {
+      [theme activate];
+    }
+  NS_HANDLER
+    {
+      raised = [NSString stringWithFormat: @"%@: %@", [localException name], [localException reason]];
+    }
+  NS_ENDHANDLER
+  after = [defaults objectForKey: @"GSControlHeight"];
+  e = [[defaults searchList] objectEnumerator];
+  while ((name = [e nextObject]) != nil)
+    {
+      if ([name isEqual: domain])
+        {
+          searched++;
+        }
+    }
+
+  detail = [NSString stringWithFormat: @"raised %@; domain in the search list %lu time(s); GSControlHeight %@ before, %@ after",
+    (raised != nil) ? raised : @"nothing", (unsigned long)searched, before, after];
+  if (raised == nil && searched == 1 && before != nil && [after isEqual: before])
+    {
+      [self pass: @"theme-reactivate" detail: detail];
+    }
+  else
+    {
+      [self fail: @"theme-reactivate" detail: detail];
+    }
+}
+
 /* A text field marked -setGSThemeStyle: @"invalid" (Trellis's entry-row
    invalid=) draws its bottom edge in SystemFillColorCritical: the same
    field, plain and invalid, differs only along its foot; and any other
@@ -20712,6 +20769,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTextFieldInvalid)];
   [self runCheck: @selector(checkLiveAppearanceSwitch)];
   [self runCheck: @selector(checkLiveContrastSwitch)];
+  [self runCheck: @selector(checkThemeReactivate)];
   [self runCheck: @selector(checkClientCaptionScaled)];
   [self runCheck: @selector(checkMoveLoopTimers)];
   [self runCheck: @selector(checkMoveLoopModal)];

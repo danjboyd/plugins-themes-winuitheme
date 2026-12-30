@@ -110,6 +110,10 @@ gnustep-gui/back 0.33; gnustep-gui 0.32 or later is required.
   string, so a list filtered as you type, as in AIManager's Ctrl+K, never
   narrowed and Return opened the old text. QuirkProbe
   `search-value-while-typing`.
+- Switching Windows' contrast theme on or off no longer ends the app on
+  libs-back builds that re-activate the theme on `WM_THEMECHANGED`, such
+  as gnustep-cli 0.1.16's: activating the active theme again raised
+  inside the window procedure. QuirkProbe `theme-reactivate`.
 - A window loaded from a nib in an app built in code gets compact metrics,
   so its labels and buttons fit (#182, #204).
 - `Resources/ThemeSettings.plist` describes the theme's settings for the
