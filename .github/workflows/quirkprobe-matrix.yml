@@ -14,6 +14,14 @@ name: quirkprobe-matrix
 # over the runner's MSYS2 after checking its SHA-256. The scaled-* configurations
 # force GSScaleFactor, which contradicts the carried back end's per-monitor DPI
 # on a 100% monitor (see Invoke-QuirkProbe.ps1), so run them on stock.
+#
+# backend=cli runs on the GNUstep that apps built with gnustep-cli ship:
+# gnustep-cli-new 0.1.16's Windows toolchain with its patch layer (setup
+# --variant patched), installed by its own signed bootstrap into a private
+# root alone. The runner's MSYS2 is moved aside, not added to, and nothing
+# in the root is patched. The bootstrap, the manifest and the four files
+# the patch layer replaces are checked against the hashes below, and any
+# mismatch stops the job. The light job also uploads the theme it built.
 
 on:
   workflow_dispatch:
@@ -23,7 +31,7 @@ on:
         required: false
         default: ""
       backend:
-        description: "libs-back to run on: stock (MSYS2's), carry (danjboyd/libs-back carry-0.32.0.5), or carry-src (built from libs_back_ref)"
+        description: "libs-back to run on: stock (MSYS2's), carry (danjboyd/libs-back carry-0.32.0.5), carry-src (built from libs_back_ref), or cli (gnustep-cli 0.1.16, patched)"
         required: false
         default: stock
         type: choice
@@ -31,6 +39,7 @@ on:
           - stock
           - carry
           - carry-src
+          - cli
       libs_back_ref:
         description: "carry-src only: danjboyd/libs-back full commit SHA to build and install over MSYS2's libs-back"
         required: false
@@ -40,7 +49,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event.inputs.backend || 'stock' }}
   cancel-in-progress: true
 
 jobs:
@@ -62,6 +71,7 @@ jobs:
   probe:
     name: QuirkProbe ${{ matrix.configuration }} (${{ github.event.inputs.backend || 'stock' }})
     needs: configurations
+    if: github.event.inputs.backend != 'cli'
     runs-on: windows-latest
     timeout-minutes: 45
     strategy:
@@ -157,6 +167,17 @@ jobs:
           ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration ${{ matrix.configuration }} -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
           exit $LASTEXITCODE
 
+      # Each probe's own stdout and stderr, from its start: the evidence when a
+      # probe stops before it reports anything.
+      - name: Collect the probe's stdout and stderr
+        if: always()
+        shell: pwsh
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP "probe-logs"
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter "quirkprobe-*" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item -Recurse -Force $_.FullName $logs }
+
       - name: Upload QuirkProbe output
         if: always()
         uses: actions/upload-artifact@v4
@@ -165,4 +186,143 @@ jobs:
           path: |
             ${{ runner.temp }}/quirkprobe.txt
             ${{ runner.temp }}/quirkprobe
+            ${{ runner.temp }}/probe-logs
           if-no-files-found: ignore
+
+  probe-cli:
+    name: QuirkProbe ${{ matrix.configuration }} (cli 0.1.16 patched)
+    needs: configurations
+    if: github.event.inputs.backend == 'cli'
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: ${{ fromJSON(needs.configurations.outputs.list) }}
+    env:
+      CLI_RELEASE: https://github.com/danjboyd/gnustep-cli-new/releases/download/v0.1.16
+      BOOTSTRAP_SHA256: 603c120d3531803c357f6c4a98e13dbc611edf7250c4c86010cbf5f7f4a4d1f9
+      MANIFEST_SHA256: 4adcb2c7223a9b0cf2f94ff0ae8ac2b807f90f94d9dc7b8afe29d253f513fbb3
+      TOOLCHAIN_SHA256: 017facad5500cd7490fc58ac97a7961d0e240cd4a49f811977923d671c06d43a
+      CARRY_SHA256: 2cbe81087db9d0d016ce477a5d3445fb22d11b3079d23cd9a925a918fde53b59
+    defaults:
+      run:
+        shell: pwsh
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Disk, and the runner's MSYS2 moved aside
+        run: |
+          $free = (Get-PSDrive C).Free
+          Write-Output "C: free: $([math]::Round($free / 1GB, 1)) GB"
+          if ($free -lt 12GB) { Write-Output "::error::under 12 GB free on C:"; exit 1 }
+          if (Test-Path C:\msys64) { Rename-Item C:\msys64 C:\msys64-runner }
+          if (Test-Path C:\msys64) { Write-Output "::error::C:\msys64 is still there"; exit 1 }
+
+      # The release's own bootstrap verifies the manifest's signature against
+      # its pinned key and each artifact's SHA-256 against the manifest; the
+      # hashes here pin the bootstrap and the manifest themselves.
+      - name: gnustep-cli 0.1.16, patched, into C:\msys64
+        run: |
+          Remove-Item Env:GNUSTEP_BOOTSTRAP_ALLOW_UNSIGNED, Env:RELEASE_TRUST_ROOT, Env:SETUP_MANIFEST -ErrorAction SilentlyContinue
+          $dir = Join-Path $env:RUNNER_TEMP "cli"
+          New-Item -ItemType Directory -Force -Path $dir | Out-Null
+          foreach ($name in "gnustep-bootstrap.ps1", "release-manifest.json", "release-manifest.json.sig") {
+            Invoke-WebRequest -Uri "$env:CLI_RELEASE/$name" -OutFile (Join-Path $dir $name)
+          }
+          $pins = @{ "gnustep-bootstrap.ps1" = $env:BOOTSTRAP_SHA256; "release-manifest.json" = $env:MANIFEST_SHA256 }
+          foreach ($name in $pins.Keys) {
+            $sha = (Get-FileHash -Algorithm SHA256 (Join-Path $dir $name)).Hash.ToLowerInvariant()
+            Write-Output "$sha  $name"
+            if ($sha -ne $pins[$name]) { Write-Output "::error::$name is $sha, not $($pins[$name])"; exit 1 }
+          }
+          $manifest = Get-Content -Raw (Join-Path $dir "release-manifest.json") | ConvertFrom-Json
+          $artifacts = @($manifest.releases | ForEach-Object { $_.artifacts }) + @($manifest.artifacts)
+          foreach ($pin in @(@("toolchain-windows-amd64-msys2-clang64", $env:TOOLCHAIN_SHA256), @("carry-layer-windows-amd64-msys2-clang64", $env:CARRY_SHA256))) {
+            $artifact = $artifacts | Where-Object { $_ -and $_.id -eq $pin[0] } | Select-Object -First 1
+            if (-not $artifact -or $artifact.sha256 -ne $pin[1]) { Write-Output "::error::the manifest's $($pin[0]) is not $($pin[1])"; exit 1 }
+            Write-Output "$($pin[1])  $($pin[0]) (manifest)"
+          }
+          & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir "gnustep-bootstrap.ps1") `
+            --yes setup --variant patched --root C:\msys64 --manifest (Join-Path $dir "release-manifest.json") 2>&1 |
+            Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "cli-setup.txt")
+          if ($LASTEXITCODE -ne 0) { Write-Output "::error::setup exited with $LASTEXITCODE"; exit 1 }
+
+      - name: The patch layer's files, as gnustep-cli 0.1.16 ships them
+        run: |
+          $expected = [ordered]@{
+            "clang64/bin/gnustep-base-1_31.dll" = "7f21511c3c3ddbf200d4abd7f0d5c2b89f94ecf1e467e82dc222c0775e535e17"
+            "clang64/bin/gnustep-gui-0.dll" = "30d549d1a35e175f8f5c49b4667442b89c49151f3da047f7389a96ae5a38e019"
+            "clang64/bin/gpbs.exe" = "072efe4883e1a574e40f5aa70b98636f2348a6e10caca83c66c51584b3a18595"
+            "clang64/lib/GNUstep/Bundles/libgnustep-back-032.bundle/libgnustep-back-032.dll" = "a172bf0740b03cbff90432ba759ab16b00da4cbd118feebe43add4838f475960"
+          }
+          $bad = 0
+          foreach ($path in $expected.Keys) {
+            $file = Join-Path C:\msys64 $path
+            $sha = if (Test-Path $file) { (Get-FileHash -Algorithm SHA256 $file).Hash.ToLowerInvariant() } else { "missing" }
+            Write-Output "$sha  $path"
+            if ($sha -ne $expected[$path]) { Write-Output "::error::$path is $sha, not $($expected[$path])"; $bad++ }
+          }
+          Get-Content C:\msys64\state\cli-state.json -ErrorAction SilentlyContinue
+          exit $bad
+
+      - name: Build the theme and QuirkProbe
+        shell: C:\msys64\usr\bin\bash.exe --noprofile --norc -eo pipefail {0}
+        env:
+          MSYSTEM: CLANG64
+          CHERE_INVOKING: "1"
+        run: |
+          export PATH=/clang64/bin:/usr/bin:$PATH
+          clang --version | head -1
+          . /clang64/share/GNUstep/Makefiles/GNUstep.sh
+          make -j4 messages=yes
+          make -C Examples/QuirkProbe -j4
+
+      - name: QuirkProbe (${{ matrix.configuration }})
+        run: |
+          ./Tests/Scripts/Invoke-QuirkProbe.ps1 -Configuration ${{ matrix.configuration }} -TimeoutSeconds 300 -OutputDirectory "$env:RUNNER_TEMP/quirkprobe" | Tee-Object -FilePath "$env:RUNNER_TEMP/quirkprobe.txt"
+          exit $LASTEXITCODE
+
+      - name: Collect the probe's stdout and stderr
+        if: always()
+        run: |
+          $logs = Join-Path $env:RUNNER_TEMP "probe-logs"
+          New-Item -ItemType Directory -Force -Path $logs | Out-Null
+          Get-ChildItem ([System.IO.Path]::GetTempPath()) -Directory -Filter "quirkprobe-*" -ErrorAction SilentlyContinue |
+            ForEach-Object { Copy-Item -Recurse -Force $_.FullName $logs }
+
+      - name: Upload QuirkProbe output
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: quirkprobe-${{ matrix.configuration }}-cli
+          path: |
+            ${{ runner.temp }}/quirkprobe.txt
+            ${{ runner.temp }}/quirkprobe
+            ${{ runner.temp }}/probe-logs
+            ${{ runner.temp }}/cli-setup.txt
+          if-no-files-found: ignore
+
+      # The theme this job built and tested, for app checks on the same
+      # GNUstep: the bundle, each file's SHA-256 and the commit.
+      - name: Theme bundle record
+        if: ${{ !cancelled() && matrix.configuration == 'light' }}
+        run: |
+          $root = (Resolve-Path WinUITheme.theme).Path
+          $sums = Get-ChildItem -Recurse -File $root | Sort-Object FullName | ForEach-Object {
+            "$((Get-FileHash -Algorithm SHA256 $_.FullName).Hash.ToLowerInvariant())  $($_.FullName.Substring($root.Length + 1).Replace('\', '/'))"
+          }
+          $sums | Set-Content -Encoding ascii WinUITheme.theme.SHA256SUMS
+          "$env:GITHUB_SHA" | Set-Content -Encoding ascii WinUITheme.theme.commit
+          Get-Content WinUITheme.theme.SHA256SUMS
+
+      - name: Upload the theme bundle
+        if: ${{ !cancelled() && matrix.configuration == 'light' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: WinUITheme-theme-cli-0.1.16
+          path: |
+            WinUITheme.theme
+            WinUITheme.theme.SHA256SUMS
+            WinUITheme.theme.commit
