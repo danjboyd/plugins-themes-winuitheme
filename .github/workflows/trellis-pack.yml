@@ -96,7 +96,10 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS=-DHAVE_MODE_T=1
+          # Trellis 0.14.0's TRIcon.m uses dispatch_once without including
+          # <dispatch/dispatch.h>, which gnustep-base 1.32 no longer brings in
+          # (its other files include it). Reported to gnustep-cssbox.
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS="-DHAVE_MODE_T=1 -include dispatch/dispatch.h"
 
       - name: Render
         run: |
