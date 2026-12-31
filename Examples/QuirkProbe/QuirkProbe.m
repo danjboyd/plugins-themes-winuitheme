@@ -716,6 +716,22 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* An opaque panel that counts its draws (first-appearance-draws-once). */
+@interface QuirkProbeCountedPanel : QuirkProbeOpaquePanel
+{
+@public
+  NSInteger draws;
+}
+@end
+
+@implementation QuirkProbeCountedPanel
+- (void) drawRect: (NSRect)rect
+{
+  draws++;
+  [super drawRect: rect];
+}
+@end
+
 @interface QuirkProbeCountedDraws : NSView
 {
 @public
@@ -1231,6 +1247,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRingAfterShortcut;
 - (void) checkFocusRingRoundMarkedSegment;
 - (void) checkPartialRedrawOnce;
+- (void) checkFirstAppearanceDrawsOnce;
 - (void) checkContextMenuKeyReachesView;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
@@ -14271,6 +14288,66 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
   [window orderOut: nil];
 }
 
+/* A window's first appearance draws each view no more often than the
+   opaque panel under it: a translucent view drawn again without its
+   background comes out darker (aimanager-next-windows #9088641: at 150%
+   a box on first appearance was grey 226, not 240). */
+- (void) checkFirstAppearanceDrawsOnce
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(437, 303, 361, 181)
+                                     title: @"QuirkProbe First Appearance"];
+  NSView *content = [window contentView];
+  QuirkProbeCountedPanel *panel = AUTORELEASE([[QuirkProbeCountedPanel alloc]
+    initWithFrame: NSMakeRect(13, 11, 331, 151)]);
+  NSView *box = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(5, 77, 317, 67)]);
+  NSMutableArray *views = [NSMutableArray array];
+  NSMutableString *counts = [NSMutableString string];
+  NSInteger index, wrong = 0;
+
+  [content addSubview: panel];
+  [panel addSubview: box];
+  for (index = 0; index < 12; index++)
+    {
+      NSRect frame = NSMakeRect(7 + 25 * (index % 6) + index % 4,
+                                5 + 13 * (index % 3) + index % 5,
+                                21 + index % 3,
+                                17 + index % 2);
+      QuirkProbeCountedDraws *view = AUTORELEASE([[QuirkProbeCountedDraws alloc]
+        initWithFrame: frame]);
+
+      [(index < 6 ? panel : box) addSubview: view];
+      [views addObject: view];
+    }
+  [window makeKeyAndOrderFront: nil];
+  QuirkProbeDispatchEvents(0.8);
+  for (index = 0; index < 12; index++)
+    {
+      QuirkProbeCountedDraws *view = [views objectAtIndex: index];
+
+      [counts appendFormat: @"%@%ld", index > 0 ? @"," : @"", (long)view->draws];
+      if (view->draws < 1 || view->draws > panel->draws)
+        {
+          wrong++;
+        }
+    }
+  [self saveView: content named: @"first-appearance-draws-once"];
+  {
+    NSString *detail = [NSString stringWithFormat:
+      @"panel drawn %ld times; its views %@; scale %.2f",
+      (long)panel->draws, counts, (double)[window userSpaceScaleFactor]];
+
+    if (wrong == 0)
+      {
+        [self pass: @"first-appearance-draws-once" detail: detail];
+      }
+    else
+      {
+        [self fail: @"first-appearance-draws-once" detail: detail];
+      }
+  }
+  [window orderOut: nil];
+}
+
 - (void) checkFocusRingAfterShortcut
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
@@ -21890,6 +21967,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRingAfterShortcut)];
   [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
   [self runCheck: @selector(checkPartialRedrawOnce)];
+  [self runCheck: @selector(checkFirstAppearanceDrawsOnce)];
   [self runCheck: @selector(checkContextMenuKeyReachesView)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
