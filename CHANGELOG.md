@@ -5,6 +5,20 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha17 (2026-12-31)
+
+One fix on alpha16, found in AIManager: at 125% and 150% on gnustep-gui
+0.32, views were drawn twice. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Drawing**
+- At a display scale that isn't a whole number, a view marked for display
+  is drawn once. libs-gui 0.32 drew it again over itself without its
+  background: text went bold, a hover's grey piled up, and at 125% a
+  see-through box turned black. libs-gui 0.33 fixed this (a5fb6a2bc); the
+  theme applies the same test on 0.32, and steps aside on 0.33 and later.
+  QuirkProbe `partial-redraw-once` (#269).
+
 ## 0.1.0-alpha16 (2026-12-31)
 
 Fixes for Trellis pages in dark and from the keyboard, found in AIManager
