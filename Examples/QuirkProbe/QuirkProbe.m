@@ -13886,7 +13886,8 @@ QuirkProbeBrightnessLeftOf(NSView *view)
 /* The ring round the segment a Trellis segmented control marked for the
    keyboard, not round the whole control (aimanager-next-windows
    #9041832: Right moved the mark, the ring stayed round the switcher).
-   After Right, 1pt above the control is the ring over the second
+   After Right, 2pt above the control (the ring's outer stroke; 1pt
+   is its faint inner one) is the ring over the second
    segment, and the background over the first and left of the control. */
 - (void) checkFocusRingRoundMarkedSegment
 {
@@ -13924,7 +13925,7 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   frame = [content convertRect: [tabs bounds] fromView: tabs];
   rep = QuirkProbeRender(content);
   scale = (CGFloat)[rep pixelsWide] / NSWidth([content bounds]);
-  above = [content isFlipped] ? NSMinY(frame) - 1.0 : NSHeight([content bounds]) - NSMaxY(frame) - 1.0;
+  above = [content isFlipped] ? NSMinY(frame) - 2.0 : NSHeight([content bounds]) - NSMaxY(frame) - 2.0;
   background = QuirkProbeBrightnessAt(rep, scale, NSMinX(frame) + 150.0, above);
 
   [NSApp sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
@@ -13941,7 +13942,7 @@ QuirkProbeBrightnessLeftOf(NSView *view)
                                 [content isFlipped] ? NSMidY(frame) : NSHeight([content bounds]) - NSMidY(frame));
   {
     NSString *detail = [NSString stringWithFormat:
-      @"after Right, 1pt above the second segment %ld, above the first %ld, 2pt left of the control %ld; the background %ld (of 765)",
+      @"after Right, 2pt above the second segment %ld, above the first %ld, 2pt left of the control %ld; the background %ld (of 765)",
       (long)overSecond, (long)overFirst, (long)left, (long)background];
 
     if (tabs->mark == 1
