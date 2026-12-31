@@ -38,7 +38,9 @@
 
    A view with its own -keyDown: gets Shift+F10 and the menu key first
    (the menu key as NSMenuFunctionKey); the theme's context menu opens
-   only when the key reaches the window unused.
+   only when the key reaches the window unused. Text views are the
+   exception: NSTextView's -keyDown: keeps every key, so the menu opens
+   for them first, whatever a subclass does with other keys.
 
    -[NSApplication sendEvent:] (WinUIThemeFocus.m) offers each key here
    first. Keys in an open menu are WinUIThemeMenuTracking.m's. */
@@ -397,7 +399,8 @@ WinUIThemeIsContextMenuKey(NSEvent *event, unichar key, NSUInteger modifiers)
 }
 
 /* Whether the view's -keyDown: is the app's (or another bundle's), not
-   libs-gui's own. */
+   libs-gui's own. A text view never is: a subclass that sends Enter
+   still passes other keys to NSTextView, which keeps them. */
 static BOOL
 WinUIThemeViewTakesItsOwnKeys(NSView *view)
 {
@@ -405,6 +408,11 @@ WinUIThemeViewTakesItsOwnKeys(NSView *view)
   Class owner = [view class];
   IMP imp = [owner instanceMethodForSelector: selector];
   Class above;
+
+  if ([view isKindOfClass: [NSText class]])
+    {
+      return NO;
+    }
 
   while ((above = [owner superclass]) != Nil && [above instanceMethodForSelector: selector] == imp)
     {
