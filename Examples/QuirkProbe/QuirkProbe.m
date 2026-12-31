@@ -1097,6 +1097,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkPullDownFace;
 - (void) checkPullDownMenuMarksNothing;
 - (void) checkPopUpMenuTitleRoom;
+- (NSString *) menuWidthsOf: (NSMenuView *)menuView;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15903,6 +15904,25 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
    narrow button doesn't widen its menu, and a short-titled one as the
    control: each row must show as much ink as its title drawn plainly in
    the same font, and the short menu mustn't grow past its titles' room. */
+/* For a failure's detail: each item's state image, image, title and key
+   widths, as NSMenuView sizes its rows from them. */
+- (NSString *) menuWidthsOf: (NSMenuView *)menuView
+{
+  NSMutableArray *parts = [NSMutableArray array];
+  NSInteger index, count = [[menuView menu] numberOfItems];
+
+  for (index = 0; index < count; index++)
+    {
+      NSMenuItemCell *cell = [menuView menuItemCellForItemAtIndex: index];
+
+      [parts addObject: [NSString stringWithFormat: @"%ld:%.1f/%.1f/%.1f/%.1f %@ %.1f",
+                                  (long)index, [cell stateImageWidth], [cell imageWidth],
+                                  [cell titleWidth], [cell keyEquivalentWidth],
+                                  [[cell font] fontName], [[cell font] pointSize]]];
+    }
+  return [parts componentsJoinedByString: @"; "];
+}
+
 - (void) checkPopUpMenuTitleRoom
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 300, 120)
@@ -16034,7 +16054,9 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
                && NSWidth([menuView frame]) > NSWidth([popUp frame]) + 1.0)
         {
           [self fail: ident detail: [NSString stringWithFormat:
-            @"a %.0fpt menu for %.0fpt titles: wider than their room", NSWidth([menuView frame]), widest]];
+            @"a %.0fpt menu for %.0fpt titles: wider than their room (pad %.1f, title offset %.1f, widths %@)",
+            NSWidth([menuView frame]), widest, [menuView horizontalEdgePadding],
+            [menuView imageAndTitleOffset], [self menuWidthsOf: menuView]]];
         }
       else
         {
