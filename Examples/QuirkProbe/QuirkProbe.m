@@ -1257,6 +1257,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRingRoundMarkedSegment;
 - (void) checkPartialRedrawOnce;
 - (void) checkContextMenuKeyReachesView;
+- (void) checkScreenVisibleFrameIsWorkArea;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -14244,6 +14245,68 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* -[NSScreen visibleFrame] is Windows' work area, less the taskbar, so a
+   menu kept inside it stays above the taskbar (aimanager-next-windows
+   #9161802: a context menu near the bottom ended behind it). */
+- (void) checkScreenVisibleFrameIsWorkArea
+{
+#ifdef _WIN32
+  NSArray *screens = [NSScreen screens];
+  NSScreen *screen;
+  NSRect frame, visible;
+  POINT origin = {0, 0};
+  MONITORINFO info;
+  HMONITOR monitor;
+  CGFloat scale, taskbar;
+
+  if ([screens count] != 1)
+    {
+      [self skip: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"%lu screens; the check reads the only one", (unsigned long)[screens count]]];
+      return;
+    }
+  screen = [screens objectAtIndex: 0];
+  frame = [screen frame];
+  visible = [screen visibleFrame];
+  monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+  memset(&info, 0, sizeof(info));
+  info.cbSize = sizeof(info);
+  if (monitor == NULL || GetMonitorInfoW(monitor, &info) == FALSE
+      || info.rcMonitor.right <= info.rcMonitor.left)
+    {
+      [self skip: @"screen-visible-frame-work-area" detail: @"no monitor information"];
+      return;
+    }
+  if (EqualRect(&info.rcWork, &info.rcMonitor))
+    {
+      [self skip: @"screen-visible-frame-work-area" detail: @"no taskbar: the work area is the whole monitor"];
+      return;
+    }
+  scale = NSHeight(frame) / (info.rcMonitor.bottom - info.rcMonitor.top);
+  taskbar = (info.rcMonitor.bottom - info.rcWork.bottom) * scale;
+  if (fabs(NSMinY(visible) - (NSMinY(frame) + taskbar)) <= 1.0
+      && fabs(NSHeight(visible) - (info.rcWork.bottom - info.rcWork.top) * scale) <= 1.0
+      && fabs(NSWidth(visible) - (info.rcWork.right - info.rcWork.left) * scale) <= 1.0)
+    {
+      [self pass: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"visibleFrame %@ of the screen %@: the work area",
+                  NSStringFromRect(visible), NSStringFromRect(frame)]];
+    }
+  else
+    {
+      [self fail: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"visibleFrame %@ of the screen %@; the work area leaves %.0fpt at the bottom "
+                  @"(work area %ld,%ld-%ld,%ld px, monitor %ld,%ld-%ld,%ld px)",
+                  NSStringFromRect(visible), NSStringFromRect(frame), taskbar,
+                  (long)info.rcWork.left, (long)info.rcWork.top, (long)info.rcWork.right, (long)info.rcWork.bottom,
+                  (long)info.rcMonitor.left, (long)info.rcMonitor.top,
+                  (long)info.rcMonitor.right, (long)info.rcMonitor.bottom]];
+    }
+#else
+  [self skip: @"screen-visible-frame-work-area" detail: @"Windows only"];
+#endif
+}
+
 /* Shift+F10, and the menu key as libs-back sends it (key code 0x5D, no
    characters). */
 static void
@@ -22035,6 +22098,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
   [self runCheck: @selector(checkPartialRedrawOnce)];
   [self runCheck: @selector(checkContextMenuKeyReachesView)];
+  [self runCheck: @selector(checkScreenVisibleFrameIsWorkArea)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
