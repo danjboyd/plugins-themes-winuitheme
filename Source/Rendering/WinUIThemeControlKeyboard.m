@@ -410,6 +410,23 @@ WinUIThemeViewTakesItsOwnKeys(NSView *view)
     {
       owner = above;
     }
+#ifdef _WIN32
+  {
+    /* By the module the code is in: gnustep-cli's NSBundle gives the
+       app's bundle for libs-gui's classes too. */
+    IMP stock = [NSView instanceMethodForSelector: selector];
+    HMODULE ownerModule = NULL;
+    HMODULE stockModule = NULL;
+    DWORD flags = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+      | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+
+    if (GetModuleHandleExW(flags, (LPCWSTR)(void *)imp, &ownerModule)
+        && GetModuleHandleExW(flags, (LPCWSTR)(void *)stock, &stockModule))
+      {
+        return ownerModule != stockModule;
+      }
+  }
+#endif
   return [NSBundle bundleForClass: owner] != [NSBundle bundleForClass: [NSView class]];
 }
 
