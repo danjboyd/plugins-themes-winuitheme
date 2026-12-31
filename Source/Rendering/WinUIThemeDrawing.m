@@ -1925,3 +1925,84 @@ WinUIThemeSliderTrackRect(WinUITheme *theme, NSRect rect, BOOL horizontal)
                     thickness,
                     MAX(6.0, rect.size.height - 2.0));
 }
+
+
+/* A view drawn at a scale that isn't a whole number was drawn twice, the
+   second time over the first and without its background: text went bold
+   and a translucent hover fill darkened with every pass (aimanager-next-
+   windows #9076886, at 125% and 150%). libs-gui 0.32 clears a view's
+   invalid rect only when the rect it's drawn in contains it exactly, and
+   that rect, converted through fractional coordinates, can miss it by
+   1e-14; the view stays marked, and the next part of the display pass
+   draws it again on its own. libs-gui 0.33 allows for the error
+   (a5fb6a2bc, gnustep/libs-gui#940); this is the same test, for 0.32. A
+   view covered all but a rounding error is marked clean just before
+   libs-gui's own test, as 0.33 marks it; one that isn't covered is left to
+   libs-gui. (QuirkProbe partial-redraw-once.) */
+static BOOL
+WinUIThemeRectCoversRect(NSRect outer, NSRect inner)
+{
+  CGFloat magnitude = 1.0;
+  CGFloat slack;
+
+  if (NSIsEmptyRect(inner))
+    {
+      return YES;
+    }
+  magnitude = MAX(magnitude, fabs(NSMinX(outer)));
+  magnitude = MAX(magnitude, fabs(NSMinY(outer)));
+  magnitude = MAX(magnitude, fabs(NSMaxX(outer)));
+  magnitude = MAX(magnitude, fabs(NSMaxY(outer)));
+  magnitude = MAX(magnitude, fabs(NSMinX(inner)));
+  magnitude = MAX(magnitude, fabs(NSMinY(inner)));
+  magnitude = MAX(magnitude, fabs(NSMaxX(inner)));
+  magnitude = MAX(magnitude, fabs(NSMaxY(inner)));
+  slack = magnitude * 1e-9;
+  return (NSMinX(inner) >= NSMinX(outer) - slack
+          && NSMinY(inner) >= NSMinY(outer) - slack
+          && NSMaxX(inner) <= NSMaxX(outer) + slack
+          && NSMaxY(inner) <= NSMaxY(outer) + slack);
+}
+
+@implementation WinUITheme (WinUIThemeRedrawOnce)
+
+- (void) _overrideNSViewMethod_displayRectIgnoringOpacity: (NSRect)aRect
+                                                inContext: (NSGraphicsContext *)context
+{
+  typedef void (*DisplayIMP)(id, SEL, NSRect, NSGraphicsContext *);
+  static DisplayIMP originalIMP = NULL;
+  static ptrdiff_t invalidOffset = -1;
+  NSView *view = (NSView *)self;
+
+  if (originalIMP == NULL)
+    {
+      originalIMP = (DisplayIMP)WinUIThemeOriginalMethod(_cmd, self, [NSView class]);
+      if (originalIMP == NULL)
+        {
+          return;
+        }
+    }
+  if (invalidOffset == -1)
+    {
+      Ivar ivar = class_getInstanceVariable([NSView class], "_invalidRect");
+
+      invalidOffset = (ivar != NULL) ? ivar_getOffset(ivar) : -2;
+    }
+  if (invalidOffset >= 0 && [view canDraw]
+      && (context == nil || context == [[view window] graphicsContext]))
+    {
+      NSRect visible = [view visibleRect];
+      NSRect drawn = NSIntersectionRect(aRect, visible);
+      NSRect needed = NSIntersectionRect(*(NSRect *)((char *)(void *)view + invalidOffset), visible);
+
+      if (NSIsEmptyRect(needed) == NO
+          && NSEqualRects(drawn, NSUnionRect(needed, drawn)) == NO
+          && WinUIThemeRectCoversRect(drawn, needed))
+        {
+          [view setNeedsDisplay: NO];
+        }
+    }
+  originalIMP(self, _cmd, aRect, context);
+}
+
+@end

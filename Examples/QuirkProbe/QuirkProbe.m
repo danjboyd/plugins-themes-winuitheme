@@ -698,6 +698,40 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* An opaque panel, and views on it that count their draws and lay a
+   translucent fill, as a hover does (partial-redraw-once). */
+@interface QuirkProbeOpaquePanel : NSView
+@end
+
+@implementation QuirkProbeOpaquePanel
+- (BOOL) isOpaque
+{
+  return YES;
+}
+
+- (void) drawRect: (NSRect)rect
+{
+  [[NSColor whiteColor] set];
+  NSRectFill(rect);
+}
+@end
+
+@interface QuirkProbeCountedDraws : NSView
+{
+@public
+  NSInteger draws;
+}
+@end
+
+@implementation QuirkProbeCountedDraws
+- (void) drawRect: (NSRect)rect
+{
+  draws++;
+  [[NSColor colorWithCalibratedWhite: 0.0 alpha: 0.1] set];
+  NSRectFillUsingOperation([self bounds], NSCompositeSourceOver);
+}
+@end
+
 @interface QuirkProbeCountedView : NSView
 @end
 
@@ -1130,6 +1164,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusVisual;
 - (void) checkFocusRingAfterShortcut;
 - (void) checkFocusRingRoundMarkedSegment;
+- (void) checkPartialRedrawOnce;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -13961,6 +13996,75 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* A view on an opaque one, marked for display, is drawn once: at 125% and
+   150%, libs-gui 0.32 drew it a second time over the first, without its
+   background (aimanager-next-windows #9076886). Twelve views at uneven
+   places, half on the panel and half in a plain view on it, as Trellis's
+   boxes are. */
+- (void) checkPartialRedrawOnce
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(440, 300, 360, 180)
+                                     title: @"QuirkProbe Partial Redraw"];
+  NSView *content = [window contentView];
+  QuirkProbeOpaquePanel *panel = AUTORELEASE([[QuirkProbeOpaquePanel alloc]
+    initWithFrame: NSMakeRect(13, 11, 331, 151)]);
+  NSView *box = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(5, 77, 317, 67)]);
+  NSMutableArray *views = [NSMutableArray array];
+  NSMutableString *counts = [NSMutableString string];
+  NSInteger index, wrong = 0, dirty = 0;
+
+  [content addSubview: panel];
+  [panel addSubview: box];
+  for (index = 0; index < 12; index++)
+    {
+      NSRect frame = NSMakeRect(7 + 25 * (index % 6) + index % 4,
+                                5 + 13 * (index % 3) + index % 5,
+                                21 + index % 3,
+                                17 + index % 2);
+      QuirkProbeCountedDraws *view = AUTORELEASE([[QuirkProbeCountedDraws alloc]
+        initWithFrame: frame]);
+
+      [(index < 6 ? panel : box) addSubview: view];
+      [views addObject: view];
+    }
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  for (index = 0; index < 12; index++)
+    {
+      QuirkProbeCountedDraws *view = [views objectAtIndex: index];
+
+      view->draws = 0;
+      [view setNeedsDisplay: YES];
+      [window displayIfNeeded];
+      [counts appendFormat: @"%@%ld%@", index > 0 ? @"," : @"", (long)view->draws,
+                            [view needsDisplay] ? @"*" : @""];
+      if (view->draws != 1)
+        {
+          wrong++;
+        }
+      if ([view needsDisplay])
+        {
+          dirty++;
+        }
+    }
+  [self saveView: content named: @"partial-redraw-once"];
+  {
+    NSString *detail = [NSString stringWithFormat:
+      @"draws for one redraw of each view %@ (* still marked); scale %.2f",
+      counts, (double)[window userSpaceScaleFactor]];
+
+    if (wrong == 0 && dirty == 0)
+      {
+        [self pass: @"partial-redraw-once" detail: detail];
+      }
+    else
+      {
+        [self fail: @"partial-redraw-once" detail: detail];
+      }
+  }
+  [window orderOut: nil];
+}
+
 - (void) checkFocusRingAfterShortcut
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
@@ -21579,6 +21683,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusVisual)];
   [self runCheck: @selector(checkFocusRingAfterShortcut)];
   [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
+  [self runCheck: @selector(checkPartialRedrawOnce)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
