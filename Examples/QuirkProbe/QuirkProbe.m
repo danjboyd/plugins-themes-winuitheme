@@ -649,6 +649,55 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* Trellis's TRSegmentedControl as the theme sees it: a mark for the
+   keyboard, moved by Right, and the focus ring's rect round the marked
+   segment (TRLoader.m, 0.14). */
+@interface QuirkProbeMarkedSegments : NSSegmentedControl
+{
+@public
+  NSInteger mark;
+}
+- (NSInteger) trellisFocusedSegment;
+- (NSRect) trellisFocusRingRect;
+@end
+
+@implementation QuirkProbeMarkedSegments
+- (NSInteger) trellisFocusedSegment
+{
+  return ([[self window] firstResponder] == self) ? mark : -1;
+}
+
+- (NSRect) trellisFocusRingRect
+{
+  NSInteger k = [self trellisFocusedSegment];
+  NSInteger index;
+  CGFloat x = 0;
+
+  if (k < 0)
+    {
+      return [self bounds];
+    }
+  for (index = 0; index < k; index++)
+    {
+      x += [self widthForSegment: index];
+    }
+  return NSMakeRect(x, 0, [self widthForSegment: k], NSHeight([self bounds]));
+}
+
+/* As Trellis's: Right moves the mark and doesn't redraw. */
+- (void) keyDown: (NSEvent *)event
+{
+  NSString *characters = [event charactersIgnoringModifiers];
+
+  if ([characters length] > 0 && [characters characterAtIndex: 0] == NSRightArrowFunctionKey)
+    {
+      mark = MIN(mark + 1, [self segmentCount] - 1);
+      return;
+    }
+  [super keyDown: event];
+}
+@end
+
 @interface QuirkProbeCountedView : NSView
 @end
 
@@ -1080,6 +1129,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkOverlayAutohide;
 - (void) checkFocusVisual;
 - (void) checkFocusRingAfterShortcut;
+- (void) checkFocusRingRoundMarkedSegment;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -8202,6 +8252,7 @@ QuirkProbeSegments(NSView *content, NSRect frame, NSInteger mode)
   return control;
 }
 
+
 /* Accent runs along one pixel row, ignoring any shorter than 4pt (a
    ClearType fringe on a label's descender reaching the row at a large
    text size): their count and the first one's centre and length in
@@ -13832,6 +13883,84 @@ QuirkProbeBrightnessLeftOf(NSView *view)
    shows no ring round them, a plain key the whole ring, and a press of the
    pointer takes it all away (issue #231: Ctrl+` left a white bracket at
    their left end). */
+/* The ring round the segment a Trellis segmented control marked for the
+   keyboard, not round the whole control (aimanager-next-windows
+   #9041832: Right moved the mark, the ring stayed round the switcher).
+   After Right, 2pt above the control (the ring's outer stroke; 1pt
+   is its faint inner one) is the ring over the second
+   segment, and the background over the first and left of the control. */
+- (void) checkFocusRingRoundMarkedSegment
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 320, 360, 80)
+                                     title: @"QuirkProbe Marked Segment"];
+  QuirkProbeMarkedSegments *tabs = AUTORELEASE([[QuirkProbeMarkedSegments alloc]
+    initWithFrame: NSMakeRect(20, 24, 300, 32)]);
+  NSArray *labels = [NSArray arrayWithObjects: @"Question", @"Chat", @"History", nil];
+  NSView *content = [window contentView];
+  NSBitmapImageRep *rep = nil;
+  CGFloat scale, above;
+  NSRect frame;
+  NSInteger background, overFirst, overSecond, left, index;
+
+  [tabs setSegmentCount: 3];
+  [[tabs cell] setTrackingMode: NSSegmentSwitchTrackingSelectOne];
+  for (index = 0; index < 3; index++)
+    {
+      [tabs setLabel: [labels objectAtIndex: index] forSegment: index];
+      [tabs setWidth: 100 forSegment: index];
+    }
+  [tabs setSelectedSegment: 0];
+  [content addSubview: tabs];
+  [window makeKeyAndOrderFront: nil];
+  if ([tabs acceptsFirstResponder] == NO)
+    {
+      [self skip: @"focus-ring-marked-segment" detail: @"a segmented control takes no focus here"];
+      [window orderOut: nil];
+      return;
+    }
+  /* No ring yet: focus from the pointer. */
+  QuirkProbeClickAt(window, NSMakePoint(350, 70));
+  [window makeFirstResponder: tabs];
+  [window display];
+  frame = [content convertRect: [tabs bounds] fromView: tabs];
+  rep = QuirkProbeRender(content);
+  scale = (CGFloat)[rep pixelsWide] / NSWidth([content bounds]);
+  above = [content isFlipped] ? NSMinY(frame) - 2.0 : NSHeight([content bounds]) - NSMaxY(frame) - 2.0;
+  background = QuirkProbeBrightnessAt(rep, scale, NSMinX(frame) + 150.0, above);
+
+  [NSApp sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: [NSString stringWithFormat: @"%C", (unichar)NSRightArrowFunctionKey]
+                  charactersIgnoringModifiers: [NSString stringWithFormat: @"%C", (unichar)NSRightArrowFunctionKey]
+                                    isARepeat: NO keyCode: 0]];
+  [window display];
+  [self saveView: content named: @"focus-ring-marked-segment"];
+  rep = QuirkProbeRender(content);
+  overFirst = QuirkProbeBrightnessAt(rep, scale, NSMinX(frame) + 50.0, above);
+  overSecond = QuirkProbeBrightnessAt(rep, scale, NSMinX(frame) + 150.0, above);
+  left = QuirkProbeBrightnessAt(rep, scale, NSMinX(frame) - 2.0,
+                                [content isFlipped] ? NSMidY(frame) : NSHeight([content bounds]) - NSMidY(frame));
+  {
+    NSString *detail = [NSString stringWithFormat:
+      @"after Right, 2pt above the second segment %ld, above the first %ld, 2pt left of the control %ld; the background %ld (of 765)",
+      (long)overSecond, (long)overFirst, (long)left, (long)background];
+
+    if (tabs->mark == 1
+        && llabs((long long)(overSecond - background)) >= 150
+        && llabs((long long)(overFirst - background)) <= 6
+        && llabs((long long)(left - background)) <= 6)
+      {
+        [self pass: @"focus-ring-marked-segment" detail: detail];
+      }
+    else
+      {
+        [self fail: @"focus-ring-marked-segment" detail: [NSString stringWithFormat: @"%@, mark %ld",
+                                                          detail, (long)tabs->mark]];
+      }
+  }
+  [window orderOut: nil];
+}
+
 - (void) checkFocusRingAfterShortcut
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
@@ -21449,6 +21578,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkOverlayAutohide)];
   [self runCheck: @selector(checkFocusVisual)];
   [self runCheck: @selector(checkFocusRingAfterShortcut)];
+  [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
