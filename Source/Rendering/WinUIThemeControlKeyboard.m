@@ -360,7 +360,7 @@ WinUIThemeTextViewCaretRect(NSTextView *view)
 /* Where a context menu asked for from the keyboard opens, in the view:
    under the caret or the selected row, or in the middle of the view. */
 static NSPoint
-WinUIThemeContextMenuPoint(NSView *view)
+WinUIThemeContextMenuPoint(NSView *view, CGFloat *lineTop)
 {
   NSRect rect = [view visibleRect];
   BOOL whole = YES;
@@ -381,8 +381,10 @@ WinUIThemeContextMenuPoint(NSView *view)
     }
   if (whole)
     {
+      *lineTop = NSMidY(rect);
       return NSMakePoint(NSMidX(rect), NSMidY(rect));
     }
+  *lineTop = [view isFlipped] ? NSMinY(rect) : NSMaxY(rect);
   return NSMakePoint(NSMinX(rect), [view isFlipped] ? NSMaxY(rect) : NSMinY(rect));
 }
 
@@ -390,7 +392,10 @@ static BOOL
 WinUIThemeOpenContextMenu(NSView *view, NSEvent *key)
 {
   NSWindow *window = [view window];
-  NSPoint point = [view convertPoint: WinUIThemeContextMenuPoint(view) toView: nil];
+  CGFloat lineTop = 0.0;
+  NSPoint inView = WinUIThemeContextMenuPoint(view, &lineTop);
+  NSPoint point = [view convertPoint: inView toView: nil];
+  NSPoint top = [view convertPoint: NSMakePoint(inView.x, lineTop) toView: nil];
   NSEvent *press = [NSEvent mouseEventWithType: NSRightMouseDown
                                       location: point
                                  modifierFlags: 0
@@ -411,7 +416,8 @@ WinUIThemeOpenContextMenu(NSView *view, NSEvent *key)
     {
       return NO;
     }
-  WinUIThemeSetContextMenuAnchor([window convertBaseToScreen: point]);
+  WinUIThemeSetContextMenuAnchor([window convertBaseToScreen: point],
+                                 [window convertBaseToScreen: top].y);
   WinUIThemeMenuOpensFromKeyboard(YES);
   [NSMenu popUpContextMenu: menu withEvent: press forView: holder];
   WinUIThemeMenuOpensFromKeyboard(NO);

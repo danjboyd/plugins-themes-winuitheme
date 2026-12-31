@@ -1258,6 +1258,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkPartialRedrawOnce;
 - (void) checkContextMenuKeyReachesView;
 - (void) checkScreenVisibleFrameIsWorkArea;
+- (void) checkContextMenuKeyFlipsAboveLine;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -14307,6 +14308,111 @@ QuirkProbeBrightnessLeftOf(NSView *view)
 #endif
 }
 
+static NSRect QuirkProbeFlipMenuFrame;
+
+/* While the menu tracks: where the context menu is, then Escape. */
+- (void) noteMenuFrameThenEscape: (NSTimer *)timer
+{
+  NSWindow *window = [timer userInfo];
+  NSString *escape = [NSString stringWithFormat: @"%C", (unichar)0x1b];
+  NSEnumerator *e = [[NSApp windows] objectEnumerator];
+  NSWindow *each;
+
+  while ((each = [e nextObject]) != nil)
+    {
+      if ([each isVisible] && [each respondsToSelector: @selector(_menu)]
+          && [[each performSelector: @selector(_menu)] supermenu] == nil
+          && [each performSelector: @selector(_menu)] != [NSApp mainMenu])
+        {
+          QuirkProbeFlipMenuFrame = [each frame];
+        }
+    }
+  [NSApp postEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: escape charactersIgnoringModifiers: escape
+                                    isARepeat: NO keyCode: 0x1b]
+           atStart: NO];
+}
+
+/* The menu key in a one-line text field near the bottom of the screen:
+   the menu has no room under the line, so it opens up from the line's
+   top, keeping the text in sight, as Windows' menus do. The theme opened
+   it up from the line's bottom, over the text (aimanager-next-windows
+   #9167604). */
+- (void) checkContextMenuKeyFlipsAboveLine
+{
+#ifdef _WIN32
+  NSRect visible = [[NSScreen mainScreen] visibleFrame];
+  NSWindow *window = [self windowWithFrame: NSMakeRect(NSMinX(visible) + 200, NSMinY(visible) + 8, 400, 40)
+                                     title: @"QuirkProbe Menu Above Line"];
+  NSTextView *view = AUTORELEASE([[NSTextView alloc] initWithFrame: NSMakeRect(10, 10, 380, 20)]);
+  NSMenu *menu = AUTORELEASE([[NSMenu alloc] initWithTitle: @"Context"]);
+  NSTimer *note, *rescue;
+  NSRange glyphs;
+  NSRect line;
+  NSPoint top, bottom;
+  NSInteger i;
+
+  for (i = 0; i < 6; i++)
+    {
+      [menu addItemWithTitle: [NSString stringWithFormat: @"Item %ld", (long)i]
+                      action: NULL keyEquivalent: @""];
+    }
+  [view setString: @"a title"];
+  [view setSelectedRange: NSMakeRange(2, 0)];
+  [view setMenu: menu];
+  [[window contentView] addSubview: view];
+  [window makeFirstResponder: view];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.3);
+
+  glyphs = [[view layoutManager] glyphRangeForCharacterRange: NSMakeRange(1, 1) actualCharacterRange: NULL];
+  line = [[view layoutManager] boundingRectForGlyphRange: glyphs inTextContainer: [view textContainer]];
+  line = NSOffsetRect(line, [view textContainerOrigin].x, [view textContainerOrigin].y);
+  top = [window convertBaseToScreen: [view convertPoint: NSMakePoint(NSMaxX(line), NSMinY(line)) toView: nil]];
+  bottom = [window convertBaseToScreen: [view convertPoint: NSMakePoint(NSMaxX(line), NSMaxY(line)) toView: nil]];
+
+  QuirkProbeFlipMenuFrame = NSZeroRect;
+  note = [NSTimer timerWithTimeInterval: 0.6 target: self selector: @selector(noteMenuFrameThenEscape:)
+                               userInfo: window repeats: NO];
+  rescue = [NSTimer timerWithTimeInterval: 4.0 target: self selector: @selector(clickAwayToEndTracking:)
+                                 userInfo: window repeats: NO];
+  [[NSRunLoop currentRunLoop] addTimer: note forMode: NSEventTrackingRunLoopMode];
+  [[NSRunLoop currentRunLoop] addTimer: rescue forMode: NSEventTrackingRunLoopMode];
+  [NSApp sendEvent: [NSEvent keyEventWithType: NSKeyDown location: NSZeroPoint modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                   characters: @""
+                  charactersIgnoringModifiers: @"" isARepeat: NO keyCode: 0x5D]];
+  [note invalidate];
+  [rescue invalidate];
+  QuirkProbeDispatchEvents(0.3);
+  [view setMenu: nil];
+  [window orderOut: nil];
+
+  if (NSIsEmptyRect(QuirkProbeFlipMenuFrame))
+    {
+      [self fail: @"context-menu-key-flips-above-line" detail: @"no context menu opened"];
+    }
+  else if (fabs(NSMinY(QuirkProbeFlipMenuFrame) - top.y) <= 2.0
+           && NSMinY(QuirkProbeFlipMenuFrame) >= NSMinY(visible) - 1.0
+           && fabs(NSMinX(QuirkProbeFlipMenuFrame) - top.x) <= 2.0)
+    {
+      [self pass: @"context-menu-key-flips-above-line" detail: [NSString stringWithFormat:
+        @"menu %@ opens up from the line's top (y %.1f; its bottom is at %.1f), at the caret",
+        NSStringFromRect(QuirkProbeFlipMenuFrame), top.y, bottom.y]];
+    }
+  else
+    {
+      [self fail: @"context-menu-key-flips-above-line" detail: [NSString stringWithFormat:
+        @"menu %@; the line runs from y %.1f to %.1f, the caret at x %.1f, the work area from y %.1f",
+        NSStringFromRect(QuirkProbeFlipMenuFrame), bottom.y, top.y, top.x, NSMinY(visible)]];
+    }
+#else
+  [self skip: @"context-menu-key-flips-above-line" detail: @"Windows only"];
+#endif
+}
+
 /* Shift+F10, and the menu key as libs-back sends it (key code 0x5D, no
    characters). */
 static void
@@ -22099,6 +22205,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkPartialRedrawOnce)];
   [self runCheck: @selector(checkContextMenuKeyReachesView)];
   [self runCheck: @selector(checkScreenVisibleFrameIsWorkArea)];
+  [self runCheck: @selector(checkContextMenuKeyFlipsAboveLine)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
