@@ -5,6 +5,22 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha20 (2026-12-31)
+
+Two menu fixes on alpha19. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Menus**
+- A context menu asked for from the keyboard in a text view opens at
+  its caret. alpha19 said it did, but it opened in the middle of the
+  view: the theme misread libs-gui's caret rectangle. QuirkProbe
+  `context-menu-key-reaches-view` (#275).
+- `-[NSScreen visibleFrame]` is Windows' work area, less the taskbar, so
+  a context menu opened near the bottom of the screen, submenus, tool
+  tips and the date picker stay above the taskbar. libs-gui counted the
+  whole screen as visible. QuirkProbe `screen-visible-frame-work-area`
+  (#275).
+
 ## 0.1.0-alpha19 (2026-12-31)
 
 Two fixes on alpha18: a text view's keyboard context menu opens again,
