@@ -5,6 +5,32 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha16 (2026-12-31)
+
+Fixes for Trellis pages in dark and from the keyboard, found in AIManager
+on alpha15. A selected list row and a multi-line text box take dark
+mode's colours. In a view switcher or segmented control, the focus ring
+goes round the segment the keyboard marked, so Space's choice shows, and
+clicks near the edge between two tabs pick the tab drawn there. Tested on
+stock MSYS2 gnustep-base 1.32 and gnustep-gui/back 0.33, and on
+gnustep-cli 0.1.16's GNUstep.
+
+**Trellis**
+- A selected list-row is dark grey in dark mode (#393939 on the #202020
+  window), not the light theme's #eaeaea. New palette colour
+  `listSelectionColor` (#263).
+- A `<textarea>` (a text view in a bezelled scroll view) has the same
+  fill as a one-line text box. In dark it showed a darker rectangle
+  inside the box. QuirkProbe `textview-textbox-fill` (#264).
+- A view switcher's segments answer `-widthForSegment:` with the width
+  each is drawn at, where an app left them at 0. Trellis places its focus
+  ring and finds the clicked segment from those widths, and shared the
+  control equally. QuirkProbe `selector-bar-segment-widths` (#265).
+- The focus ring goes round the segment a Trellis 0.14 segmented control
+  marked for the keyboard (`-trellisFocusRingRect`), and follows Left and
+  Right. It stayed round the whole control. QuirkProbe
+  `focus-ring-marked-segment` (#266).
+
 ## 0.1.0-alpha15 (2026-12-30)
 
 Trellis 0.14 pages load: AIManager's Needs you opens again. The "..."
