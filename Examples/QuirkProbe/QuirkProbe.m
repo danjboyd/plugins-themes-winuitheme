@@ -14330,6 +14330,48 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
           wrong++;
         }
     }
+  /* The same in a scroll view over an opaque document, as a Trellis page
+     is, shown in a second window. */
+  {
+    NSWindow *second = [self windowWithFrame: NSMakeRect(433, 297, 363, 183)
+                                       title: @"QuirkProbe First Appearance Scrolled"];
+    NSScrollView *scroll = AUTORELEASE([[NSScrollView alloc]
+      initWithFrame: NSMakeRect(9, 7, 341, 163)]);
+    QuirkProbeCountedPanel *page = AUTORELEASE([[QuirkProbeCountedPanel alloc]
+      initWithFrame: NSMakeRect(0, 0, 323, 401)]);
+    NSView *card = AUTORELEASE([[NSView alloc] initWithFrame: NSMakeRect(7, 5, 301, 87)]);
+
+    [scroll setHasVerticalScroller: YES];
+    [scroll setDocumentView: page];
+    [page addSubview: card];
+    for (index = 0; index < 12; index++)
+      {
+        NSRect frame = NSMakeRect(5 + 24 * (index % 6) + index % 4,
+                                  3 + 13 * (index % 3) + index % 5,
+                                  21 + index % 3, 17 + index % 2);
+        QuirkProbeCountedDraws *view = AUTORELEASE([[QuirkProbeCountedDraws alloc]
+          initWithFrame: frame]);
+
+        [(index < 6 ? page : card) addSubview: view];
+        [views addObject: view];
+      }
+    [[second contentView] addSubview: scroll];
+    [page scrollPoint: NSMakePoint(0, 0)];
+    [second makeKeyAndOrderFront: nil];
+    QuirkProbeDispatchEvents(0.8);
+    [counts appendFormat: @"; scrolled page drawn %ld times; its views ", (long)page->draws];
+    for (index = 12; index < 24; index++)
+      {
+        QuirkProbeCountedDraws *view = [views objectAtIndex: index];
+
+        [counts appendFormat: @"%@%ld", index > 12 ? @"," : @"", (long)view->draws];
+        if (view->draws < 1 || view->draws > page->draws)
+          {
+            wrong++;
+          }
+      }
+    [second orderOut: nil];
+  }
   [self saveView: content named: @"first-appearance-draws-once"];
   {
     NSString *detail = [NSString stringWithFormat:
