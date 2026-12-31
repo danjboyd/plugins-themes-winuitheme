@@ -243,6 +243,7 @@ NSColor *WinUIThemeTextBoxFillColor(WinUITheme *theme, BOOL enabled, CGFloat hov
 NSColor *WinUIThemeTextBoxFillColorOver(WinUITheme *theme, NSColor *surface, BOOL enabled,
                                         CGFloat hovered, BOOL focused);
 NSColor *WinUIThemeTextBoxSurface(WinUITheme *theme, NSView *view);
+NSColor *WinUIThemeTextBoxFillForScrollView(WinUITheme *theme, NSScrollView *scrollView);
 void WinUIThemeDrawTextBoxChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL enabled);
 /* Whether `view` is a text field marked -setGSThemeStyle: @"invalid". */
 BOOL WinUIThemeTextFieldIsInvalid(NSView *view);
