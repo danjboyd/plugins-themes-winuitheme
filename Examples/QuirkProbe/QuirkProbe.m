@@ -1083,6 +1083,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
+- (void) checkSelectorBarSegmentWidths;
 - (void) checkTextViewInTextBox;
 - (void) checkHairlineSnap;
 - (void) checkLineReaderControls;
@@ -14379,6 +14380,80 @@ QuirkProbeLineRowsAt(NSBitmapImageRep *rep, NSInteger x, NSInteger top, NSIntege
   [window orderOut: nil];
 }
 
+/* A SelectorBar's items are each their label's width; -widthForSegment:
+   must say so, or what places a segment by it (Trellis's focus ring and
+   click test) shares the width equally (aimanager-next-windows
+   #9011485). The widths must differ with the labels, add up to the
+   control's, and each hold its label. */
+- (void) checkSelectorBarSegmentWidths
+{
+  NSArray *labels = [NSArray arrayWithObjects: @"Waiting 6", @"Answered for you",
+                                               @"Answered by people", nil];
+  NSSegmentedControl *control = AUTORELEASE([[NSSegmentedControl alloc] initWithFrame: NSMakeRect(0, 0, 400, 40)]);
+  NSSegmentedCell *cell = [control cell];
+  NSDictionary *attributes = nil;
+  NSMutableArray *widths = [NSMutableArray array];
+  NSString *problem = nil;
+  CGFloat total = 0.0, first = 0.0;
+  BOOL differ = NO;
+  NSUInteger index;
+
+  if ([[GSTheme theme] isKindOfClass: NSClassFromString(@"WinUITheme")] == NO
+      || [control respondsToSelector: @selector(setGSThemeStyle:)] == NO)
+    {
+      [self skip: @"selector-bar-segment-widths" detail: @"the theme isn't WinUITheme"];
+      return;
+    }
+  [control setSegmentCount: [labels count]];
+  for (index = 0; index < [labels count]; index++)
+    {
+      [control setLabel: [labels objectAtIndex: index] forSegment: index];
+    }
+  [(id)control setGSThemeStyle: @"selector-bar"];
+  attributes = [NSDictionary dictionaryWithObject: ([control font] ?: [NSFont systemFontOfSize: 0])
+                                           forKey: NSFontAttributeName];
+  for (index = 0; index < [labels count]; index++)
+    {
+      CGFloat width = [control widthForSegment: index];
+      CGFloat label = [[labels objectAtIndex: index] sizeWithAttributes: attributes].width;
+
+      [widths addObject: [NSString stringWithFormat: @"%.0f", width]];
+      total += width;
+      if (index == 0)
+        {
+          first = width;
+        }
+      else if (fabs(width - first) > 1.0)
+        {
+          differ = YES;
+        }
+      if (problem == nil && width + 0.5 < label)
+        {
+          problem = [NSString stringWithFormat: @"\"%@\" is %.0fpt, narrower than its %.0fpt label",
+                                                [labels objectAtIndex: index], width, label];
+        }
+    }
+  if (problem == nil && differ == NO)
+    {
+      problem = @"the segments answer one width, not their labels'";
+    }
+  if (problem == nil && fabs(total - [cell cellSize].width) > 1.0)
+    {
+      problem = [NSString stringWithFormat: @"they add up to %.0fpt, the control is %.0fpt",
+                                            total, [cell cellSize].width];
+    }
+  if (problem != nil)
+    {
+      [self fail: @"selector-bar-segment-widths" detail: [NSString stringWithFormat: @"%@ (widths %@)",
+                                                         problem, [widths componentsJoinedByString: @", "]]];
+    }
+  else
+    {
+      [self pass: @"selector-bar-segment-widths" detail: [NSString stringWithFormat: @"widths %@, %.0fpt in all",
+                                                         [widths componentsJoinedByString: @", "], total]];
+    }
+}
+
 /* A multi-line TextBox: a text view in a bezelled scroll view. The theme
    draws the TextBox's fill and border round the scroll view; the clip
    view and text view inside painted the text view's textBackgroundColor,
@@ -21377,6 +21452,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
+  [self runCheck: @selector(checkSelectorBarSegmentWidths)];
   [self runCheck: @selector(checkTextViewInTextBox)];
   [self runCheck: @selector(checkLineReaderControls)];
   [self runCheck: @selector(checkHairlineSnap)];
