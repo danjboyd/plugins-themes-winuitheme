@@ -2305,7 +2305,11 @@ WinUIThemeScreenUnderPointer(void)
      shortened. */
   allowance = 4.0 * [menuView horizontalEdgePadding];
 
-  return drawn + MAX(0.0, insets - allowance) + 1.0;
+  /* NSMenuView's pads grow with the text size; past the theme's insets
+     (large-text: 4 x 10.5pt) they'd leave a short menu 14pt too wide,
+     so the difference may be negative. The row the theme draws in is
+     the same either way. */
+  return MAX(1.0, drawn + insets - allowance + 1.0);
 }
 
 - (CGFloat) _overrideNSMenuItemCellMethod_imageWidth
