@@ -1300,7 +1300,7 @@ static char WinUIThemeSegmentedStyleKey;
    lays it out at. While the theme measures, the app's own answer. */
 static BOOL WinUIThemeMeasuringSelectorBar = NO;
 
-@implementation NSSegmentedCell (WinUIThemeSelectorBarWidths)
+@implementation WinUITheme (WinUIThemeSelectorBarWidths)
 
 - (CGFloat) _overrideNSSegmentedCellMethod_widthForSegment: (NSInteger)segment
 {
