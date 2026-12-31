@@ -93,6 +93,12 @@
 <kind element="header-title-label" name="default">font-size: 20px; font-weight: bold</kind>
 <kind element="header-subtitle-label" name="default">font-size: 12px; color: var(--tr-muted)</kind>
 <kind element="field" name="title">border: none; background-color: transparent; font-size: 20px; font-weight: bold</kind>
+<!-- ListViewItem: PointerOver and Pressed are SubtleFillColorSecondary and
+     Tertiary, layers over the row, fainter than the selected row's fill
+     (Trellis's defaults, 7% and 16% of the text colour, made a hovered row
+     look selected: aimanager-next-windows #9017395). -->
+<kind element="list-row" name="hover">-tr-tint: var(--tr-subtle-fill)</kind>
+<kind element="list-row" name="pressed">-tr-tint: var(--tr-hover-fill)</kind>
 <style>
   /* tag: a small rounded label in a status colour. */
   .tr-tag { align-self: flex-start; align-items: center; padding: 1px 8px; border-radius: 4px;
@@ -528,6 +534,10 @@
      keep the accent badge. */
   .tr-nav-item-badge-kind-warning { background-color: var(--tr-warning-text); }
   .tr-nav-item-badge-kind-error { background-color: var(--tr-danger); }
+  /* A selected list-row: ListView's selected item has a fill as well as
+     the accent bar; NavigationView's selection colour, so it stays the
+     most visible row while another is under the pointer. */
+  .tr-list-row-selected-yes { background-color: var(--tr-nav-selected); }
 </style>
 <component name="tag" description="A short status label on a row">
   <prop name="surface" type="enum" values="normal, overlay" default="normal"/>
