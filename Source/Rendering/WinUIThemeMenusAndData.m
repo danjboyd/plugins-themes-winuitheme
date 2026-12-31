@@ -572,6 +572,19 @@ WinUIThemePopupButtonDisplayString(NSMenuItemCell *cell)
       return @"";
     }
 
+  /* A pull-down shows its title item whatever was chosen from it, as in
+     WinUIThemePopupDisplayString (WinUIThemeControls.m). */
+  if ([cell respondsToSelector: @selector(pullsDown)] && [(id)cell pullsDown])
+    {
+      item = [cell menuItem];
+      if (item == nil && [(id)cell numberOfItems] > 0)
+        {
+          item = [(id)cell itemAtIndex: 0];
+        }
+      title = [item title];
+      return (title != nil) ? title : @"";
+    }
+
   if ([cell respondsToSelector: @selector(selectedItem)])
     {
       item = [(id)cell selectedItem];
@@ -1122,6 +1135,14 @@ WinUIThemePopupMenuItemIsSelected(NSMenuItemCell *cell, NSView *controlView)
       return NO;
     }
   owner = WinUIThemePopupOwningCellForMenuView((NSMenuView *)controlView);
+  /* A pull-down's menu is a command menu, as WinUI's DropDownButton's
+     flyout is: it marks no item. The item last chosen from it (libs-gui
+     still counts it as selected) was drawn with the ComboBox's selected
+     fill and accent pill, as though it were a setting. */
+  if ([owner respondsToSelector: @selector(pullsDown)] && [owner pullsDown])
+    {
+      return NO;
+    }
   index = WinUIThemePopupMenuItemIndex(cell, controlView);
   return index >= 0 && [owner respondsToSelector: @selector(indexOfSelectedItem)]
     && [owner indexOfSelectedItem] == index;
@@ -2221,10 +2242,93 @@ WinUIThemeScreenUnderPointer(void)
 
   if (WinUIThemeUsesPopupButtonCellLayout((NSMenuItemCell *)self))
     {
-      return NSNoImage;
+      /* An icon menu button says so: Trellis sizes it by this. */
+      return ([self isKindOfClass: [NSPopUpButtonCell class]]
+              && WinUIThemeIsIconMenuButton((NSPopUpButtonCell *)self)) ? NSImageOnly : NSNoImage;
     }
 
   return (originalIMP != NULL) ? originalIMP(self, _cmd) : NSNoImage;
+}
+
+/* An item of a pop-up's menu. NSMenuView makes a vertical menu as wide as
+   its widest title, measured in the cell's font, plus its own pads: four
+   edge pads and a 3pt border, 19pt; it asks -proposedTitleWidth: only for
+   a horizontal one. The theme draws the title in the pop-up's font, 14pt
+   in from each side (6 for the item, 8 for the title; 12 more before a
+   submenu's chevron), so the widest item of a narrow pull-down lost its
+   end ("Open its ch"). Answer the drawn width plus that difference. A
+   menu its button already makes wider draws as before. */
+- (CGFloat) _overrideNSMenuItemCellMethod_titleWidth
+{
+  typedef CGFloat (*TitleWidthIMP)(id, SEL);
+  TitleWidthIMP originalIMP = (TitleWidthIMP)WinUIThemeOriginalMethod(_cmd, self, [NSMenuItemCell class]);
+  NSMenuItemCell *cell = (NSMenuItemCell *)self;
+  CGFloat width = (originalIMP != NULL) ? originalIMP(self, _cmd) : 0.0;
+  NSMenuView *menuView = nil;
+  NSString *title = nil;
+  NSFont *font = nil;
+  CGFloat drawn = width;
+  CGFloat insets = 2.0 * (6.0 + 8.0);
+  CGFloat allowance = 0.0;
+
+  if (WinUIThemeUsesPopupButtonCellLayout(cell) == NO
+      || [[GSTheme theme] isKindOfClass: [WinUITheme class]] == NO)
+    {
+      return width;
+    }
+
+  menuView = [cell menuView];
+  title = [[cell menuItem] title];
+  /* The font the title is drawn in: -drawTitleForMenuItemCell: resolves
+     the pop-up's font to the menu's minimum size, which at a larger
+     Windows text size is the bigger one. */
+  font = WinUIThemeResolvedMenuTextFont((WinUITheme *)[GSTheme theme],
+                                        WinUIThemePopupMenuTextFont((WinUITheme *)[GSTheme theme], menuView),
+                                        NO, YES);
+  if (font != nil && [title length] > 0)
+    {
+      /* The drawn width, not libs-gui's: it measures in the menu font,
+         which a larger text size makes bigger than the pop-up's, and
+         left a short menu 14pt too wide (large-text, run 52866260293). */
+      drawn = ceil([title sizeWithAttributes:
+        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
+    }
+  if ([[cell menuItem] hasSubmenu])
+    {
+      insets += 12.0;
+    }
+  /* Of NSMenuView's 19pt, only the edge pads fall inside the row the
+     theme draws in; its 3pt border is outside it, so it isn't part of
+     the theme's insets. Counting it left the row 3pt short and the
+     title cut (popup-menu-title-room, runs 52863242569, 52863248777).
+     One more point keeps a title whose width rounds up from being
+     shortened. */
+  allowance = 4.0 * [menuView horizontalEdgePadding];
+
+  return drawn + MAX(0.0, insets - allowance) + 1.0;
+}
+
+/* A pop-up's menu is sized when its items are added, in the font the
+   pop-up had then; libs-gui doesn't size it again when the pop-up's font
+   changes, and the theme draws the titles in the pop-up's font. A menu
+   sized for a larger font was too wide (large-text: 79pt for 14pt
+   titles sized at 19.5pt), and for a smaller one cut its titles
+   (compact). Size it again as it opens. */
+- (void) _overrideNSPopUpButtonCellMethod_attachPopUpWithFrame: (NSRect)cellFrame
+                                                        inView: (NSView *)controlView
+{
+  typedef void (*AttachIMP)(id, SEL, NSRect, NSView *);
+  AttachIMP originalIMP = (AttachIMP)WinUIThemeOriginalMethod(_cmd, self, [NSPopUpButtonCell class]);
+  id menuView = [[(NSPopUpButtonCell *)self menu] menuRepresentation];
+
+  if ([menuView isKindOfClass: [NSMenuView class]])
+    {
+      [(NSMenuView *)menuView setNeedsSizing: YES];
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, cellFrame, controlView);
+    }
 }
 
 - (CGFloat) _overrideNSMenuItemCellMethod_imageWidth

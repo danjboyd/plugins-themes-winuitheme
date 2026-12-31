@@ -1094,6 +1094,10 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkInspectorIndicators;
 - (void) checkSearchField;
 - (void) checkSearchFieldValueWhileTyping;
+- (void) checkPullDownFace;
+- (void) checkPullDownMenuMarksNothing;
+- (void) checkPopUpMenuTitleRoom;
+- (NSString *) menuWidthsOf: (NSMenuView *)menuView;
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
@@ -15648,6 +15652,510 @@ QuirkProbeCountingSetNeedsDisplayInRect(id self, SEL _cmd, NSRect rect)
     }
 }
 
+/* Pixels of `rep` that are clearly red, as a probe's red icon is drawn. */
+static NSUInteger
+QuirkProbeRedPixels(NSBitmapImageRep *rep)
+{
+  NSUInteger count = 0;
+  NSInteger x, y;
+
+  for (y = 0; y < [rep pixelsHigh]; y++)
+    {
+      for (x = 0; x < [rep pixelsWide]; x++)
+        {
+          NSUInteger red, green, blue;
+
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue) && red > 180 && green < 90 && blue < 90)
+            {
+              count++;
+            }
+        }
+    }
+  return count;
+}
+
+/* A pull-down looks the same after an item is chosen from it: its face is
+   its title item, as libs-gui draws it, not the item last chosen. Both a
+   titled pull-down and an icon-only one (Trellis's <button kind="menu"
+   icon="more">: image only, no arrow, borderless), where the chosen
+   item's title showed cut off under the chevron (aimanager-next-windows,
+   2026-12-29). */
+- (void) checkPullDownFace
+{
+  NSMutableArray *problems = [NSMutableArray array];
+  NSMutableArray *notes = [NSMutableArray array];
+  int iconOnly;
+
+  for (iconOnly = 0; iconOnly < 2; iconOnly++)
+    {
+      NSWindow *window = [self windowWithFrame: NSMakeRect(420, 680, 300, 80)
+                                         title: @"QuirkProbe Pull-down"];
+      NSRect frame = iconOnly ? NSMakeRect(20, 24, 40, 32) : NSMakeRect(20, 24, 200, 32);
+      NSPopUpButton *button = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: frame pullsDown: YES]);
+      NSString *name = iconOnly ? @"icon-only" : @"titled";
+      NSBitmapImageRep *before, *after;
+      NSUInteger differing;
+
+      [button addItemsWithTitles: [NSArray arrayWithObjects:
+        iconOnly ? @"" : @"Actions", @"Stop draw", @"Hide the panel", nil]];
+      if (iconOnly)
+        {
+          NSImage *icon = AUTORELEASE([[NSImage alloc] initWithSize: NSMakeSize(16, 16)]);
+
+          /* Red, to be told from every look's background and ink. */
+          [icon lockFocus];
+          [[NSColor colorWithCalibratedRed: 1.0 green: 0.0 blue: 0.0 alpha: 1.0] set];
+          NSRectFill(NSMakeRect(1, 7, 3, 3));
+          NSRectFill(NSMakeRect(6, 7, 3, 3));
+          NSRectFill(NSMakeRect(11, 7, 3, 3));
+          [icon unlockFocus];
+          [[button itemAtIndex: 0] setImage: icon];
+          [[button cell] setImagePosition: NSImageOnly];
+          [[button cell] setArrowPosition: NSPopUpNoArrow];
+          [button setBordered: NO];
+        }
+      [[window contentView] addSubview: button];
+      [window makeKeyAndOrderFront: nil];
+      [window display];
+      /* At a fractional GSScaleFactor a new window's first picture has
+         heavier soft edges than every later one, choice or no choice. */
+      QuirkProbeDispatchEvents(0.05);
+      [window display];
+      QuirkProbeDispatchEvents(0.05);
+      before = QuirkProbeRender(button);
+      [self saveView: button named: [NSString stringWithFormat: @"pulldown-%@-before", name]];
+
+      /* As choosing "Stop draw" leaves it. */
+      [button selectItemAtIndex: 1];
+      [[button cell] synchronizeTitleAndSelectedItem];
+      [window display];
+      QuirkProbeDispatchEvents(0.05);
+      after = QuirkProbeRender(button);
+      [self saveView: button named: [NSString stringWithFormat: @"pulldown-%@-chosen", name]];
+
+      differing = QuirkProbeDifferingPixels(before, after);
+      [notes addObject: [NSString stringWithFormat: @"%@ %lu px changed", name, (unsigned long)differing]];
+      /* The icon shows, before and after: the face was blank, as the
+         theme left every pop-up's image out (aimanager-next-windows,
+         2026-12-29), and blank before and after compared equal. The
+         button is the icon in ButtonPadding, not a title's width. */
+      if (iconOnly)
+        {
+          NSUInteger redBefore = QuirkProbeRedPixels(before);
+          NSUInteger redAfter = QuirkProbeRedPixels(after);
+          CGFloat width = [[button cell] cellSize].width;
+
+          [notes addObject: [NSString stringWithFormat: @"icon %lu/%lu red px, %.0fpt wide",
+            (unsigned long)redBefore, (unsigned long)redAfter, width]];
+          if (redBefore < 12 || redAfter < 12)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"the icon-only pull-down's icon didn't show (%lu red px before a choice, %lu after)",
+                (unsigned long)redBefore, (unsigned long)redAfter]];
+            }
+          if (fabs(width - 38.0) > 0.5)
+            {
+              [problems addObject: [NSString stringWithFormat:
+                @"the icon-only pull-down is %.0fpt wide, not a 16pt icon in 11pt padding (38pt)", width]];
+            }
+        }
+      if (differing > 4)
+        {
+          [problems addObject: [NSString stringWithFormat:
+            @"the %@ pull-down changed in %lu px after an item was chosen", name, (unsigned long)differing]];
+        }
+      [window orderOut: nil];
+    }
+
+  if ([problems count] == 0)
+    {
+      [self pass: @"pulldown-face-after-choice" detail: [notes componentsJoinedByString: @", "]];
+    }
+  else
+    {
+      [self fail: @"pulldown-face-after-choice" detail: [problems componentsJoinedByString: @"; "]];
+    }
+}
+
+/* The open menu of a pull-down, drawn during its menu tracking with
+   nothing under the pointer, and the rows of its chosen item (2) and of
+   another (3); then a click away from it ends the tracking. */
+static NSBitmapImageRep *QuirkProbePullDownMenuRep = nil;
+static NSRect QuirkProbePullDownChosenRow;
+static NSRect QuirkProbePullDownOtherRow;
+static CGFloat QuirkProbePullDownScale = 1.0;
+
+- (void) renderOpenPullDownMenu: (NSTimer *)timer
+{
+  NSPopUpButton *popUp = [timer userInfo];
+  NSWindow *window = [popUp window];
+  NSMenuView *menuView = (NSMenuView *)[[popUp menu] menuRepresentation];
+  NSPoint away = NSMakePoint(NSWidth([window frame]) - 20, 20);
+  NSEvent *down = [NSEvent mouseEventWithType: NSLeftMouseDown location: away modifierFlags: 0
+                                    timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                  eventNumber: 0 clickCount: 1 pressure: 1];
+  NSEvent *up = [NSEvent mouseEventWithType: NSLeftMouseUp location: away modifierFlags: 0
+                                  timestamp: 0 windowNumber: [window windowNumber] context: nil
+                                eventNumber: 0 clickCount: 1 pressure: 0];
+
+  if ([[menuView window] isVisible])
+    {
+      CGFloat scale;
+
+      [menuView setHighlightedItemIndex: -1];
+      [menuView display];
+      ASSIGN(QuirkProbePullDownMenuRep, QuirkProbeRender(menuView));
+      scale = QuirkProbeScale(QuirkProbePullDownMenuRep, menuView);
+      QuirkProbePullDownScale = scale;
+      QuirkProbePullDownChosenRow = QuirkProbePixelRect(menuView, [menuView rectOfItemAtIndex: 2], scale);
+      QuirkProbePullDownOtherRow = QuirkProbePixelRect(menuView, [menuView rectOfItemAtIndex: 3], scale);
+      [self saveView: menuView named: @"pulldown-menu-after-choice"];
+    }
+  [NSApp postEvent: down atStart: NO];
+  [NSApp postEvent: up atStart: NO];
+}
+
+/* How many pixels differ (by more than 24 in the sum of the channels)
+   between `width` px strips at the same offset `dx` in two rows. */
+static NSUInteger
+QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSInteger dx, NSInteger width)
+{
+  NSUInteger differing = 0;
+  NSInteger height = (NSInteger)MIN(NSHeight(a), NSHeight(b));
+  NSInteger x, y;
+
+  for (y = 0; y < height; y++)
+    {
+      for (x = dx; x < dx + width; x++)
+        {
+          NSUInteger r1, g1, b1, r2, g2, b2;
+          NSInteger sum;
+
+          if (QuirkProbePixel(rep, (NSInteger)NSMinX(a) + x, (NSInteger)NSMinY(a) + y, &r1, &g1, &b1) == NO
+              || QuirkProbePixel(rep, (NSInteger)NSMinX(b) + x, (NSInteger)NSMinY(b) + y, &r2, &g2, &b2) == NO)
+            {
+              continue;
+            }
+          sum = labs((long)r1 - (long)r2) + labs((long)g1 - (long)g2) + labs((long)b1 - (long)b2);
+          if (sum > 24)
+            {
+              differing++;
+            }
+        }
+    }
+  return differing;
+}
+
+/* The ink of `title` drawn plainly in `font` at the probe's scale, in
+   device pixels from its first faintly inked column to its last: what a
+   menu row must show of it (popup-menu-title-room). */
+- (NSInteger) plainInkWidthOfTitle: (NSString *)title font: (NSFont *)font
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(60, 60, 420, 40)
+                                     title: @"QuirkProbe Plain Title"];
+  NSTextField *label = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 8, 380, 24)]);
+  NSBitmapImageRep *rep = nil;
+  NSUInteger red, green, blue;
+  NSInteger first = -1, last = -1;
+  NSInteger x, y;
+
+  [label setStringValue: title];
+  [label setFont: font];
+  [label setBezeled: NO];
+  [label setBordered: NO];
+  [label setDrawsBackground: YES];
+  [label setBackgroundColor: [NSColor whiteColor]];
+  [label setTextColor: [NSColor blackColor]];
+  [label setEditable: NO];
+  [label setSelectable: NO];
+  [[window contentView] addSubview: label];
+  [window orderFront: nil];
+  [window display];
+  rep = QuirkProbeRender(label);
+  [window orderOut: nil];
+  if (QuirkProbePixel(rep, 0, 0, &red, &green, &blue) == NO)
+    {
+      return -1;
+    }
+  QuirkProbeInkBackground = red + green + blue;
+  for (x = 0; x < [rep pixelsWide]; x++)
+    {
+      for (y = 0; y < [rep pixelsHigh]; y++)
+        {
+          if (QuirkProbePixel(rep, x, y, &red, &green, &blue)
+              && QuirkProbeIsFaintInk(red, green, blue))
+            {
+              if (first < 0)
+                {
+                  first = x;
+                }
+              last = x;
+              break;
+            }
+        }
+    }
+  return (first < 0) ? -1 : last - first + 1;
+}
+
+/* A pop-up's menu is wide enough for its titles (aimanager-next-windows
+   on 6cd3029: an icon-only pull-down showed "Open its ch"). NSMenuView
+   sizes a vertical menu for its widest title plus 19pt of pads; the theme
+   draws the titles 14pt in from each side. An icon-only pull-down, whose
+   narrow button doesn't widen its menu, and a short-titled one as the
+   control: each row must show as much ink as its title drawn plainly in
+   the same font, and the short menu mustn't grow past its titles' room. */
+/* For a failure's detail: each item's state image, image, title and key
+   widths, as NSMenuView sizes its rows from them. */
+- (NSString *) menuWidthsOf: (NSMenuView *)menuView
+{
+  NSMutableArray *parts = [NSMutableArray array];
+  NSInteger index, count = [[menuView menu] numberOfItems];
+
+  for (index = 0; index < count; index++)
+    {
+      NSMenuItemCell *cell = [menuView menuItemCellForItemAtIndex: index];
+
+      [parts addObject: [NSString stringWithFormat: @"%ld:%.1f/%.1f/%.1f/%.1f %@ %.1f",
+                                  (long)index, [cell stateImageWidth], [cell imageWidth],
+                                  [cell titleWidth], [cell keyEquivalentWidth],
+                                  [[cell font] fontName], [[cell font] pointSize]]];
+    }
+  return [parts componentsJoinedByString: @"; "];
+}
+
+- (void) checkPopUpMenuTitleRoom
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 300, 120)
+                                     title: @"QuirkProbe Pull-down Width"];
+  NSFont *font = [NSFont systemFontOfSize: 14.0];
+  NSArray *menus = [NSArray arrayWithObjects:
+    [NSArray arrayWithObjects: @"long", @"Open its chat", @"How far its cards are", nil],
+    [NSArray arrayWithObjects: @"short", @"Copy", @"Cut", nil], nil];
+  NSUInteger which;
+
+  if ([[GSTheme theme] isKindOfClass: NSClassFromString(@"WinUITheme")] == NO)
+    {
+      [self skip: @"popup-menu-title-room" detail: @"the theme isn't WinUITheme"];
+      return;
+    }
+  [window orderFront: nil];
+
+  for (which = 0; which < [menus count]; which++)
+    {
+      NSArray *spec = [menus objectAtIndex: which];
+      NSString *kind = [spec objectAtIndex: 0];
+      NSString *ident = [@"popup-menu-title-room-" stringByAppendingString: kind];
+      NSPopUpButton *popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 60, 28, 28)
+                                                                    pullsDown: YES]);
+      NSMenuView *menuView = nil;
+      NSBitmapImageRep *rep = nil;
+      NSMutableArray *cut = [NSMutableArray array];
+      NSMutableArray *seen = [NSMutableArray array];
+      CGFloat scale, widest = 0.0;
+      NSUInteger index;
+      NSRect lastRow = NSZeroRect, menuWindowFrame = NSZeroRect;
+      NSRect buttonFrame = NSZeroRect, buttonInWindow = NSZeroRect;
+
+      /* A pull-down's first item is its button's title, not in the menu. */
+      [popUp addItemWithTitle: @""];
+      for (index = 1; index < [spec count]; index++)
+        {
+          [popUp addItemWithTitle: [spec objectAtIndex: index]];
+        }
+      [popUp setFont: font];
+      [[window contentView] addSubview: popUp];
+      [window display];
+      [[popUp cell] attachPopUpWithFrame: [popUp bounds] inView: popUp];
+      QuirkProbeDispatchEvents(0.3);
+      menuView = (NSMenuView *)[[popUp menu] menuRepresentation];
+      if ([[menuView window] isVisible] == NO)
+        {
+          [self fail: ident detail: @"the pull-down's menu didn't open"];
+          [[popUp cell] dismissPopUp];
+          [popUp removeFromSuperview];
+          continue;
+        }
+      [menuView setHighlightedItemIndex: -1];
+      [menuView display];
+      lastRow = [menuView rectOfItemAtIndex: [[popUp menu] numberOfItems] - 1];
+      menuWindowFrame = [[menuView window] frame];
+      buttonFrame = [popUp frame];
+      buttonInWindow = [popUp convertRect: [popUp bounds] toView: nil];
+      rep = QuirkProbeRender(menuView);
+      scale = QuirkProbeScale(rep, menuView);
+      [self saveView: menuView named: ident];
+
+      for (index = 1; index < [spec count]; index++)
+        {
+          NSString *title = [spec objectAtIndex: index];
+          NSInteger item = [popUp indexOfItemWithTitle: title];
+          NSRect row = (item < 0) ? NSZeroRect : [menuView rectOfItemAtIndex: item];
+          NSRect pixels;
+          NSUInteger red, green, blue;
+          NSInteger plain, first = -1, last = -1, x, y;
+
+          if (NSIsEmptyRect(row))
+            {
+              continue;
+            }
+          widest = MAX(widest, [title sizeWithAttributes:
+            [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
+          pixels = NSInsetRect(QuirkProbePixelRect(menuView, row, scale), 2.0, 1.0);
+          if (QuirkProbePixel(rep, (NSInteger)NSMinX(pixels), (NSInteger)NSMidY(pixels),
+                              &red, &green, &blue) == NO)
+            {
+              continue;
+            }
+          QuirkProbeInkBackground = red + green + blue;
+          for (x = (NSInteger)NSMinX(pixels); x < (NSInteger)NSMaxX(pixels); x++)
+            {
+              for (y = (NSInteger)NSMinY(pixels); y < (NSInteger)NSMaxY(pixels); y++)
+                {
+                  if (QuirkProbePixel(rep, x, y, &red, &green, &blue)
+                      && QuirkProbeIsFaintInk(red, green, blue))
+                    {
+                      if (first < 0)
+                        {
+                          first = x;
+                        }
+                      last = x;
+                      break;
+                    }
+                }
+            }
+          plain = [self plainInkWidthOfTitle: title font: font];
+          if (plain > 0 && (first < 0 || last - first + 1 < plain - 1))
+            {
+              [cut addObject: [NSString stringWithFormat: @"\"%@\" %ld of %ld px",
+                                                          title, (long)(first < 0 ? 0 : last - first + 1),
+                                                          (long)plain]];
+            }
+          else
+            {
+              [seen addObject: [NSString stringWithFormat: @"\"%@\" %ld px", title, (long)plain]];
+            }
+          if (first >= 0)
+            {
+              widest = MAX(widest, (last - first + 1) / scale);
+            }
+        }
+      [[popUp cell] dismissPopUp];
+      [popUp removeFromSuperview];
+
+      if ([cut count] > 0)
+        {
+          [self fail: ident detail: [NSString stringWithFormat: @"cut in a %.0fpt menu: %@",
+                                     NSWidth([menuView frame]), [cut componentsJoinedByString: @", "]]];
+        }
+      else if ([seen count] == 0)
+        {
+          [self skip: ident detail: @"no title rows to measure"];
+        }
+      /* The control: the titles' ink as drawn (the theme's font, which a
+         larger text size makes bigger than the probe's), the theme's 28pt
+         of insets, NSMenuView's 3pt border, and no more than a few points
+         beside. */
+      else if ([kind isEqualToString: @"short"]
+               && NSWidth([menuView frame]) > ceil(widest) + 28.0 + 3.0 + 8.0
+               && NSWidth([menuView frame]) > NSWidth([popUp frame]) + 1.0)
+        {
+          [self fail: ident detail: [NSString stringWithFormat:
+            @"a %.0fpt menu for %.0fpt titles: wider than their room (pad %.1f, title offset %.1f, row %@, menu window %@, button %@ in window %@, widths %@)",
+            NSWidth([menuView frame]), widest, [menuView horizontalEdgePadding],
+            [menuView imageAndTitleOffset], NSStringFromRect(lastRow),
+            NSStringFromRect(menuWindowFrame), NSStringFromRect(buttonFrame),
+            NSStringFromRect(buttonInWindow), [self menuWidthsOf: menuView]]];
+        }
+      else
+        {
+          [self pass: ident detail: [NSString stringWithFormat: @"whole in a %.0fpt menu: %@",
+                                     NSWidth([menuView frame]), [seen componentsJoinedByString: @", "]]];
+        }
+    }
+  [window orderOut: nil];
+}
+
+/* A pull-down's menu marks no item, as WinUI's DropDownButton flyout
+   doesn't: it's a list of commands, not a choice. The item last chosen
+   from it (libs-gui counts it as selected) was drawn with the ComboBox's
+   selected fill and leading accent pill. Its row's leading and trailing
+   ends, where no title is drawn, must look like another item's. The menu
+   is opened by a click and closed by one, as in contrast-popup-selection. */
+- (void) checkPullDownMenuMarksNothing
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(420, 300, 300, 200) title: @"QuirkProbe Pull-down Menu"];
+  NSPopUpButton *popUp = AUTORELEASE([[NSPopUpButton alloc] initWithFrame: NSMakeRect(20, 140, 200, 32) pullsDown: YES]);
+  NSRect frame;
+  NSPoint point;
+  NSEvent *down = nil;
+  NSEvent *up = nil;
+  NSTimer *timer = nil;
+  NSInteger strip, width;
+  NSUInteger leading, trailing;
+
+  [popUp addItemsWithTitles: [NSArray arrayWithObjects: @"Actions", @"First", @"Second", @"Third", @"Fourth", nil]];
+  [popUp selectItemAtIndex: 2];
+  [[popUp cell] synchronizeTitleAndSelectedItem];
+  [[window contentView] addSubview: popUp];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+
+  frame = [popUp convertRect: [popUp bounds] toView: nil];
+  point = NSMakePoint(NSMidX(frame), NSMidY(frame));
+  down = [NSEvent mouseEventWithType: NSLeftMouseDown location: point modifierFlags: 0
+                           timestamp: 0 windowNumber: [window windowNumber] context: nil
+                         eventNumber: 0 clickCount: 1 pressure: 1];
+  up = [NSEvent mouseEventWithType: NSLeftMouseUp location: point modifierFlags: 0
+                         timestamp: 0 windowNumber: [window windowNumber] context: nil
+                       eventNumber: 0 clickCount: 1 pressure: 0];
+  timer = [NSTimer timerWithTimeInterval: 0.3 target: self selector: @selector(renderOpenPullDownMenu:)
+                                userInfo: popUp repeats: NO];
+  DESTROY(QuirkProbePullDownMenuRep);
+  [[NSRunLoop currentRunLoop] addTimer: timer forMode: NSEventTrackingRunLoopMode];
+  [NSApp postEvent: up atStart: NO];
+  [popUp mouseDown: down];
+  [timer invalidate];
+  if ([[[[popUp menu] menuRepresentation] window] isVisible])
+    {
+      [[popUp cell] dismissPopUp];
+    }
+  QuirkProbeDispatchEvents(0.1);
+  [window orderOut: nil];
+
+  if (QuirkProbePullDownMenuRep == nil)
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: @"the menu didn't open on a click"];
+      return;
+    }
+  if (NSWidth(QuirkProbePullDownChosenRow) < 40 || NSHeight(QuirkProbePullDownChosenRow) < 8
+      || NSWidth(QuirkProbePullDownOtherRow) != NSWidth(QuirkProbePullDownChosenRow))
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"unexpected rows: chosen %@, other %@", NSStringFromRect(QuirkProbePullDownChosenRow),
+        NSStringFromRect(QuirkProbePullDownOtherRow)]];
+      return;
+    }
+  /* 10pt at each end: the pill's 3pt and the fill around it, clear of the
+     titles ("Second", "Third"). */
+  strip = MAX((NSInteger)ceil(10.0 * QuirkProbePullDownScale), 10);
+  width = (NSInteger)NSWidth(QuirkProbePullDownChosenRow);
+  leading = QuirkProbeRowStripDifference(QuirkProbePullDownMenuRep, QuirkProbePullDownChosenRow,
+                                         QuirkProbePullDownOtherRow, 0, strip);
+  trailing = QuirkProbeRowStripDifference(QuirkProbePullDownMenuRep, QuirkProbePullDownChosenRow,
+                                          QuirkProbePullDownOtherRow, width - strip, strip);
+  if (leading <= 4 && trailing <= 4)
+    {
+      [self pass: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"chosen row's ends match another's (%lu, %lu px differ)", (unsigned long)leading, (unsigned long)trailing]];
+    }
+  else
+    {
+      [self fail: @"pulldown-menu-marks-nothing" detail: [NSString stringWithFormat:
+        @"the item chosen last is marked in the open menu: %lu px differ at its leading end, %lu at its trailing end",
+        (unsigned long)leading, (unsigned long)trailing]];
+    }
+}
+
 /* WinUI's AutoSuggestBox (issue #9): an empty search field shows only
    the magnifier, at its trailing edge, nothing before its text; with
    text, the delete cross shows just before the magnifier. */
@@ -20819,6 +21327,9 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkInspectorIndicators)];
   [self runCheck: @selector(checkSearchField)];
   [self runCheck: @selector(checkSearchFieldValueWhileTyping)];
+  [self runCheck: @selector(checkPullDownFace)];
+  [self runCheck: @selector(checkPullDownMenuMarksNothing)];
+  [self runCheck: @selector(checkPopUpMenuTitleRoom)];
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
