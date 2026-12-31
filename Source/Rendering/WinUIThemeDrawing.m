@@ -1938,7 +1938,45 @@ WinUIThemeSliderTrackRect(WinUITheme *theme, NSRect rect, BOOL horizontal)
    (a5fb6a2bc, gnustep/libs-gui#940); this is the same test, for 0.32. A
    view covered all but a rounding error is marked clean just before
    libs-gui's own test, as 0.33 marks it; one that isn't covered is left to
-   libs-gui. (QuirkProbe partial-redraw-once.) */
+   libs-gui. (QuirkProbe partial-redraw-once.)
+
+   It steps aside on libs-gui 0.33 and later: left out of a theme built
+   against one, and passed straight through when the gnustep-gui the app
+   has loaded says it is one. */
+#import <GNUstepGUI/GSVersion.h>
+
+#if GNUSTEP_GUI_MAJOR_VERSION == 0 && GNUSTEP_GUI_MINOR_VERSION < 33
+
+/* Whether the loaded gnustep-gui lacks 0.33's allowance: YES unless its
+   library bundle names itself gnustep-gui and gives a version of 0.33 or
+   later. */
+static BOOL
+WinUIThemeGuiLacksRedrawAllowance(void)
+{
+  static int lacks = -1;
+
+  if (lacks < 0)
+    {
+      NSDictionary *info = [[NSBundle bundleForClass: [NSView class]] infoDictionary];
+      NSString *version = [info objectForKey: @"CFBundleShortVersionString"];
+
+      lacks = 1;
+      if ([[info objectForKey: @"NSExecutable"] isEqual: @"gnustep-gui"]
+          && [version isKindOfClass: [NSString class]])
+        {
+          NSArray *parts = [version componentsSeparatedByString: @"."];
+
+          if ([parts count] >= 2
+              && ([[parts objectAtIndex: 0] intValue] > 0
+                  || [[parts objectAtIndex: 1] intValue] >= 33))
+            {
+              lacks = 0;
+            }
+        }
+    }
+  return lacks == 1;
+}
+
 static BOOL
 WinUIThemeRectCoversRect(NSRect outer, NSRect inner)
 {
@@ -1988,7 +2026,7 @@ WinUIThemeRectCoversRect(NSRect outer, NSRect inner)
 
       invalidOffset = (ivar != NULL) ? ivar_getOffset(ivar) : -2;
     }
-  if (invalidOffset >= 0 && [view canDraw]
+  if (invalidOffset >= 0 && WinUIThemeGuiLacksRedrawAllowance() && [view canDraw]
       && (context == nil || context == [[view window] graphicsContext]))
     {
       NSRect visible = [view visibleRect];
@@ -2006,3 +2044,5 @@ WinUIThemeRectCoversRect(NSRect outer, NSRect inner)
 }
 
 @end
+
+#endif
