@@ -21,7 +21,7 @@ on:
     inputs:
       trellis_ref:
         description: danjboyd/gnustep-trellis full commit SHA or branch
-        default: 90972530595a85b589b6bc4d091384a5f89a3cd2
+        default: cbc532b71ff08234b4f258a0a0d5abaff26901f8
 
 permissions:
   contents: read
@@ -36,7 +36,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      TRELLIS_REF: ${{ inputs.trellis_ref || '90972530595a85b589b6bc4d091384a5f89a3cd2' }}
+      TRELLIS_REF: ${{ inputs.trellis_ref || 'cbc532b71ff08234b4f258a0a0d5abaff26901f8' }}
     defaults:
       run:
         shell: msys2 {0}
@@ -96,10 +96,7 @@ jobs:
         run: |
           . /clang64/share/GNUstep/Makefiles/GNUstep.sh
           echo "trellis $TRELLIS_REF"
-          # Trellis 0.14.0's TRIcon.m uses dispatch_once without including
-          # <dispatch/dispatch.h>, which gnustep-base 1.32 no longer brings in
-          # (its other files include it). Reported to gnustep-cssbox.
-          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS="-DHAVE_MODE_T=1 -include dispatch/dispatch.h"
+          make -C trellis -j4 TOOL_NAME=trellis-render APP_NAME= ADDITIONAL_CPPFLAGS="-DHAVE_MODE_T=1"
 
       - name: Render
         run: |
