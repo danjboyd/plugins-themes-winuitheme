@@ -1527,6 +1527,24 @@ WinUIThemeDrawTextBoxChrome(WinUITheme *theme, NSRect frame, NSView *view, BOOL 
   WinUIThemeDrawTextBoxChromeInState(theme, frame, view, enabled, hovered, focused);
 }
 
+/* The fill WinUIThemeDrawTextBoxChrome gives a bezelled scroll view, for
+   the text view and clip view inside it to paint in place of their own
+   background. */
+NSColor *
+WinUIThemeTextBoxFillForScrollView(WinUITheme *theme, NSScrollView *scrollView)
+{
+  BOOL enabled = WinUIThemeControlEnabled(scrollView);
+  BOOL focused = enabled && WinUIThemeTextInputHasFocus(scrollView);
+  CGFloat hovered = 0.0;
+
+  if (enabled)
+    {
+      hovered = WinUIThemeHoverAmount(scrollView, WinUIThemeViewIsHovered(scrollView));
+    }
+  return WinUIThemeTextBoxFillColorOver(theme, WinUIThemeTextBoxSurface(theme, scrollView),
+                                        enabled, hovered, focused);
+}
+
 /* The TextBox in a given state, for views holding several (form cells),
    drawn in `view` (which may be nil) over the layer it sits on. */
 void

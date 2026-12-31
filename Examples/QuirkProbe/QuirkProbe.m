@@ -1084,6 +1084,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
 - (void) checkSelectorBarSegmentWidths;
+- (void) checkTextViewInTextBox;
 - (void) checkHairlineSnap;
 - (void) checkLineReaderControls;
 - (void) checkFocusedPlaceholder;
@@ -14453,6 +14454,67 @@ QuirkProbeLineRowsAt(NSBitmapImageRep *rep, NSInteger x, NSInteger top, NSIntege
     }
 }
 
+/* A multi-line TextBox: a text view in a bezelled scroll view. The theme
+   draws the TextBox's fill and border round the scroll view; the clip
+   view and text view inside painted the text view's textBackgroundColor,
+   the window's colour, over it, a darker rectangle inside the box in
+   dark (aimanager-next-windows #9011485, Trellis's textarea). The fill
+   must match a one-line TextBox's. */
+- (void) checkTextViewInTextBox
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(780, 440, 300, 170)
+                                     title: @"QuirkProbe TextView TextBox"];
+  NSScrollView *scroll = AUTORELEASE([[NSScrollView alloc] initWithFrame: NSMakeRect(20, 20, 220, 90)]);
+  NSTextField *field = AUTORELEASE([[NSTextField alloc] initWithFrame: NSMakeRect(20, 124, 220, 32)]);
+  NSTextView *text = nil;
+  NSBitmapImageRep *rep = nil;
+  CGFloat scale;
+  NSInteger reference, middle;
+  NSSize content;
+
+  if (QuirkProbeHasArgument(@"--high-contrast", nil))
+    {
+      [self skip: @"textview-textbox-fill" detail: @"high contrast fills with the window colour"];
+      return;
+    }
+  [scroll setBorderType: NSBezelBorder];
+  [scroll setHasVerticalScroller: NO];
+  [scroll setHasHorizontalScroller: NO];
+  content = [scroll contentSize];
+  text = AUTORELEASE([[NSTextView alloc] initWithFrame: NSMakeRect(0, 0, content.width, content.height)]);
+  [scroll setDocumentView: text];
+  [field setStringValue: @""];
+  [[window contentView] addSubview: field];
+  [[window contentView] addSubview: scroll];
+  [window orderFront: nil];
+  [window display];
+
+  rep = QuirkProbeRender(scroll);
+  scale = QuirkProbeScale(rep, scroll);
+  [self saveView: scroll named: @"textview-textbox"];
+  middle = QuirkProbeBrightnessAt(rep, scale, NSWidth([scroll bounds]) / 2.0,
+                                  NSHeight([scroll bounds]) / 2.0);
+  {
+    NSBitmapImageRep *fieldRep = QuirkProbeRender(field);
+
+    reference = QuirkProbeBrightnessAt(fieldRep, QuirkProbeScale(fieldRep, field),
+                                       NSWidth([field bounds]) / 2.0, NSHeight([field bounds]) / 2.0);
+  }
+  /* The control: an empty one-line TextBox beside it, filled by the theme. */
+  if (llabs((long long)(middle - reference)) <= 9)
+    {
+      [self pass: @"textview-textbox-fill" detail: [NSString stringWithFormat:
+        @"the text view's box is %ld, a TextBox %ld (of 765)", (long)middle, (long)reference]];
+    }
+  else
+    {
+      [self fail: @"textview-textbox-fill" detail: [NSString stringWithFormat:
+        @"the text view's box is %ld, a TextBox %ld (of 765): the text view's own background covers the TextBox fill",
+        (long)middle, (long)reference]];
+    }
+  [window orderOut: nil];
+}
+
 - (void) checkTextBox
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(780, 620, 300, 100)
@@ -21391,6 +21453,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
   [self runCheck: @selector(checkSelectorBarSegmentWidths)];
+  [self runCheck: @selector(checkTextViewInTextBox)];
   [self runCheck: @selector(checkLineReaderControls)];
   [self runCheck: @selector(checkHairlineSnap)];
   [self runCheck: @selector(checkFocusedPlaceholder)];

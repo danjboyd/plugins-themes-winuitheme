@@ -2643,6 +2643,110 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
   return editor;
 }
 
+/* A multi-line TextBox, a text view in a bezelled scroll view: the
+   theme draws the TextBox's fill and border round the scroll view, and
+   the text view and its clip view painted their own background, the
+   window's textBackgroundColor, over the fill: a darker rectangle inside
+   the box in dark, a greyer one in light (Trellis's textarea, aimanager-
+   next-windows #9011485; QuirkProbe textview-textbox-fill). They paint
+   the TextBox's fill instead, unless the app chose a colour. nil when
+   the view keeps its own. */
+static NSColor *
+WinUIThemeTextViewBoxFill(NSView *view, NSColor *own)
+{
+  WinUITheme *theme = WinUIThemeActiveTheme();
+  NSScrollView *scrollView = nil;
+
+  if (theme == nil || (own != nil && [own isEqual: [NSColor textBackgroundColor]] == NO))
+    {
+      return nil;
+    }
+  if ([view isKindOfClass: [NSClipView class]])
+    {
+      if ([[view superview] isKindOfClass: [NSScrollView class]]
+          && [(NSScrollView *)[view superview] contentView] == (NSClipView *)view)
+        {
+          scrollView = (NSScrollView *)[view superview];
+        }
+    }
+  else
+    {
+      scrollView = [view enclosingScrollView];
+      if ([scrollView documentView] != view)
+        {
+          scrollView = nil;
+        }
+    }
+  if (scrollView == nil || WinUIThemeUsesInputBorder([scrollView borderType], scrollView) == NO)
+    {
+      return nil;
+    }
+  return WinUIThemeTextBoxFillForScrollView(theme, scrollView);
+}
+
+- (void) _overrideNSTextViewMethod_drawViewBackgroundInRect: (NSRect)rect
+{
+  typedef void (*DrawBackgroundIMP)(id, SEL, NSRect);
+  DrawBackgroundIMP originalIMP = (DrawBackgroundIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextView class]);
+  NSTextView *textView = (NSTextView *)self;
+  NSColor *fill = [textView drawsBackground]
+    ? WinUIThemeTextViewBoxFill(textView, [textView backgroundColor]) : nil;
+
+  if (fill != nil)
+    {
+      [fill set];
+      NSRectFill(rect);
+      return;
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, rect);
+    }
+}
+
+/* The caret blinking off fills its place with the background colour. */
+- (void) _overrideNSTextViewMethod_drawInsertionPointInRect: (NSRect)rect
+                                                      color: (NSColor *)color
+                                                   turnedOn: (BOOL)flag
+{
+  typedef void (*InsertionIMP)(id, SEL, NSRect, NSColor *, BOOL);
+  InsertionIMP originalIMP = (InsertionIMP)WinUIThemeOriginalMethod(_cmd, self, [NSTextView class]);
+  NSTextView *textView = (NSTextView *)self;
+  NSColor *fill = (flag == NO && [textView window] != nil)
+    ? WinUIThemeTextViewBoxFill(textView, [textView backgroundColor]) : nil;
+
+  if (fill != nil)
+    {
+      [fill set];
+      NSRectFill(rect);
+      return;
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, rect, color, flag);
+    }
+}
+
+- (void) _overrideNSClipViewMethod_drawRect: (NSRect)rect
+{
+  typedef void (*DrawRectIMP)(id, SEL, NSRect);
+  DrawRectIMP originalIMP = (DrawRectIMP)WinUIThemeOriginalMethod(_cmd, self, [NSClipView class]);
+  NSClipView *clip = (NSClipView *)self;
+  NSColor *fill = [clip drawsBackground]
+    ? WinUIThemeTextViewBoxFill(clip, [clip backgroundColor]) : nil;
+
+  if (fill != nil)
+    {
+      [fill set];
+      NSRectFill(rect);
+      return;
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, rect);
+    }
+}
+
 /* A bezelled field's own background (textBackgroundColor, the window's)
    would cover the TextBox fill: the chrome's fill shows instead, unless
    the app chose a colour. */
