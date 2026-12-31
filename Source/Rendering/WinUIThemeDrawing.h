@@ -349,7 +349,7 @@ void WinUIThemeFocusAlert(NSWindow *window);
 void WinUIThemeMenuOpensFromKeyboard(BOOL keyboard);
 /* Where the next context menu's top-left corner goes, on the screen, in
    place of the pointer (WinUIThemeMotion.m). */
-void WinUIThemeSetContextMenuAnchor(NSPoint point);
+void WinUIThemeSetContextMenuAnchor(NSPoint point, CGFloat flipY);
 void WinUIThemeClearContextMenuAnchor(void);
 /* A menu's highlight moved, perhaps while it's still opening. */
 void WinUIThemeOpeningContentChanged(NSWindow *window);

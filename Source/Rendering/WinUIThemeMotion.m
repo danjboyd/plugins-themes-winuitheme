@@ -906,14 +906,19 @@ static BOOL WinUIThemeWindowIsDialog(NSWindow *window);
 
 static BOOL WinUIThemeContextMenuAnchored = NO;
 static NSPoint WinUIThemeContextMenuAnchor;
+static CGFloat WinUIThemeContextMenuFlipY;
 
 /* A context menu asked for from the keyboard opens at its view, not at
-   the pointer. */
+   the pointer: its top-left corner at point, under the caret's line or
+   the selected row. Without room below, it opens up from flipY, that
+   line's top, so it doesn't cover the line (aimanager-next-windows
+   #9167604). */
 void
-WinUIThemeSetContextMenuAnchor(NSPoint point)
+WinUIThemeSetContextMenuAnchor(NSPoint point, CGFloat flipY)
 {
   WinUIThemeContextMenuAnchored = YES;
   WinUIThemeContextMenuAnchor = point;
+  WinUIThemeContextMenuFlipY = MAX(point.y, flipY);
 }
 
 void
@@ -931,6 +936,7 @@ WinUIThemeFlipContextMenu(NSWindow *window)
   NSPoint pointer = [NSEvent mouseLocation];
   NSRect visible;
   NSPoint origin;
+  CGFloat flipY;
 
   if (menuPanelClass == Nil)
     {
@@ -942,10 +948,12 @@ WinUIThemeFlipContextMenu(NSWindow *window)
       return;
     }
   menu = [window performSelector: @selector(_menu)];
+  flipY = pointer.y;
   if (WinUIThemeContextMenuAnchored && menu != nil && [menu supermenu] == nil && [menu isTransient])
     {
       WinUIThemeContextMenuAnchored = NO;
       pointer = WinUIThemeContextMenuAnchor;
+      flipY = WinUIThemeContextMenuFlipY;
       [window setFrameTopLeftPoint: pointer];
       frame = [window frame];
     }
@@ -970,7 +978,7 @@ WinUIThemeFlipContextMenu(NSWindow *window)
     }
   if (NSMinY(frame) < NSMinY(visible))
     {
-      origin.y = pointer.y;
+      origin.y = flipY;
     }
   origin.x = MAX(NSMinX(visible), MIN(origin.x, NSMaxX(visible) - NSWidth(frame)));
   origin.y = MAX(NSMinY(visible), MIN(origin.y, NSMaxY(visible) - NSHeight(frame)));

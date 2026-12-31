@@ -5,6 +5,18 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha21 (2026-12-31)
+
+One menu fix on alpha20. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Menus**
+- A context menu opened from the keyboard near the bottom of the screen,
+  without room below its line, opens up from the line's top, so the text
+  being typed stays in sight. It opened up from the line's bottom, over
+  the text. A right click still opens up from the pointer. QuirkProbe
+  `context-menu-key-flips-above-line` (#276).
+
 ## 0.1.0-alpha20 (2026-12-31)
 
 Two menu fixes on alpha19. Tested on stock MSYS2 gnustep-base 1.32 and
