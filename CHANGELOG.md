@@ -5,9 +5,30 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
-## Unreleased
+## 0.1.0-alpha15 (2026-12-30)
+
+Trellis 0.14 pages load: AIManager's Needs you opens again. The "..."
+button's icon shows, it keeps its face after a choice, and its menu shows
+its titles whole at every text size. A selected list row stands out from
+the one under the pointer. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Menus**
+- An icon-only pull-down (Trellis's `kind="menu"` with an icon) draws its
+  icon, 38pt wide, where it drew an empty drop-down 136pt wide.
+  QuirkProbe `pulldown-face-after-choice`.
+- A pull-down keeps its face after an item is chosen, and its open menu
+  marks no item. QuirkProbe `pulldown-face-after-choice`,
+  `pulldown-menu-marks-nothing`.
+- A pop-up's menu leaves its titles the room the theme draws them in. The
+  widest title was cut ("Open its ch"). libs-gui sizes the menu in the
+  font the pop-up had when its items were added; it's now sized again as
+  it opens. QuirkProbe `popup-menu-title-room-long`, `-short`.
 
 **Trellis**
+- A selected list-row has a fill as well as its accent bar, and the
+  hover and pressed layers are fainter, so the selected row stays the
+  most visible one.
 - The role pack takes every prop and slot Trellis 0.14's own packs give
   its roles. A page that used one didn't load under alpha14: a list-row
   with `slot="detail"` kept AIManager's Needs you from opening. New:
