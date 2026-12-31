@@ -26,6 +26,21 @@
 #import <AppKit/PSOperators.h>
 #import <GNUstepGUI/GSTheme.h>
 
+/* Trellis's segmented controls (0.14 and later) mark a segment for the
+   keyboard (Left and Right move it, Space presses it) and say where the
+   focus ring goes: round the marked segment, else the control. */
+@protocol WinUIThemeTrellisSegmentFocus
+- (NSInteger) trellisFocusedSegment;
+- (NSRect) trellisFocusRingRect;
+@end
+
+static BOOL
+WinUIThemeHasSegmentFocus(NSView *view)
+{
+  return [view respondsToSelector: @selector(trellisFocusedSegment)]
+    && [view respondsToSelector: @selector(trellisFocusRingRect)];
+}
+
 /* WinUI's focus visual (#36): a 2px outer stroke in the primary text
    colour and a 1px inner one in the background colour, 3px outside the
    control and following its corners. Shown only when focus came from the
@@ -198,6 +213,20 @@ WinUIThemeDrawFocusRing(NSView *view)
       return;
     }
 
+  /* Round the segment Trellis marked, not the whole control: the ring
+     showed nobody using the keyboard which segment Space would press
+     (aimanager-next-windows #9041832). */
+  if (WinUIThemeHasSegmentFocus(view))
+    {
+      NSRect marked = [(id<WinUIThemeTrellisSegmentFocus>)view trellisFocusRingRect];
+
+      marked = NSIntersectionRect(marked, [view bounds]);
+      if (NSWidth(marked) > 0 && NSHeight(marked) > 0)
+        {
+          control = marked;
+        }
+    }
+
   dark = [[theme settings] prefersDarkAppearance];
   highContrast = [[theme settings] highContrastEnabled];
   radius = WinUIThemeControlCornerRadius(theme);
@@ -308,7 +337,12 @@ WinUIThemeKeyShowsFocus(NSEvent *event)
         {
           NSView *view = WinUIThemeFocusedView([NSApp keyWindow]);
 
-          if (view != WinUIThemeRingView && WinUIThemeViewDrawsFocusRing(view))
+          /* A Trellis segmented control moves its mark on Left and
+             Right without redrawing itself: redraw it so the ring
+             follows the mark. */
+          if (WinUIThemeViewDrawsFocusRing(view)
+              && (view != WinUIThemeRingView
+                  || (type == NSKeyDown && WinUIThemeHasSegmentFocus(view))))
             {
               WinUIThemeRedisplayWithMargin(view, [view frame]);
             }
