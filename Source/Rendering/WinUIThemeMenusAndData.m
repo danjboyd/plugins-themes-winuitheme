@@ -2287,8 +2287,11 @@ WinUIThemeScreenUnderPointer(void)
                                         NO, YES);
   if (font != nil && [title length] > 0)
     {
-      drawn = MAX(width, ceil([title sizeWithAttributes:
-        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width));
+      /* The drawn width, not libs-gui's: it measures in the menu font,
+         which a larger text size makes bigger than the pop-up's, and
+         left a short menu 14pt too wide (large-text, run 52866260293). */
+      drawn = ceil([title sizeWithAttributes:
+        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
     }
   if ([[cell menuItem] hasSubmenu])
     {
