@@ -1291,6 +1291,38 @@ static char WinUIThemeButtonStyleKey;
    selection, keys and action are the segmented control's own. */
 static char WinUIThemeSegmentedStyleKey;
 
+/* A SelectorBar's items are each their own label's width
+   (WinUIThemeSelectorBarItemRect), but a segment the app left at 0 still
+   answered 0, and Trellis places its focus ring and finds the segment
+   under a click from -widthForSegment:, sharing the width equally: the
+   ring sat partly over the next item ("Answered by people", aimanager-
+   next-windows #9011485). Such a segment answers the width the theme
+   lays it out at. While the theme measures, the app's own answer. */
+static BOOL WinUIThemeMeasuringSelectorBar = NO;
+
+@implementation NSSegmentedCell (WinUIThemeSelectorBarWidths)
+
+- (CGFloat) _overrideNSSegmentedCellMethod_widthForSegment: (NSInteger)segment
+{
+  typedef CGFloat (*WidthIMP)(id, SEL, NSInteger);
+  WidthIMP originalIMP = (WidthIMP)WinUIThemeOriginalMethod(_cmd, self, [NSSegmentedCell class]);
+  CGFloat width = (originalIMP != NULL) ? originalIMP(self, _cmd, segment) : 0.0;
+  NSRect item;
+
+  if (width > 0.0 || WinUIThemeMeasuringSelectorBar || WinUIThemeActiveTheme() == nil
+      || segment < 0 || segment >= [(NSSegmentedCell *)self segmentCount]
+      || WinUIThemeSegmentedIsSelectorBar((NSCell *)self) == NO)
+    {
+      return width;
+    }
+  WinUIThemeMeasuringSelectorBar = YES;
+  item = WinUIThemeSelectorBarItemRect((NSSegmentedCell *)self, NSMakeRect(0.0, 0.0, 1.0e6, 1.0), segment);
+  WinUIThemeMeasuringSelectorBar = NO;
+  return NSWidth(item);
+}
+
+@end
+
 @implementation NSSegmentedCell (WinUIThemeSegmentedStyle)
 
 - (void) setGSThemeStyle: (NSString *)style
