@@ -2287,8 +2287,11 @@ WinUIThemeScreenUnderPointer(void)
                                         NO, YES);
   if (font != nil && [title length] > 0)
     {
-      drawn = MAX(width, ceil([title sizeWithAttributes:
-        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width));
+      /* The drawn width, not libs-gui's: it measures in the menu font,
+         which a larger text size makes bigger than the pop-up's, and
+         left a short menu 14pt too wide (large-text, run 52866260293). */
+      drawn = ceil([title sizeWithAttributes:
+        [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].width);
     }
   if ([[cell menuItem] hasSubmenu])
     {
@@ -2303,6 +2306,29 @@ WinUIThemeScreenUnderPointer(void)
   allowance = 4.0 * [menuView horizontalEdgePadding];
 
   return drawn + MAX(0.0, insets - allowance) + 1.0;
+}
+
+/* A pop-up's menu is sized when its items are added, in the font the
+   pop-up had then; libs-gui doesn't size it again when the pop-up's font
+   changes, and the theme draws the titles in the pop-up's font. A menu
+   sized for a larger font was too wide (large-text: 79pt for 14pt
+   titles sized at 19.5pt), and for a smaller one cut its titles
+   (compact). Size it again as it opens. */
+- (void) _overrideNSPopUpButtonCellMethod_attachPopUpWithFrame: (NSRect)cellFrame
+                                                        inView: (NSView *)controlView
+{
+  typedef void (*AttachIMP)(id, SEL, NSRect, NSView *);
+  AttachIMP originalIMP = (AttachIMP)WinUIThemeOriginalMethod(_cmd, self, [NSPopUpButtonCell class]);
+  id menuView = [[(NSPopUpButtonCell *)self menu] menuRepresentation];
+
+  if ([menuView isKindOfClass: [NSMenuView class]])
+    {
+      [(NSMenuView *)menuView setNeedsSizing: YES];
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, cellFrame, controlView);
+    }
 }
 
 - (CGFloat) _overrideNSMenuItemCellMethod_imageWidth
