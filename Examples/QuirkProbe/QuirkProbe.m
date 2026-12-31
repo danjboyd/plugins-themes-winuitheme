@@ -15953,6 +15953,8 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
       NSMutableArray *seen = [NSMutableArray array];
       CGFloat scale, widest = 0.0;
       NSUInteger index;
+      NSRect lastRow = NSZeroRect, menuWindowFrame = NSZeroRect;
+      NSRect buttonFrame = NSZeroRect, buttonInWindow = NSZeroRect;
 
       /* A pull-down's first item is its button's title, not in the menu. */
       [popUp addItemWithTitle: @""];
@@ -15975,6 +15977,10 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
         }
       [menuView setHighlightedItemIndex: -1];
       [menuView display];
+      lastRow = [menuView rectOfItemAtIndex: [[popUp menu] numberOfItems] - 1];
+      menuWindowFrame = [[menuView window] frame];
+      buttonFrame = [popUp frame];
+      buttonInWindow = [popUp convertRect: [popUp bounds] toView: nil];
       rep = QuirkProbeRender(menuView);
       scale = QuirkProbeScale(rep, menuView);
       [self saveView: menuView named: ident];
@@ -16054,9 +16060,11 @@ QuirkProbeRowStripDifference(NSBitmapImageRep *rep, NSRect a, NSRect b, NSIntege
                && NSWidth([menuView frame]) > NSWidth([popUp frame]) + 1.0)
         {
           [self fail: ident detail: [NSString stringWithFormat:
-            @"a %.0fpt menu for %.0fpt titles: wider than their room (pad %.1f, title offset %.1f, widths %@)",
+            @"a %.0fpt menu for %.0fpt titles: wider than their room (pad %.1f, title offset %.1f, row %@, menu window %@, button %@ in window %@, widths %@)",
             NSWidth([menuView frame]), widest, [menuView horizontalEdgePadding],
-            [menuView imageAndTitleOffset], [self menuWidthsOf: menuView]]];
+            [menuView imageAndTitleOffset], NSStringFromRect(lastRow),
+            NSStringFromRect(menuWindowFrame), NSStringFromRect(buttonFrame),
+            NSStringFromRect(buttonInWindow), [self menuWidthsOf: menuView]]];
         }
       else
         {
