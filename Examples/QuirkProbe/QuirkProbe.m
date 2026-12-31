@@ -958,6 +958,7 @@ QuirkProbeReturnsPriority(NSString *name)
 
 @interface NSObject (QuirkProbeTabGroup)
 - (BOOL) isTabBarVisible;
+- (void) insertWindow: (NSWindow *)window atIndex: (NSInteger)index;
 @end
 
 /* Counts how deeply -tile nests in it, and stops a runaway (a nested
@@ -1255,6 +1256,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkHorizontalOnlyScroller;
 - (void) checkAutohideSnapOverflow;
 - (void) checkWindowTabs;
+- (void) checkWindowTabMoveKeepsPlace;
 - (void) checkWindowSingleTab;
 - (void) checkMenuStyleMoreInTitleBar;
 - (void) checkClientCaption;
@@ -12732,6 +12734,92 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
     }
 }
 
+/* -addTabbedWindow:ordered: puts a window that's already in the group
+   (one that joined as it was ordered in, say) right after or before the
+   receiver. Moving it rightwards it landed one place further on, past
+   the receiver's neighbour (cocoa-terminal #9008615). -insertWindow:
+   atIndex: still takes a member's final place, as a dragged tab needs. */
+- (void) checkWindowTabMoveKeepsPlace
+{
+  NSWindow *a, *b, *c;
+  NSMutableArray *problems = [NSMutableArray array];
+  NSString *steps[3] = { @"[A addTabbedWindow: C ordered: NSWindowAbove]",
+                         @"[B addTabbedWindow: C ordered: NSWindowBelow]",
+                         @"[A addTabbedWindow: C ordered: NSWindowAbove] from the end" };
+  NSUInteger step;
+
+  if ([NSWindow instancesRespondToSelector: @selector(addTabbedWindow:ordered:)] == NO)
+    {
+      [self skip: @"window-tab-move-keeps-place" detail: @"NSWindow lacks -addTabbedWindow:ordered:"];
+      return;
+    }
+  a = [self windowWithFrame: NSMakeRect(120, 220, 480, 200) title: @"A"];
+  b = [self windowWithFrame: NSMakeRect(120, 220, 480, 200) title: @"B"];
+  c = [self windowWithFrame: NSMakeRect(120, 220, 480, 200) title: @"C"];
+  [a addTabbedWindow: b ordered: NSWindowAbove];
+  for (step = 0; step < 3; step++)
+    {
+      NSArray *order;
+      NSMutableArray *titles = [NSMutableArray array];
+      NSEnumerator *windows;
+      NSWindow *window;
+
+      /* C first (or last), then moved between A and B. */
+      [[a tabGroup] insertWindow: c atIndex: (step == 2) ? 3 : 0];
+      if (step == 1)
+        {
+          [b addTabbedWindow: c ordered: NSWindowBelow];
+        }
+      else
+        {
+          [a addTabbedWindow: c ordered: NSWindowAbove];
+        }
+      order = [a tabbedWindows];
+      windows = [order objectEnumerator];
+      while ((window = [windows nextObject]) != nil)
+        {
+          [titles addObject: [window title]];
+        }
+      if ([[titles componentsJoinedByString: @","] isEqualToString: @"A,C,B"] == NO)
+        {
+          [problems addObject: [NSString stringWithFormat: @"%@: %@, want A,C,B",
+            steps[step], [titles componentsJoinedByString: @","]]];
+        }
+    }
+  /* A dragged tab: A, C, B with A dropped in the last slot. */
+  {
+    NSMutableArray *titles = [NSMutableArray array];
+    NSEnumerator *windows;
+    NSWindow *window;
+
+    [[a tabGroup] insertWindow: a atIndex: 2];
+    windows = [[a tabbedWindows] objectEnumerator];
+    while ((window = [windows nextObject]) != nil)
+      {
+        [titles addObject: [window title]];
+      }
+    if ([[titles componentsJoinedByString: @","] isEqualToString: @"C,B,A"] == NO)
+      {
+        [problems addObject: [NSString stringWithFormat:
+          @"A, C, B with A put at index 2 (a drag to the last slot): %@, want C,B,A",
+          [titles componentsJoinedByString: @","]]];
+      }
+  }
+  if ([problems count] == 0)
+    {
+      [self pass: @"window-tab-move-keeps-place" detail:
+        @"C, already in the group, lands between A and B by Above on A or Below on B, from either end; "
+        @"a tab put at an index (as a drag does) ends there"];
+    }
+  else
+    {
+      [self fail: @"window-tab-move-keeps-place" detail: [problems componentsJoinedByString: @"; "]];
+    }
+  [c close];
+  [b close];
+  [a close];
+}
+
 - (void) checkWindowTabs
 {
   BOOL highContrast = QuirkProbeHasArgument(@"--high-contrast", @"yes");
@@ -21914,6 +22002,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkHorizontalOnlyScroller)];
   [self runCheck: @selector(checkAutohideSnapOverflow)];
   [self runCheck: @selector(checkWindowTabs)];
+  [self runCheck: @selector(checkWindowTabMoveKeepsPlace)];
   [self runCheck: @selector(checkWindowSingleTab)];
   [self runCheck: @selector(checkMenuStyleMoreInTitleBar)];
   [self runCheck: @selector(checkMenuStyleMoreNoTabs)];
