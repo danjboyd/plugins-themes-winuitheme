@@ -6,7 +6,7 @@
 <column style="gap: 12px; padding: 24px; max-width: 640px">
   <row-list heading="Needs you" count="2" foldable="yes">
     <label slot="heading-end" kind="caption">J K move</label>
-    <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="11:21">
+    <list-row title="Quarterly plan" subtitle="Jordan Lee" meta="11:21" selected="yes">
       <tag slot="end" kind="accent">Reply</tag>
       <tag slot="detail">Due Fri</tag>
       <tag slot="detail" tone="warning">High</tag>
