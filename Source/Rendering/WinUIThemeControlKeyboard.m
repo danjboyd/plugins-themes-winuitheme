@@ -36,6 +36,10 @@
    buttons; Shift+F10 and the menu key open the context menu. Ctrl+A, C, X
    and V work in text where the app's menus have no such item.
 
+   A view with its own -keyDown: gets Shift+F10 and the menu key first
+   (the menu key as NSMenuFunctionKey); the theme's context menu opens
+   only when the key reaches the window unused.
+
    -[NSApplication sendEvent:] (WinUIThemeFocus.m) offers each key here
    first. Keys in an open menu are WinUIThemeMenuTracking.m's. */
 
@@ -302,17 +306,19 @@ WinUIThemeSliderKey(NSSlider *slider, unichar key)
 }
 
 /* Where a context menu asked for from the keyboard opens, in the view:
-   under the caret or the selected row, or under the view. */
+   under the caret or the selected row, or in the middle of the view. */
 static NSPoint
 WinUIThemeContextMenuPoint(NSView *view)
 {
   NSRect rect = [view visibleRect];
+  BOOL whole = YES;
 
   if ([view isKindOfClass: [NSTableView class]] && [(NSTableView *)view selectedRow] >= 0)
     {
       NSRect row = NSIntersectionRect(rect, [(NSTableView *)view rectOfRow: [(NSTableView *)view selectedRow]]);
 
-      rect = NSIsEmptyRect(row) ? rect : row;
+      whole = NSIsEmptyRect(row);
+      rect = whole ? rect : row;
     }
   else if ([view isKindOfClass: [NSTextView class]])
     {
@@ -321,7 +327,12 @@ WinUIThemeContextMenuPoint(NSView *view)
       caret.size.width = MAX(1.0, NSWidth(caret));
       caret.origin = [[view window] convertScreenToBase: caret.origin];
       caret = NSIntersectionRect(rect, [view convertRect: caret fromView: nil]);
-      rect = NSIsEmptyRect(caret) ? rect : caret;
+      whole = NSIsEmptyRect(caret);
+      rect = whole ? rect : caret;
+    }
+  if (whole)
+    {
+      return NSMakePoint(NSMidX(rect), NSMidY(rect));
     }
   return NSMakePoint(NSMinX(rect), [view isFlipped] ? NSMaxY(rect) : NSMinY(rect));
 }
@@ -372,6 +383,36 @@ WinUIThemeShiftIsHeld(NSUInteger modifiers)
   return (modifiers & NSShiftKeyMask) != 0;
 }
 
+/* Shift+F10, or the menu key: libs-back gives it no characters, and the
+   theme passes it on as NSMenuFunctionKey. */
+static BOOL
+WinUIThemeIsContextMenuKey(NSEvent *event, unichar key, NSUInteger modifiers)
+{
+  if (modifiers == 0
+      && (key == NSMenuFunctionKey || ([event keyCode] == WinUIThemeMenuKeyCode && key == 0)))
+    {
+      return YES;
+    }
+  return key == NSF10FunctionKey && modifiers == NSShiftKeyMask && WinUIThemeShiftIsHeld(modifiers);
+}
+
+/* Whether the view's -keyDown: is the app's (or another bundle's), not
+   libs-gui's own. */
+static BOOL
+WinUIThemeViewTakesItsOwnKeys(NSView *view)
+{
+  SEL selector = @selector(keyDown:);
+  Class owner = [view class];
+  IMP imp = [owner instanceMethodForSelector: selector];
+  Class above;
+
+  while ((above = [owner superclass]) != Nil && [above instanceMethodForSelector: selector] == imp)
+    {
+      owner = above;
+    }
+  return [NSBundle bundleForClass: owner] != [NSBundle bundleForClass: [NSView class]];
+}
+
 /* Ctrl+A, C, X and V in text, unless a menu item or button has the key. */
 static BOOL
 WinUIThemeTextKey(NSText *text, NSEvent *event, unichar key)
@@ -411,10 +452,32 @@ WinUIThemeControlHandleKey(NSEvent *event, BOOL focusWasVisible)
     }
   view = AUTORELEASE(RETAIN((NSView *)responder));
 
-  if (([event keyCode] == WinUIThemeMenuKeyCode && key == 0 && modifiers == 0)
-      || (key == NSF10FunctionKey && modifiers == NSShiftKeyMask && WinUIThemeShiftIsHeld(modifiers)))
+  if (WinUIThemeIsContextMenuKey(event, key, modifiers))
     {
-      return WinUIThemeOpenContextMenu(view, event);
+      if (WinUIThemeViewTakesItsOwnKeys(view) == NO)
+        {
+          return WinUIThemeOpenContextMenu(view, event);
+        }
+      if (key == 0)
+        {
+          unichar menuKey = NSMenuFunctionKey;
+          NSString *characters = [NSString stringWithCharacters: &menuKey length: 1];
+
+          /* Back through -sendEvent:, which now passes it on. */
+          [NSApp sendEvent: [NSEvent keyEventWithType: [event type]
+                                             location: [event locationInWindow]
+                                        modifierFlags: [event modifierFlags] | NSFunctionKeyMask
+                                            timestamp: [event timestamp]
+                                         windowNumber: [event windowNumber]
+                                              context: [event context]
+                                           characters: characters
+                          charactersIgnoringModifiers: characters
+                                            isARepeat: [event isARepeat]
+                                              keyCode: [event keyCode]]];
+          return YES;
+        }
+      /* The view's -keyDown: first; -[NSWindow keyDown:] below if unused. */
+      return NO;
     }
   if ([view isKindOfClass: [NSText class]])
     {
@@ -513,3 +576,35 @@ WinUIThemeFocusAlert(NSWindow *window)
         }
     }
 }
+
+typedef void (*WinUIThemeKeyDownIMP)(id, SEL, NSEvent *);
+
+@implementation WinUITheme (ControlKeyboard)
+
+/* Shift+F10 or the menu key that the first responder's own -keyDown:
+   and those after it passed on: the theme's context menu for the first
+   responder. (For other views -sendEvent: has already offered it.) */
+- (void) _overrideNSWindowMethod_keyDown: (NSEvent *)event
+{
+  WinUIThemeKeyDownIMP originalIMP
+    = (WinUIThemeKeyDownIMP)WinUIThemeOriginalMethod(_cmd, self, [NSWindow class]);
+  NSWindow *window = (NSWindow *)self;
+  id responder = [window firstResponder];
+  NSUInteger modifiers = [event modifierFlags]
+    & (NSShiftKeyMask | NSControlKeyMask | NSAlternateKeyMask | NSCommandKeyMask);
+
+  if ([event type] == NSKeyDown
+      && [responder isKindOfClass: [NSView class]]
+      && WinUIThemeViewTakesItsOwnKeys((NSView *)responder)
+      && WinUIThemeIsContextMenuKey(event, WinUIThemeControlKey(event), modifiers)
+      && WinUIThemeOpenContextMenu(AUTORELEASE(RETAIN((NSView *)responder)), event))
+    {
+      return;
+    }
+  if (originalIMP != NULL)
+    {
+      originalIMP(self, _cmd, event);
+    }
+}
+
+@end

@@ -732,6 +732,72 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* Views that note the menus asked of them, and the keys they're given
+   (context-menu-key-reaches-view). */
+@interface QuirkProbeMenuRecorder : NSView
+{
+@public
+  NSMutableArray *menuPoints;
+}
+@end
+
+@implementation QuirkProbeMenuRecorder
+- (void) dealloc
+{
+  RELEASE(menuPoints);
+  [super dealloc];
+}
+
+- (BOOL) acceptsFirstResponder
+{
+  return YES;
+}
+
+- (NSMenu *) menuForEvent: (NSEvent *)event
+{
+  if (menuPoints == nil)
+    {
+      menuPoints = [NSMutableArray new];
+    }
+  [menuPoints addObject: [NSValue valueWithPoint:
+    [self convertPoint: [event locationInWindow] fromView: nil]]];
+  return nil;
+}
+@end
+
+@interface QuirkProbeKeyTaker : QuirkProbeMenuRecorder
+{
+@public
+  NSMutableArray *keys;
+  BOOL passesOn;
+}
+@end
+
+@implementation QuirkProbeKeyTaker
+- (void) dealloc
+{
+  RELEASE(keys);
+  [super dealloc];
+}
+
+- (void) keyDown: (NSEvent *)event
+{
+  NSString *characters = [event charactersIgnoringModifiers];
+  unichar key = [characters length] > 0 ? [characters characterAtIndex: 0] : 0;
+
+  if (keys == nil)
+    {
+      keys = [NSMutableArray new];
+    }
+  [keys addObject: [NSString stringWithFormat: @"%@%04x",
+    ([event modifierFlags] & NSShiftKeyMask) ? @"shift+" : @"", (unsigned)key]];
+  if (passesOn)
+    {
+      [super keyDown: event];
+    }
+}
+@end
+
 @interface QuirkProbeCountedView : NSView
 @end
 
@@ -1165,6 +1231,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRingAfterShortcut;
 - (void) checkFocusRingRoundMarkedSegment;
 - (void) checkPartialRedrawOnce;
+- (void) checkContextMenuKeyReachesView;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -14065,6 +14132,145 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* Shift+F10, and the menu key as libs-back sends it (key code 0x5D, no
+   characters). */
+static void
+QuirkProbeSendContextMenuKeys(NSWindow *window)
+{
+  unichar f10 = NSF10FunctionKey;
+  NSString *keys[2] = { [NSString stringWithCharacters: &f10 length: 1], @"" };
+  NSUInteger flags[2] = { NSShiftKeyMask | NSFunctionKeyMask, 0 };
+  unsigned short codes[2] = { 0x79, 0x5D };
+  NSEventType types[2] = { NSKeyDown, NSKeyUp };
+  NSUInteger key, type;
+
+  for (key = 0; key < 2; key++)
+    {
+      for (type = 0; type < 2; type++)
+        {
+          [NSApp sendEvent: [NSEvent keyEventWithType: types[type]
+                                             location: NSZeroPoint
+                                        modifierFlags: flags[key]
+                                            timestamp: 0
+                                         windowNumber: [window windowNumber]
+                                              context: nil
+                                           characters: keys[key]
+                          charactersIgnoringModifiers: keys[key]
+                                            isARepeat: NO
+                                              keyCode: codes[key]]];
+        }
+    }
+}
+
+static NSString *
+QuirkProbeMenuPointsText(QuirkProbeMenuRecorder *view)
+{
+  NSMutableArray *texts = [NSMutableArray array];
+  NSEnumerator *points = [view->menuPoints objectEnumerator];
+  NSValue *value;
+
+  while ((value = [points nextObject]) != nil)
+    {
+      NSPoint point = [value pointValue];
+
+      [texts addObject: [NSString stringWithFormat: @"%.0f,%.0f", point.x, point.y]];
+    }
+  return [texts count] > 0 ? [texts componentsJoinedByString: @" "] : @"none";
+}
+
+static BOOL
+QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
+{
+  NSRect rect = [view visibleRect];
+  NSEnumerator *points = [view->menuPoints objectEnumerator];
+  NSValue *value;
+
+  if ([view->menuPoints count] != count)
+    {
+      return NO;
+    }
+  while ((value = [points nextObject]) != nil)
+    {
+      NSPoint point = [value pointValue];
+
+      if (fabs(point.x - NSMidX(rect)) > 1.0 || fabs(point.y - NSMidY(rect)) > 1.0)
+        {
+          return NO;
+        }
+    }
+  return YES;
+}
+
+/* Shift+F10 and the menu key go to a view with its own -keyDown: first,
+   the menu key as NSMenuFunctionKey (aimanager-next-windows #9084015:
+   Card Table's canvas got a menu for its bottom-left corner, not the
+   selected card's). The theme's menu follows only when the view passes
+   the key on, and opens in the middle of a view without a caret or a
+   selected row. A view without its own -keyDown: gets the menu at once. */
+- (void) checkContextMenuKeyReachesView
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(440, 300, 420, 180)
+                                     title: @"QuirkProbe Context Menu Key"];
+  NSView *content = [window contentView];
+  QuirkProbeMenuRecorder *plain = AUTORELEASE([[QuirkProbeMenuRecorder alloc]
+    initWithFrame: NSMakeRect(10, 20, 120, 140)]);
+  QuirkProbeKeyTaker *taker = AUTORELEASE([[QuirkProbeKeyTaker alloc]
+    initWithFrame: NSMakeRect(140, 20, 130, 140)]);
+  QuirkProbeKeyTaker *passer = AUTORELEASE([[QuirkProbeKeyTaker alloc]
+    initWithFrame: NSMakeRect(280, 20, 130, 140)]);
+  NSArray *expected = [NSArray arrayWithObjects: @"shift+f70d", @"f735", nil];
+  NSMutableArray *problems = [NSMutableArray array];
+  NSString *takerKeys, *passerKeys;
+
+  passer->passesOn = YES;
+  [content addSubview: plain];
+  [content addSubview: taker];
+  [content addSubview: passer];
+  [window makeKeyAndOrderFront: nil];
+  [window display];
+  QuirkProbeDispatchEvents(0.2);
+
+  [window makeFirstResponder: plain];
+  QuirkProbeSendContextMenuKeys(window);
+  [window makeFirstResponder: taker];
+  QuirkProbeSendContextMenuKeys(window);
+  [window makeFirstResponder: passer];
+  QuirkProbeSendContextMenuKeys(window);
+  QuirkProbeDispatchEvents(0.2);
+
+  takerKeys = taker->keys ? [taker->keys componentsJoinedByString: @","] : @"none";
+  passerKeys = passer->keys ? [passer->keys componentsJoinedByString: @","] : @"none";
+  if (QuirkProbeMenusAtMiddle(plain, 2) == NO)
+    {
+      [problems addObject: [NSString stringWithFormat:
+        @"plain view: menus asked at %@, want 2 at its middle", QuirkProbeMenuPointsText(plain)]];
+    }
+  if ([taker->keys isEqual: expected] == NO || [taker->menuPoints count] != 0)
+    {
+      [problems addObject: [NSString stringWithFormat:
+        @"view that takes the keys: keyDown: got %@, menus asked at %@; want %@ and none",
+        takerKeys, QuirkProbeMenuPointsText(taker), [expected componentsJoinedByString: @","]]];
+    }
+  if ([passer->keys isEqual: expected] == NO || QuirkProbeMenusAtMiddle(passer, 2) == NO)
+    {
+      [problems addObject: [NSString stringWithFormat:
+        @"view that passes them on: keyDown: got %@, menus asked at %@; want %@ and 2 at its middle",
+        passerKeys, QuirkProbeMenuPointsText(passer), [expected componentsJoinedByString: @","]]];
+    }
+  if ([problems count] == 0)
+    {
+      [self pass: @"context-menu-key-reaches-view" detail: [NSString stringWithFormat:
+        @"Shift+F10 and the menu key: a view's keyDown: got %@ and no menu; passed on, the menu "
+        @"opened at the view's middle (%@); a view without keyDown: got it at once (%@)",
+        takerKeys, QuirkProbeMenuPointsText(passer), QuirkProbeMenuPointsText(plain)]];
+    }
+  else
+    {
+      [self fail: @"context-menu-key-reaches-view" detail: [problems componentsJoinedByString: @"; "]];
+    }
+  [window orderOut: nil];
+}
+
 - (void) checkFocusRingAfterShortcut
 {
   NSWindow *window = [self windowWithFrame: NSMakeRect(420, 420, 360, 80)
@@ -21684,6 +21890,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRingAfterShortcut)];
   [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
   [self runCheck: @selector(checkPartialRedrawOnce)];
+  [self runCheck: @selector(checkContextMenuKeyReachesView)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];
