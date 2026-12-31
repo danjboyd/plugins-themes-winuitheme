@@ -5,6 +5,26 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha18 (2026-12-31)
+
+One keyboard fix on alpha17, found in AIManager's Card Table and needed by
+CocoaTerminal. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Keyboard**
+- Shift+F10 and the menu key go first to a view with its own `-keyDown:`,
+  the menu key as `NSMenuFunctionKey`. The theme opened its context menu
+  before the view saw either key, so a canvas couldn't open the selected
+  item's menu, and a terminal couldn't pass Shift+F10 to its program. The
+  theme's menu now follows only when the key reaches the window unused.
+  Views without their own `-keyDown:` get the menu at once, as before.
+- A context menu opened from the keyboard on a view without a caret or a
+  selected row opens in the middle of the view, not at its bottom-left
+  corner. QuirkProbe `context-menu-key-reaches-view` (#271).
+
+**Trellis**
+- The role-pack test builds Trellis 0.14.3 (#270).
+
 ## 0.1.0-alpha17 (2026-12-31)
 
 One fix on alpha16, found in AIManager: at 125% and 150% on gnustep-gui
