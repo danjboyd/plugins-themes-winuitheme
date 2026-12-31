@@ -804,6 +804,7 @@ static int QuirkProbeCountedViews = 0;
 {
 @public
   NSInteger menus;
+  NSPoint menuPoint;
 }
 @end
 
@@ -816,6 +817,7 @@ static int QuirkProbeCountedViews = 0;
 - (NSMenu *) menuForEvent: (NSEvent *)event
 {
   menus++;
+  menuPoint = [self convertPoint: [event locationInWindow] fromView: nil];
   return nil;
 }
 @end
@@ -1255,6 +1257,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkFocusRingRoundMarkedSegment;
 - (void) checkPartialRedrawOnce;
 - (void) checkContextMenuKeyReachesView;
+- (void) checkScreenVisibleFrameIsWorkArea;
 - (void) checkFocusRedisplayPerKey;
 - (void) checkFocusRingInTightContainer;
 - (void) checkTextBox;
@@ -14242,6 +14245,68 @@ QuirkProbeBrightnessLeftOf(NSView *view)
   [window orderOut: nil];
 }
 
+/* -[NSScreen visibleFrame] is Windows' work area, less the taskbar, so a
+   menu kept inside it stays above the taskbar (aimanager-next-windows
+   #9161802: a context menu near the bottom ended behind it). */
+- (void) checkScreenVisibleFrameIsWorkArea
+{
+#ifdef _WIN32
+  NSArray *screens = [NSScreen screens];
+  NSScreen *screen;
+  NSRect frame, visible;
+  POINT origin = {0, 0};
+  MONITORINFO info;
+  HMONITOR monitor;
+  CGFloat scale, taskbar;
+
+  if ([screens count] != 1)
+    {
+      [self skip: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"%lu screens; the check reads the only one", (unsigned long)[screens count]]];
+      return;
+    }
+  screen = [screens objectAtIndex: 0];
+  frame = [screen frame];
+  visible = [screen visibleFrame];
+  monitor = MonitorFromPoint(origin, MONITOR_DEFAULTTOPRIMARY);
+  memset(&info, 0, sizeof(info));
+  info.cbSize = sizeof(info);
+  if (monitor == NULL || GetMonitorInfoW(monitor, &info) == FALSE
+      || info.rcMonitor.right <= info.rcMonitor.left)
+    {
+      [self skip: @"screen-visible-frame-work-area" detail: @"no monitor information"];
+      return;
+    }
+  if (EqualRect(&info.rcWork, &info.rcMonitor))
+    {
+      [self skip: @"screen-visible-frame-work-area" detail: @"no taskbar: the work area is the whole monitor"];
+      return;
+    }
+  scale = NSHeight(frame) / (info.rcMonitor.bottom - info.rcMonitor.top);
+  taskbar = (info.rcMonitor.bottom - info.rcWork.bottom) * scale;
+  if (fabs(NSMinY(visible) - (NSMinY(frame) + taskbar)) <= 1.0
+      && fabs(NSHeight(visible) - (info.rcWork.bottom - info.rcWork.top) * scale) <= 1.0
+      && fabs(NSWidth(visible) - (info.rcWork.right - info.rcWork.left) * scale) <= 1.0)
+    {
+      [self pass: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"visibleFrame %@ of the screen %@: the work area",
+                  NSStringFromRect(visible), NSStringFromRect(frame)]];
+    }
+  else
+    {
+      [self fail: @"screen-visible-frame-work-area" detail:
+        [NSString stringWithFormat: @"visibleFrame %@ of the screen %@; the work area leaves %.0fpt at the bottom "
+                  @"(work area %ld,%ld-%ld,%ld px, monitor %ld,%ld-%ld,%ld px)",
+                  NSStringFromRect(visible), NSStringFromRect(frame), taskbar,
+                  (long)info.rcWork.left, (long)info.rcWork.top, (long)info.rcWork.right, (long)info.rcWork.bottom,
+                  (long)info.rcMonitor.left, (long)info.rcMonitor.top,
+                  (long)info.rcMonitor.right, (long)info.rcMonitor.bottom]];
+    }
+#else
+  [self skip: @"screen-visible-frame-work-area" detail: @"Windows only"];
+#endif
+}
+
 /* Shift+F10, and the menu key as libs-back sends it (key code 0x5D, no
    characters). */
 static void
@@ -14329,7 +14394,7 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
   QuirkProbeKeyTaker *passer = AUTORELEASE([[QuirkProbeKeyTaker alloc]
     initWithFrame: NSMakeRect(280, 20, 130, 140)]);
   QuirkProbeTextKeyTaker *text = AUTORELEASE([[QuirkProbeTextKeyTaker alloc]
-    initWithFrame: NSMakeRect(10, 165, 400, 10)]);
+    initWithFrame: NSMakeRect(10, 162, 400, 16)]);
   NSArray *expected = [NSArray arrayWithObjects: @"shift+f70d", @"f735", nil];
   NSMutableArray *problems = [NSMutableArray array];
   NSString *takerKeys, *passerKeys;
@@ -14340,6 +14405,7 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
   [content addSubview: passer];
   [content addSubview: text];
   [text setString: @"Typed"];
+  [text setSelectedRange: NSMakeRange(2, 0)];
   [window makeKeyAndOrderFront: nil];
   [window display];
   QuirkProbeDispatchEvents(0.2);
@@ -14380,12 +14446,29 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
       [problems addObject: [NSString stringWithFormat:
         @"text view with its own keyDown: %ld menus asked, want 2", (long)text->menus]];
     }
+  /* At the caret, after "Ty", not the middle of the 400pt box
+     (aimanager-next-windows #9161001). */
+  else
+    {
+      NSRange glyphs = [[text layoutManager] glyphRangeForCharacterRange: NSMakeRange(1, 1)
+                                                    actualCharacterRange: NULL];
+      NSRect y = [[text layoutManager] boundingRectForGlyphRange: glyphs
+                                                 inTextContainer: [text textContainer]];
+      CGFloat caretX = NSMaxX(y) + [text textContainerOrigin].x;
+
+      if (fabs(text->menuPoint.x - caretX) > 2.0)
+        {
+          [problems addObject: [NSString stringWithFormat:
+            @"text view: menu asked at x %.1f, the caret is at x %.1f (the box is %.0f wide)",
+            text->menuPoint.x, caretX, NSWidth([text bounds])]];
+        }
+    }
   if ([problems count] == 0)
     {
       [self pass: @"context-menu-key-reaches-view" detail: [NSString stringWithFormat:
         @"Shift+F10 and the menu key: a view's keyDown: got %@ and no menu; passed on, the menu "
         @"opened at the view's middle (%@); a view without keyDown: got it at once (%@); "
-        @"so did a text view with its own keyDown:",
+        @"so did a text view with its own keyDown:, at its caret",
         takerKeys, QuirkProbeMenuPointsText(passer), QuirkProbeMenuPointsText(plain)]];
     }
   else
@@ -22015,6 +22098,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkFocusRingRoundMarkedSegment)];
   [self runCheck: @selector(checkPartialRedrawOnce)];
   [self runCheck: @selector(checkContextMenuKeyReachesView)];
+  [self runCheck: @selector(checkScreenVisibleFrameIsWorkArea)];
   [self runCheck: @selector(checkFocusRedisplayPerKey)];
   [self runCheck: @selector(checkFocusRingInTightContainer)];
   [self runCheck: @selector(checkTextBox)];

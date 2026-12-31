@@ -307,6 +307,56 @@ WinUIThemeSliderKey(NSSlider *slider, unichar key)
   return YES;
 }
 
+/* The caret in a text view, in its own coordinates. libs-gui's
+   -firstRectForCharacterRange: gives the text container's coordinates, and
+   nothing for an empty selection, so it's found from the layout. */
+static NSRect
+WinUIThemeTextViewCaretRect(NSTextView *view)
+{
+  NSLayoutManager *layout = [view layoutManager];
+  NSTextContainer *container = [view textContainer];
+  NSString *string = [view string];
+  NSUInteger length = [string length];
+  NSUInteger location = [view selectedRange].location;
+  NSPoint origin = [view textContainerOrigin];
+  NSRect caret = NSZeroRect;
+
+  if (layout == nil || container == nil)
+    {
+      return NSZeroRect;
+    }
+  if (length == 0)
+    {
+      caret = [layout extraLineFragmentRect];
+      caret.size.width = 1.0;
+    }
+  else if (location >= length
+           && [string characterAtIndex: length - 1] == '\n'
+           && NSIsEmptyRect([layout extraLineFragmentRect]) == NO)
+    {
+      caret = [layout extraLineFragmentRect];
+      caret.size.width = 1.0;
+    }
+  else
+    {
+      NSUInteger index = MIN(location, length - 1);
+      NSRange glyphs = [layout glyphRangeForCharacterRange: NSMakeRange(index, 1)
+                                      actualCharacterRange: NULL];
+
+      caret = [layout boundingRectForGlyphRange: glyphs inTextContainer: container];
+      if (location >= length)
+        {
+          caret.origin.x = NSMaxX(caret);
+        }
+      caret.size.width = 1.0;
+    }
+  if (NSHeight(caret) <= 0.0)
+    {
+      return NSZeroRect;
+    }
+  return NSOffsetRect(caret, origin.x, origin.y);
+}
+
 /* Where a context menu asked for from the keyboard opens, in the view:
    under the caret or the selected row, or in the middle of the view. */
 static NSPoint
@@ -324,11 +374,8 @@ WinUIThemeContextMenuPoint(NSView *view)
     }
   else if ([view isKindOfClass: [NSTextView class]])
     {
-      NSRect caret = [(NSTextView *)view firstRectForCharacterRange: [(NSTextView *)view selectedRange]];
+      NSRect caret = NSIntersectionRect(rect, WinUIThemeTextViewCaretRect((NSTextView *)view));
 
-      caret.size.width = MAX(1.0, NSWidth(caret));
-      caret.origin = [[view window] convertScreenToBase: caret.origin];
-      caret = NSIntersectionRect(rect, [view convertRect: caret fromView: nil]);
       whole = NSIsEmptyRect(caret);
       rect = whole ? rect : caret;
     }

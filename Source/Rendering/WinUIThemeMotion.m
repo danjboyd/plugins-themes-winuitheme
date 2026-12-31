@@ -24,6 +24,7 @@
 
 #import <AppKit/AppKit.h>
 #import <GNUstepGUI/GSTheme.h>
+#import <GNUstepGUI/GSDisplayServer.h>
 #import <objc/runtime.h>
 
 #ifdef _WIN32
@@ -1371,6 +1372,72 @@ typedef void (*SetMaxSizeIMP)(id, SEL, NSSize);
     {
       WinUIThemeWindowIntegrationFixCaptionBoxes((NSWindow *)self);
     }
+}
+
+@end
+
+#ifdef _WIN32
+/* libs-back's Windows server (0.33, and the carried 0.32): the monitor an
+   NSScreen stands for. */
+@interface NSObject (WinUIThemeMonitors)
+- (HMONITOR) monitorHandleForScreen: (int)screen;
+@end
+#endif
+
+typedef NSRect (*WinUIThemeVisibleFrameIMP)(id, SEL);
+
+@implementation WinUITheme (WorkArea)
+
+/* The screen less the taskbar and any docked app bar, as Windows'
+   work area: libs-gui takes off only a Mac-style menu bar, so menus,
+   submenus and tool tips kept inside -visibleFrame ran under the
+   taskbar (aimanager-next-windows #9161802). */
+- (NSRect) _overrideNSScreenMethod_visibleFrame
+{
+  WinUIThemeVisibleFrameIMP originalIMP
+    = (WinUIThemeVisibleFrameIMP)WinUIThemeOriginalMethod(_cmd, self, [NSScreen class]);
+  NSScreen *screen = (NSScreen *)self;
+  NSRect visible = (originalIMP != NULL) ? originalIMP(self, _cmd) : [screen frame];
+#ifdef _WIN32
+  id server = GSCurrentServer();
+  NSRect frame = [screen frame];
+  HMONITOR monitor = NULL;
+  MONITORINFO info;
+  LONG width, height;
+  CGFloat scaleX, scaleY;
+  NSRect work;
+
+  if ([server respondsToSelector: @selector(monitorHandleForScreen:)])
+    {
+      monitor = [server monitorHandleForScreen: [screen screenNumber]];
+    }
+  memset(&info, 0, sizeof(info));
+  info.cbSize = sizeof(info);
+  if (monitor == NULL || GetMonitorInfoW(monitor, &info) == FALSE)
+    {
+      return visible;
+    }
+  width = info.rcMonitor.right - info.rcMonitor.left;
+  height = info.rcMonitor.bottom - info.rcMonitor.top;
+  if (width <= 0 || height <= 0 || NSIsEmptyRect(frame))
+    {
+      return visible;
+    }
+  /* The screen's frame is in points, the monitor's rectangles in pixels,
+     top down. */
+  scaleX = NSWidth(frame) / width;
+  scaleY = NSHeight(frame) / height;
+  work = NSMakeRect(NSMinX(frame) + (info.rcWork.left - info.rcMonitor.left) * scaleX,
+                    NSMinY(frame) + (info.rcMonitor.bottom - info.rcWork.bottom) * scaleY,
+                    (info.rcWork.right - info.rcWork.left) * scaleX,
+                    (info.rcWork.bottom - info.rcWork.top) * scaleY);
+  work = NSIntersectionRect(visible, work);
+  if (NSIsEmptyRect(work) == NO)
+    {
+      return work;
+    }
+#endif
+  return visible;
 }
 
 @end
