@@ -262,6 +262,16 @@ WinUIThemeRGB(CGFloat red, CGFloat green, CGFloat blue)
              forKey: @"navigationSelectionColor"];
   [colors setColor: highContrast ? selectedTextColor : textColor
              forKey: @"navigationSelectionTextColor"];
+  /* A selected row on a card (the pack's --tr-list-selected): over the
+     card's surface, a step past the hover layer, so the selected row
+     stays the most visible one. NavigationView's colour is for the
+     darker pane: on a dark card it was 3 steps from a plain row (#2D2D2D
+     on #2A2A2A), fainter than hover (aimanager-next-windows #9027178).
+     High contrast keeps the window's colour and the HighlightText mark;
+     a Highlight fill would need the row's text to change with it. */
+  [colors setColor: highContrast ? windowBackground
+                     : (dark ? WinUIThemeRGB(57, 57, 57) : WinUIThemeRGB(234, 234, 234))
+             forKey: @"listSelectionColor"];
   [colors setColor: highContrast ? selectedTextColor : accent
              forKey: @"navigationSelectionMarkColor"];
   [colors setColor: accent forKey: @"accentColor"];

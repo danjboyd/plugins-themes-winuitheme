@@ -38,6 +38,7 @@
   --tr-layer: -tr-system(layerBackgroundColor, #f9f9f9);
   --tr-field: -tr-system(textBoxBackgroundColor, #fcfcfc);
   --tr-nav-selected: -tr-system(navigationSelectionColor, #eaeaea);
+  --tr-list-selected: -tr-system(listSelectionColor, #eaeaea);
   --tr-nav-selected-text: -tr-system(navigationSelectionTextColor, #1a1a1a);
   --tr-nav-selected-mark: -tr-system(navigationSelectionMarkColor, #005fb8);
   --tr-danger: -tr-system(criticalColor, #c42b1c); --tr-error: -tr-system(criticalColor, #c42b1c);
@@ -535,9 +536,9 @@
   .tr-nav-item-badge-kind-warning { background-color: var(--tr-warning-text); }
   .tr-nav-item-badge-kind-error { background-color: var(--tr-danger); }
   /* A selected list-row: ListView's selected item has a fill as well as
-     the accent bar; NavigationView's selection colour, so it stays the
-     most visible row while another is under the pointer. */
-  .tr-list-row-selected-yes { background-color: var(--tr-nav-selected); }
+     the accent bar, a step past the hover layer over the card, so it
+     stays the most visible row while another is under the pointer. */
+  .tr-list-row-selected-yes { background-color: var(--tr-list-selected); }
 </style>
 <component name="tag" description="A short status label on a row">
   <prop name="surface" type="enum" values="normal, overlay" default="normal"/>
