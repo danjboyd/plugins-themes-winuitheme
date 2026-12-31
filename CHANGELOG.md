@@ -5,6 +5,30 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha19 (2026-12-31)
+
+Two fixes on alpha18: a text view's keyboard context menu opens again,
+and a tab moved by -addTabbedWindow:ordered: lands where it was asked.
+Tested on stock MSYS2 gnustep-base 1.32 and gnustep-gui/back 0.33, and
+on gnustep-cli 0.1.16's GNUstep.
+
+**Keyboard**
+- Shift+F10 and the menu key open the theme's context menu in a text view
+  whose subclass has its own `-keyDown:`, at the caret. alpha18 passed the
+  keys to it first, and NSTextView kept them, so AIManager's chat box
+  opened no menu. Other views with their own `-keyDown:` still get the
+  keys first. QuirkProbe `context-menu-key-reaches-view` (#274).
+
+**Window tabs**
+- `-addTabbedWindow:ordered:` on a window already in the group puts it
+  right after (or before) the receiver. Moving it rightwards it landed
+  one place further on. A dragged tab still ends at the slot it's dropped
+  in. The same change as gnustep-window-tabbing PR #6. QuirkProbe
+  `window-tab-move-keeps-place` (#272).
+
+**Trellis**
+- The role-pack test builds Trellis 0.14.4 (#273).
+
 ## 0.1.0-alpha18 (2026-12-31)
 
 One keyboard fix on alpha17, found in AIManager's Card Table and needed by

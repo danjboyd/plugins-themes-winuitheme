@@ -798,6 +798,28 @@ static int QuirkProbeCountedViews = 0;
 }
 @end
 
+/* A text view whose subclass takes keys of its own, as a chat box that
+   sends on Enter does, and notes the menus asked of it. */
+@interface QuirkProbeTextKeyTaker : NSTextView
+{
+@public
+  NSInteger menus;
+}
+@end
+
+@implementation QuirkProbeTextKeyTaker
+- (void) keyDown: (NSEvent *)event
+{
+  [super keyDown: event];
+}
+
+- (NSMenu *) menuForEvent: (NSEvent *)event
+{
+  menus++;
+  return nil;
+}
+@end
+
 @interface QuirkProbeCountedView : NSView
 @end
 
@@ -14306,6 +14328,8 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
     initWithFrame: NSMakeRect(140, 20, 130, 140)]);
   QuirkProbeKeyTaker *passer = AUTORELEASE([[QuirkProbeKeyTaker alloc]
     initWithFrame: NSMakeRect(280, 20, 130, 140)]);
+  QuirkProbeTextKeyTaker *text = AUTORELEASE([[QuirkProbeTextKeyTaker alloc]
+    initWithFrame: NSMakeRect(10, 165, 400, 10)]);
   NSArray *expected = [NSArray arrayWithObjects: @"shift+f70d", @"f735", nil];
   NSMutableArray *problems = [NSMutableArray array];
   NSString *takerKeys, *passerKeys;
@@ -14314,6 +14338,8 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
   [content addSubview: plain];
   [content addSubview: taker];
   [content addSubview: passer];
+  [content addSubview: text];
+  [text setString: @"Typed"];
   [window makeKeyAndOrderFront: nil];
   [window display];
   QuirkProbeDispatchEvents(0.2);
@@ -14323,6 +14349,8 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
   [window makeFirstResponder: taker];
   QuirkProbeSendContextMenuKeys(window);
   [window makeFirstResponder: passer];
+  QuirkProbeSendContextMenuKeys(window);
+  [window makeFirstResponder: text];
   QuirkProbeSendContextMenuKeys(window);
   QuirkProbeDispatchEvents(0.2);
 
@@ -14345,11 +14373,19 @@ QuirkProbeMenusAtMiddle(QuirkProbeMenuRecorder *view, NSUInteger count)
         @"view that passes them on: keyDown: got %@, menus asked at %@; want %@ and 2 at its middle",
         passerKeys, QuirkProbeMenuPointsText(passer), [expected componentsJoinedByString: @","]]];
     }
+  /* A text view subclass with its own keyDown: (aimanager-next-windows
+     #9145675: AIManager's chat box opened no menu under alpha18). */
+  if (text->menus != 2)
+    {
+      [problems addObject: [NSString stringWithFormat:
+        @"text view with its own keyDown: %ld menus asked, want 2", (long)text->menus]];
+    }
   if ([problems count] == 0)
     {
       [self pass: @"context-menu-key-reaches-view" detail: [NSString stringWithFormat:
         @"Shift+F10 and the menu key: a view's keyDown: got %@ and no menu; passed on, the menu "
-        @"opened at the view's middle (%@); a view without keyDown: got it at once (%@)",
+        @"opened at the view's middle (%@); a view without keyDown: got it at once (%@); "
+        @"so did a text view with its own keyDown:",
         takerKeys, QuirkProbeMenuPointsText(passer), QuirkProbeMenuPointsText(plain)]];
     }
   else
