@@ -13,7 +13,11 @@ name: quirkprobe-matrix
 # WinUITheme's installers ship, and gnustep-packager's MSI workflow installs)
 # over the runner's MSYS2 after checking its SHA-256. The scaled-* configurations
 # force GSScaleFactor, which contradicts the carried back end's per-monitor DPI
-# on a 100% monitor (see Invoke-QuirkProbe.ps1), so run them on stock.
+# on a 100% monitor (see Invoke-QuirkProbe.ps1): the probe reports the six
+# checks that setup upsets as KNOWN there; run them on stock for a real answer.
+# The package is built for gui 0.32: since MSYS2 moved to gui 0.33 the job
+# stops at once with an error naming backend=carry-src (the 0.33 carry, built
+# from source) and backend=cli, which now carry its coverage.
 #
 # backend=cli runs on the GNUstep that apps built with gnustep-cli ship:
 # gnustep-cli-new 0.1.16's Windows toolchain with its patch layer (setup
@@ -105,6 +109,15 @@ jobs:
           URL: https://github.com/danjboyd/libs-back/releases/download/carry-0.32.0.5/mingw-w64-clang-x86_64-gnustep-back-0.32.0.5-1-any.pkg.tar.zst
           SHA256: 6c8ca789443246b5208f5ecfb9021e98e95eaeefa8bd74022356da427fe1ed94
         run: |
+          # The package is libgnustep-back-032; gui 0.33 looks for -033 and
+          # stops with "Unable to find backend back" before any check (run
+          # 53002703443). Its coverage lives on in backend=cli (gui 0.32 with
+          # the patched back apps ship) and backend=carry-src (the 0.33 carry).
+          gui=$(pacman -Q mingw-w64-clang-x86_64-gnustep-gui | awk '{print $2}')
+          case "$gui" in
+            0.32.*) ;;
+            *) echo "::error::backend=carry is libs-back 0.32.0.5 and MSYS2's gnustep-gui is $gui; use backend=carry-src (e.g. libs_back_ref 6861775539a13b18aef24be365b2c2b42bb95e70, the 0.33 carry) or backend=cli"; exit 1 ;;
+          esac
           curl -sSfL -o /tmp/back.pkg.tar.zst "$URL"
           echo "$SHA256  /tmp/back.pkg.tar.zst" | sha256sum -c -
           pacman -U --noconfirm /tmp/back.pkg.tar.zst

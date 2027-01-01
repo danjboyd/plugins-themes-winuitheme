@@ -1927,6 +1927,59 @@ static NSRect QuirkProbeOpenListRow;
   fflush(stdout);
 }
 
+/* The scaled-* configurations force GSScaleFactor. A per-monitor DPI aware
+   back end (the carry, gnustep-cli's patched root) then draws at the forced
+   factor on a monitor Windows keeps at another: a setup no real display
+   gives. Six pixel checks fail by a pixel or a point there and nowhere else:
+   stock gui 0.33 with the 0.33 carry built from source fails the same six
+   with the same numbers as gnustep-cli 0.1.16's gui 0.32 (run 53156978736),
+   and the same theme passes them on the stock back end at the same scale.
+   Returns why, or nil when the window's scale is its monitor's. */
+static NSString *QuirkProbeForcedScaleClash(NSWindow *window)
+{
+  GSDisplayServer *server = GSCurrentServer();
+  typedef HRESULT (WINAPI *MonitorDpiFunc)(HMONITOR, int, UINT *, UINT *);
+  static MonitorDpiFunc monitorDpi = NULL;
+  static BOOL looked = NO;
+  HMONITOR monitor;
+  UINT dpiX = 0, dpiY = 0;
+  CGFloat scale;
+
+  if ([server respondsToSelector: @selector(isPerMonitorDPIAware)] == NO
+      || [(id)server isPerMonitorDPIAware] == NO
+      || [[NSUserDefaults standardUserDefaults] objectForKey: @"GSScaleFactor"] == nil)
+    {
+      return nil;
+    }
+  if (looked == NO)
+    {
+      HMODULE shcore = LoadLibraryW(L"shcore.dll");
+
+      looked = YES;
+      if (shcore != NULL)
+        {
+          monitorDpi = (MonitorDpiFunc)GetProcAddress(shcore, "GetDpiForMonitor");
+        }
+    }
+  if (monitorDpi == NULL || window == nil)
+    {
+      return nil;
+    }
+  monitor = MonitorFromWindow((HWND)[window windowHandle], MONITOR_DEFAULTTONEAREST);
+  if (monitorDpi(monitor, 0, &dpiX, &dpiY) != S_OK || dpiY == 0)
+    {
+      return nil;
+    }
+  scale = [window userSpaceScaleFactor];
+  if (fabs(scale - dpiY / 96.0) <= 0.01)
+    {
+      return nil;
+    }
+  return [NSString stringWithFormat:
+    @"forced GSScaleFactor %.2f on a per-monitor DPI back end, monitor at %.2f: a setup no display gives",
+    scale, dpiY / 96.0];
+}
+
 - (void) pass: (NSString *)ident detail: (NSString *)detail
 {
   _passed++;
@@ -1943,6 +1996,21 @@ static NSRect QuirkProbeOpenListRow;
 {
   _known++;
   [self report: @"KNOWN" ident: ident detail: detail];
+}
+
+/* FAIL, or KNOWN in the forced-scale setup above. */
+- (void) fail: (NSString *)ident detail: (NSString *)detail window: (NSWindow *)window
+{
+  NSString *clash = QuirkProbeForcedScaleClash(window);
+
+  if (clash != nil)
+    {
+      [self known: ident detail: [NSString stringWithFormat: @"%@ (%@)", detail, clash]];
+    }
+  else
+    {
+      [self fail: ident detail: detail];
+    }
 }
 
 - (void) skip: (NSString *)ident detail: (NSString *)detail
@@ -5963,7 +6031,7 @@ QuirkProbeColumnCount(NSBitmapImageRep *rep, QuirkProbePixelTest test,
       {
         [self fail: @"slider-thumb-size" detail: [NSString stringWithFormat:
           @"the thumb is %ld px (expected %.0f), %.1f px off the track's centre",
-          (long)(thumbBottom - thumbTop + 1), expected, offset]];
+          (long)(thumbBottom - thumbTop + 1), expected, offset] window: window];
       }
   }
   [window orderOut: nil];
@@ -6275,7 +6343,7 @@ QuirkProbeSampleDiff(NSBitmapImageRep *one, NSBitmapImageRep *two, NSRect *box)
     }
   else
     {
-      [self fail: @"label-small-centred" detail: [problems componentsJoinedByString: @"; "]];
+      [self fail: @"label-small-centred" detail: [problems componentsJoinedByString: @"; "] window: window];
     }
 
   /* A 9pt icon-font glyph, as a Trellis banner's severity mark: it was
@@ -8462,7 +8530,7 @@ QuirkProbeAccentRuns(NSBitmapImageRep *rep, NSInteger y, CGFloat scale, CGFloat 
       [self fail: @"segmented-pill" detail: [NSString stringWithFormat:
         @"accent %.0fx%.0fpt centred at %.0fpt (expected 16x3 at 50)",
         pill.width / scale, pill.height / scale,
-        pill.count ? (pill.minX + pill.width / 2.0) / scale : -1.0]];
+        pill.count ? (pill.minX + pill.width / 2.0) / scale : -1.0] window: window];
     }
 
   /* Between the two unselected segments, at mid-height: the container's
@@ -11461,6 +11529,13 @@ static volatile LONG QuirkProbeMoveLoopDragOverAfterModal = 0;
   scale = [window userSpaceScaleFactor];
   if (dpiY == 0 || fabs(scale - expected) > 0.01)
     {
+      if ([problems count] == 0 && dpiY != 0 && QuirkProbeForcedScaleClash(window) != nil)
+        {
+          [self known: @"dpi-per-monitor-aware" detail: [NSString stringWithFormat:
+            @"per-monitor aware; %@", QuirkProbeForcedScaleClash(window)]];
+          [window orderOut: nil];
+          return;
+        }
       [problems addObject: [NSString stringWithFormat: @"the window draws at %.2f, its monitor is at %.2f",
                                                        scale, expected]];
     }
@@ -12236,7 +12311,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
       }
     else
       {
-        [self fail: @"titlebar-header-search-clear" detail: detail];
+        [self fail: @"titlebar-header-search-clear" detail: detail window: window];
       }
   }
 
@@ -12280,7 +12355,7 @@ QuirkProbeWaitForWindowColor(COLORREF color, BOOL same)
       }
     else
       {
-        [self fail: @"titlebar-header-search" detail: detail];
+        [self fail: @"titlebar-header-search" detail: detail window: window];
       }
   }
 
