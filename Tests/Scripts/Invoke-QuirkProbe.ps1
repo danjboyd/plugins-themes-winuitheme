@@ -59,8 +59,10 @@ $configurationArguments = @{
   # DPI-aware process's (WinUIThemeSystemDpi). Not in the default list:
   # run it with -Configuration scaled-150, on the stock backend. With the
   # carried one the forced factor contradicts its per-monitor DPI on a
-  # 100% monitor (dpi-per-monitor-aware and the caption hit tests fail);
-  # there, set the monitor itself to 150% instead.
+  # 100% monitor; the probe sees that setup and reports the checks it
+  # upsets (dpi-per-monitor-aware, the caption hit tests and three pixel
+  # checks) as KNOWN, not FAIL. For a real answer there, set the monitor
+  # itself to 150% instead.
   "scaled-150"    = @("--mode", "light", "-GSScaleFactor", "1.5")
   # The same at 1.25, on the stock backend too: its corners and strokes land
   # between pixels where 1.5 often lands on them. CI runs it.
