@@ -5,6 +5,27 @@ Releases of the WinUI theme for GNUstep. Versions are semver pre-releases
 `GSThemeVersion` in `WinUIThemeInfo.plist`, and an annotated tag on `main`.
 Apps that bundle the theme should pin a tag, not `main`.
 
+## 0.1.0-alpha22 (2027-01-02)
+
+One label fix on alpha21. Tested on stock MSYS2 gnustep-base 1.32 and
+gnustep-gui/back 0.33, and on gnustep-cli 0.1.16's GNUstep.
+
+**Labels**
+- A wrapping label whose later lines are in a smaller font shows all of
+  its lines when the text itself fits the frame. The theme asked for room
+  for two lines of the label's own font, so a 33pt label holding 13pt text
+  and a line of 0.95 monospaced text (32.6pt) was centred on one line and
+  lost its second. In AIManager that hid the line saying a command runs
+  outside the sandbox, just above "Allow once". QuirkProbe
+  `label-smaller-second-line`, with `label-one-line-tall-centred` for a
+  single line in a tall frame. Invoke-QuirkProbe.ps1 gains `scaled-175`.
+
+**Tests**
+- At 125% and 150% on a per-monitor DPI back end (gnustep-cli), the six
+  checks upset by forcing GSScaleFactor on a 100% monitor report KNOWN
+  with the reason instead of FAIL (#277). backend=carry stops at once on
+  gui 0.33, naming carry-src and cli.
+
 ## 0.1.0-alpha21 (2026-12-31)
 
 One menu fix on alpha20. Tested on stock MSYS2 gnustep-base 1.32 and
