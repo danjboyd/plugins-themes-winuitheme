@@ -2492,6 +2492,22 @@ WinUIThemeTrackSelectorBarPress(NSSegmentedCell *cell, NSRect cellFrame, NSView 
         {
           return titleRect;
         }
+      /* Lines in a smaller font are lower than the label's own: AIManager's
+         "Also set on the command:" with its JSON in a 0.95 monospaced font
+         wrapped to 32.6pt in a 33pt label, under two 13pt lines (34.6), so
+         it was centred and lost the line naming the sandbox bypass. Such a
+         label keeps the full rect when the text's own height fits. */
+      if (hasBreaks || overflows)
+        {
+          CGFloat textHeight = [[cell attributedStringValue]
+            boundingRectWithSize: NSMakeSize(NSWidth(titleRect), 1e6)
+                         options: NSStringDrawingUsesLineFragmentOrigin].size.height;
+
+          if (textHeight > 1.3 * lineHeight && NSHeight(aRect) >= textHeight - 1.0)
+            {
+              return titleRect;
+            }
+        }
     }
 
   /* A label is drawn in its own font, so it's centred by that font's line

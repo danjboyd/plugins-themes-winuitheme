@@ -67,6 +67,8 @@ $configurationArguments = @{
   # The same at 1.25, on the stock backend too: its corners and strokes land
   # between pixels where 1.5 often lands on them. CI runs it.
   "scaled-125"    = @("--mode", "light", "-GSScaleFactor", "1.25")
+  # And 1.75, the next step Windows offers. Not in the default list.
+  "scaled-175"    = @("--mode", "light", "-GSScaleFactor", "1.75")
   # The scheme unpinned (no --mode), so the theme follows Windows: only the
   # live light/dark (#46) and contrast (#184) switch checks run. They change the
   # user's Windows settings and restore them, so they skip outside a CI runner.
