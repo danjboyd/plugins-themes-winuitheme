@@ -1194,6 +1194,7 @@ QuirkProbeTabInk(NSBitmapImageRep *rep, NSView *view, NSView *bar, NSRect rect,
 - (void) checkTextAlignment;
 - (void) checkTableHeader;
 - (void) checkMultilineLabels;
+- (void) checkSmallerSecondLine;
 - (void) checkSwitches;
 - (void) checkButtonDrawsRaiseNothing;
 - (void) checkWindowOpenCloseFrees;
@@ -4194,6 +4195,121 @@ WinUIThemeProbeToolbarInRow(NSWindow *window)
                                         (long)ink.height, lineHeight]];
         }
     }
+}
+
+/* A wrapping label whose second line is in a smaller font (AIManager's
+   question box: "Also set on the command:" then its JSON in a 0.95
+   monospaced font) shows both lines when its frame fits the text itself.
+   The theme asked for room for two lines of the label's own font, so a
+   frame between the text's height and that was centred on one line, and
+   the line naming the sandbox bypass, just above "Allow once", vanished.
+   A one-line label in a frame that tall stays centred. */
+- (void) checkSmallerSecondLine
+{
+  NSWindow *window = [self windowWithFrame: NSMakeRect(300, 260, 440, 140)
+                                     title: @"QuirkProbe Second Line"];
+  NSView *content = [window contentView];
+  NSFont *font = [NSFont systemFontOfSize: 13.0];
+  NSFont *code = [NSFont userFixedPitchFontOfSize: 13.0 * 0.95];
+  NSMutableAttributedString *text = AUTORELEASE([[NSMutableAttributedString alloc]
+    initWithString: @"Also set on the command: "
+        attributes: [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]]);
+  NSTextField *two = [self labelWithText: @"" frame: NSMakeRect(20, 80, 396, 40)];
+  NSTextField *one = [self labelWithText: @"Allow once" frame: NSMakeRect(20, 20, 396, 33)];
+  CGFloat lineHeight, textHeight, height;
+  NSBitmapImageRep *rep;
+  CGFloat scale;
+  NSInteger y, bands = 0, rightInk = 0;
+  BOOL inBand = NO;
+
+  if (code == nil)
+    {
+      code = [NSFont fontWithName: @"Consolas" size: 13.0 * 0.95];
+    }
+  [text appendAttributedString: AUTORELEASE([[NSAttributedString alloc]
+    initWithString: @"{\"dangerouslyDisableSandbox\":true,\"timeout\":600000}"
+        attributes: [NSDictionary dictionaryWithObject: code forKey: NSFontAttributeName]])];
+  [text addAttribute: NSForegroundColorAttributeName value: [NSColor blackColor]
+               range: NSMakeRange(0, [text length])];
+  [two setFont: font];
+  [[two cell] setWraps: YES];
+  [[two cell] setLineBreakMode: NSLineBreakByWordWrapping];
+  [two setAttributedStringValue: text];
+  lineHeight = [@"Ag" sizeWithAttributes:
+    [NSDictionary dictionaryWithObject: font forKey: NSFontAttributeName]].height;
+  textHeight = [text boundingRectWithSize: NSMakeSize(NSWidth([[two cell] titleRectForBounds: [two bounds]]), 1e6)
+                                  options: NSStringDrawingUsesLineFragmentOrigin].size.height;
+  height = ceil(textHeight);
+  [two setFrameSize: NSMakeSize(396, height)];
+  [one setFont: font];
+  [[one cell] setWraps: YES];
+  [content addSubview: two];
+  [content addSubview: one];
+  [window orderFront: nil];
+  [window display];
+
+  /* The second line as AIManager sets it: lower than a line of 13pt. */
+  if (height >= 2.0 * lineHeight - 1.0 || textHeight <= 1.3 * lineHeight)
+    {
+      [self skip: @"label-smaller-second-line" detail: [NSString stringWithFormat:
+        @"the text is %.1fpt, two 13pt lines %.1fpt: not the case (a %.0fpt frame)",
+        textHeight, 2.0 * lineHeight, height]];
+    }
+  else
+    {
+      rep = QuirkProbeRender(two);
+      scale = QuirkProbeScale(rep, two);
+      [self saveView: two named: @"label-smaller-second-line"];
+      QuirkProbeInkBackground = 765;
+      for (y = 0; y < [rep pixelsHigh]; y++)
+        {
+          BOOL ink = (QuirkProbeRowCount(rep, QuirkProbeIsInk, y, 0, [rep pixelsWide]) > 0);
+
+          if (ink && inBand == NO)
+            {
+              bands++;
+            }
+          inBand = ink;
+          /* "Also set on the command: " ends near 160pt; the JSON runs past 250. */
+          rightInk += QuirkProbeRowCount(rep, QuirkProbeIsInk, y,
+                                         (NSInteger)(250 * scale), [rep pixelsWide]);
+        }
+      if (bands >= 2 && rightInk > 0)
+        {
+          [self pass: @"label-smaller-second-line" detail: [NSString stringWithFormat:
+            @"both lines in a %.0fpt frame (text %.1fpt, two 13pt lines %.1fpt)",
+            height, textHeight, 2.0 * lineHeight]];
+        }
+      else
+        {
+          [self fail: @"label-smaller-second-line" detail: [NSString stringWithFormat:
+            @"%ld line(s) drawn, %ld ink px past 250pt, in a %.0fpt frame (text %.1fpt, two 13pt lines %.1fpt): the JSON line is missing",
+            (long)bands, (long)rightInk, height, textHeight, 2.0 * lineHeight]];
+        }
+    }
+
+  /* A real single line in the same tall frame stays centred. */
+  {
+    QuirkProbeInk ink;
+    CGFloat offset;
+
+    rep = QuirkProbeRender(one);
+    scale = QuirkProbeScale(rep, one);
+    QuirkProbeInkBackground = 765;
+    ink = QuirkProbeMeasureIn(rep, QuirkProbeIsInk, NSZeroRect);
+    offset = (ink.minY + ink.height / 2.0) / scale - NSHeight([one frame]) / 2.0;
+    if (ink.count > 0 && ink.height < 1.5 * lineHeight * scale && fabs(offset) <= 2.0)
+      {
+        [self pass: @"label-one-line-tall-centred" detail: [NSString stringWithFormat:
+          @"one line, %.1fpt off the middle of a 33pt frame", offset]];
+      }
+    else
+      {
+        [self fail: @"label-one-line-tall-centred" detail: [NSString stringWithFormat:
+          @"ink %ld px tall, %.1fpt off the middle of a 33pt frame", (long)ink.height, offset]];
+      }
+  }
+  [window orderOut: nil];
 }
 
 /* NSSwitch (issue #6): enabled when made in code (libs-gui 0.32 left it
@@ -22226,6 +22342,7 @@ QuirkProbeFilterPatterns(NSArray *filters)
   [self runCheck: @selector(checkTableHeader)];
   [self runCheck: @selector(checkTextAlignment)];
   [self runCheck: @selector(checkMultilineLabels)];
+  [self runCheck: @selector(checkSmallerSecondLine)];
   [self runCheck: @selector(checkSwitches)];
   [self runCheck: @selector(checkButtonDrawsRaiseNothing)];
   [self runCheck: @selector(checkWindowOpenCloseFrees)];
